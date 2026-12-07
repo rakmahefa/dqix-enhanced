@@ -151,17 +151,43 @@ integration order.
       working notes for work now shipped; `docs/RELEASE.md` is the record);
       ownership rules extended; this file rewritten as the cycle plan.
       _(This change.)_
-- [ ] **Green baseline.** `make test`, `make launcher`, `make
+- [x] **Green baseline.** `make test`, `make launcher`, `make
       golden-check` green on `dev`; hosted checks green on the branch.
-- [ ] **Review the merge surface.** Read before merging: the 50 changed
+      _(2026-12-07: `make test` green, 3 s — semantics 26 cases at 2000, 37
+      packaging tests, 2 designed skips; `make launcher` green after fixing a
+      false green — `escape_spaces` was defined only inside the `ifneq
+      (PAYLOAD)` block, so a bare `make launcher` printed "Nothing to be done"
+      and exited 0 without a binary; clean 26.1 s, 3.70 s after touching
+      `launcher.cpp`, 0.01 s no-op, `--version`/`--help` answer.
+      `make golden-check` skips by design (exit 2): the corpus capture needs a
+      ROM this container lacks; the harness checks are green inside
+      `make test`, and the re-capture is M3's post-merge item, where the cycle
+      schedules it. Hosted: Checks run #13 and Rakmahefa Matrix run #9 green
+      on `dev` @ `4f0339c`.)_
+- [x] **Review the merge surface.** Read before merging: the 50 changed
       `runtime/` files, `cheats/` (59 new), `tools/` (17 changed, including
       `tools/research/`), `docs/` (8 changed) and `backdrops/` (5 new);
       findings recorded in `docs/REVIEW.md`.
-- [ ] **Triage refresh.** The M2 register re-triaged; P0 = 0; every P1 with
-      an owner and a date.
-- [ ] **Hotspot trend lines.** A second measurement for every
+      _(2026-12-07: surface figures verified exact (97 commits, 168 files,
+      +15,843/−313); dry-run merge conflict surface computed: `.gitignore`
+      and `README.md` (both `shared`), `runtime/relay.c` (an `upstream` path
+      carrying fork edits — the `shared`-move decision is recorded in the
+      review), and the three expected modify/deletes (AppImage workflow,
+      `ROADMAP.md`, `tools/build-game.sh`) that stay deleted. Key finding:
+      the relay is version-gated against upstream's own branches, so fork
+      builds would be rejected — this fork's own relay address is required
+      before any release. The "2–3-frame bundling" the register hoped for is
+      verified absent from the surface.)_
+- [x] **Triage refresh.** The M2 register re-triaged; P0 = 0; every P1 with
+      an owner and a date. _(2026-12-07: every register row carries owner
+      `rakmahefa` and a target date; P0 = 0 confirmed; the daily-cap
+      "bundling" claim verified false and the row updated.)_
+- [x] **Hotspot trend lines.** A second measurement for every
       `docs/PERF.md` entry; still-blocked ones listed with the unblock
-      condition, not left as "TBD".
+      condition, not left as "TBD". _(2026-12-07: `docs/PERF.md` §"Cycle 2
+      (M1)": the relay bench reproduces across two containers (117.3 / 78.2 /
+      58.6 msg/s at 30/45/60 ms), launcher timings stable, every blocked
+      entry carries its unblock condition.)_
 
 ## M2 — Absorb upstream v34.1→v36.5, fix the register
 
@@ -174,17 +200,20 @@ Absorbed from the removed upstream roadmap (still open upstream after
 v36.5). Reproduction needs a compatible save or an F10 report; the save
 available here crashes the emulated game at frame 15.
 
-| Defect | Severity | State |
-|---|---|---|
-| Gortress turnstile drawn displaced (also Classic) | P1 | blocked: save |
-| Letters cut short in battle panels ("Lv '1") | P1 | blocked: save |
-| Coup de grâce goes wrong in some battles (no report yet) | P1 | test-only switch first, then blocked: report |
-| Lag with four players (measured: 117.3 msg/s) | P1 | relay-side fan-out scheduled |
-| Relay daily cap (100,000 requests hit 2026-10-30) | P1 | merge brings 2–3-frame bundling — verify it |
-| Zoom-menu smear; attribute-points flicker; paler battle sky; Upover inn light | P2 | blocked: save |
-| One test save never canvasses another in tag mode | P2 | open |
-| 528 jump stubs on the slow dispatch path | P2 | external recompiler — file upstream |
-| Boat steering with the stick | P2 | still open upstream; port after the merge |
+| Defect | Severity | Owner | Date | State |
+|---|---|---|---|---|
+| Gortress turnstile drawn displaced (also Classic) | P1 | rakmahefa | 2026-12-21 | blocked: save |
+| Letters cut short in battle panels ("Lv '1") | P1 | rakmahefa | 2026-12-21 | blocked: save |
+| Coup de grâce goes wrong in some battles (no report yet) | P1 | rakmahefa | 2026-12-21 | test-only switch first, then blocked: report |
+| Lag with four players (measured: 117.3 msg/s) | P1 | rakmahefa | 2026-12-28 | relay-side fan-out scheduled (docs/PERF.md §5.1) |
+| Relay daily cap (100,000 requests hit 2026-10-30) | P1 | rakmahefa | 2026-12-28 | verified 2026-12-07: no bundling in the v34.1→v36.5 surface (docs/REVIEW.md) — stays open; fan-out + this fork's own worker |
+| Zoom-menu smear; attribute-points flicker; paler battle sky; Upover inn light | P2 | rakmahefa | 2026-12-21 | blocked: save |
+| One test save never canvasses another in tag mode | P2 | rakmahefa | 2026-12-28 | open |
+| 528 jump stubs on the slow dispatch path | P2 | rakmahefa | 2026-12-28 | external recompiler — file upstream |
+| Boat steering with the stick | P2 | rakmahefa | 2026-12-21 | still open upstream; port after the merge |
+
+P0 = 0, re-confirmed on 2026-12-07 (the register and the cycle-2 merge-surface
+review both find none).
 
 ### Work
 
@@ -293,7 +322,7 @@ compatible save · `[blocked: visual]` needs GL evidence ·
   (upstream v34 + fork work)
 - Target: the first release carrying the upstream v36.5 merge
   (current releases: v33-linux, v34.0.1)
-- Owner of the cycle: _TBD_
+- Owner of the cycle: rakmahefa
 
 ## Evidence log (cycle 2)
 
@@ -301,9 +330,11 @@ compatible save · `[blocked: visual]` needs GL evidence ·
 |---|---|---|---|
 | M1 | work branch, document cleanup, CI triggers | `dev` cut from `upstream-dev` @ `67c6159`; `ROADMAP.md` and `docs/superpowers/**` removed; ownership rules extended; the three workflows trigger on `dev` | 2026-12-07 |
 | M1 | hosted checks on `dev` | Checks run #8 and Rakmahefa Matrix run #4 on `dev` @ `76961eb`: fast checks 18 s; verify (syntax, options, ownership, semantics) 26 s; build Linux x86_64 payload + launcher 77 s — all success | 2026-12-07 |
-| M1 | merge-surface review | | |
+| M1 | green baseline, local | `make test` 3 s (semantics 26 cases at 2000, 37 packaging tests, 2 designed skips); `make launcher` fixed false green and green: 26.1 s clean / 3.70 s incremental / 0.01 s no-op, `--version` answers; `make golden-check` designed skip (exit 2, corpus ROM-gated) | 2026-12-07 |
+| M1 | hosted checks green on the dev head | Checks run #13 and Rakmahefa Matrix run #9 on `dev` @ `4f0339c` (the current head): all 12 dev runs to date success | 2026-12-07 |
+| M1 | merge-surface review | `docs/REVIEW.md` §"Merge-surface review — cycle 2 (M1)": figures verified exact (97 commits, 168 files, +15,843/−313); conflict surface computed by dry-run merge (2 shared content conflicts, 1 policy decision on `runtime/relay.c`, 3 expected modify/deletes); relay version-gating finding; bundling claim verified false | 2026-12-07 |
 | M2 | upstream v36.5 merge (conflicts, shared files, time) | | |
-| M2 | register progress | | |
+| M2 | register progress | register re-triaged 2026-12-07: P0 = 0, every P1 owner `rakmahefa` + target date; daily-cap bundling claim verified false (stays P1, fan-out scheduled) | 2026-12-07 |
 | M3 | options model + matrix + corpus after the merge | | |
 | M4 | flagship + small item, measured cost | | |
 | M5 | release artifacts, checksums, clean-machine install | | |

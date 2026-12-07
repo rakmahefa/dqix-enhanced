@@ -184,3 +184,52 @@ Not on the list, because no benchmark exists and no number is claimed: the
 recompile stage, the generated-C compile, startup, shader compilation, texture
 upload and the four-player lag felt by players (§4 has the instrumentation to
 produce the numbers; M2 starts from them).
+
+
+## Cycle 2 (M1) — second measurements (trend lines)
+
+Every entry above re-measured or re-blocked, one container later: Debian 13
+(trixie), gcc 14.2.0, clang 19.1.7, Python 3.12.16, 2 vCPU (cycle 1: Ubuntu
+24.04, gcc 13.3, clang 18.1.3, Python 3.12). The machine differs; the numbers
+are the point — a measurement that only reproduces on one container is not a
+baseline.
+
+| Entry | Cycle 1 | Cycle 2 (2026-12-07) | Trend |
+|---|---|---|---|
+| `make test` (options + ownership + semantics 26 cases x 2000 + interpreter + packaging) | ~2 s | **3 s** (37 tests, 2 skipped as before) | stable (test count grew 13 -> 37) |
+| `make launcher`, clean | 27 s | **26.1 s** | stable |
+| `make launcher`, after touching `launcher.cpp` | 3.8 s | **3.70 s** | stable |
+| `make launcher`, no-op | 0.07 s | **0.01 s** | stable |
+| Relay bench, 4 players, `COALESCE_MS=30` | 117.3 msg/s | **117.3 msg/s** (2347 in 20 s; 586 `RM_MULTI` + 1761 friend data) | **identical** |
+| — `COALESCE_MS=45` | 78.2 msg/s | **78.2 msg/s** | **identical** |
+| — `COALESCE_MS=60` | 58.5 msg/s | **58.6 msg/s** | stable (+0.1) |
+
+Notes from this pass:
+
+- The launcher numbers now come from the pkg-config path (system SDL2
+  2.32.4): the cycle-1 measurement environment was equivalent (bare
+  image + `libsdl2-dev`). The per-file object split holds: clean 26.1 s,
+  3.70 s incremental, 0.01 s no-op.
+- The bare `make launcher` (no `PAYLOAD=`) was a **false green** until now:
+  `escape_spaces` was defined only inside the `ifneq ($(PAYLOAD),)` block,
+  so without a payload `TARGET_ESC` expanded empty and `all:` had no
+  prerequisites — "Nothing to be done", exit 0, no binary. Fixed this cycle
+  (the definitions moved above the conditional); a build now really links,
+  and `--version`/`--help` answer.
+- The SDL2 multiarch include trap (§2) reproduced exactly as documented: a
+  prefix whose `sdl2-config`/`sdl2.pc` yields only `-I<prefix>/include/SDL2`
+  stops at `SDL2/_real_SDL_config.h`; adding `-I<prefix>/include/<multiarch>`
+  fixes it.
+- The relay bench reproduces bit-for-bit across two containers and two
+  compiler generations — the rank-1 numbers (§5.1) stay the reference for
+  the relay-side fan-out work.
+
+Still blocked, with their unblock condition (unchanged where noted):
+
+| Entry | Unblock condition |
+|---|---|
+| `make build` (extract + recompiler + native compile) | a compatible USA/EUR ROM in this container, then `make build ROM=...` (cycle 1: 128 s, `JOBS=2`) |
+| `wfc_frame` scan, `ram_hash` (§3, in-game) | a built game + headless run (ROM) |
+| In-game scenes, layouts, Enhanced frame times (§4) | a compatible save or an F10 replay (scenes); a GPU (Enhanced/layouts) |
+| Session latency at 2 and 4 players, relay round-trip | two live PCs on a real network |
+| `net_thread` 1 ms polling CPU baseline | the frame-15 local-session crash root-caused (cycle 1: null-pointer write via the ITCM mirror; likely version mismatch) |
