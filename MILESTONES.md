@@ -96,7 +96,7 @@ release:
 ### What Dragon-Quest-IX-Modern ships and we lack — recreated here (M4)
 
 Ranked backlog for later cycles, carried as the sub-M4 register (`M4.1`–
-`M4.7`; each entry's ship indication in the M4 section below). Nothing of
+`M4.6`; each entry's ship indication in the M4 section below). Nothing of
 theirs is liftable: their build runs on Godot and SDL3, ours on the
 recompiled game code and the `runtime/` layer (2D and 3D engines, GL
 renderer, SDL2 payload). Every entry is therefore recreated in this tree, on
@@ -116,12 +116,10 @@ at the bottom.
   automatic victory messages.
 - `M4.4` `[local]` **Safer saves** — atomic writes, backups, optional
   autosave.
-- `M4.5` `[local]` **Use several items at once** — theirs covers the
-  European build; ours is written on the recompiled game code, so USA and
-  European alike.
-- `M4.6` `[local]` **PC interface translations** (their `lang/` approach) —
-  only if we commit to maintaining them.
-- `M4.7` `[local]` **Modern windows / battle HUD style** — their flagship
+- `M4.5` `[local]` **PC interface translations** (their `lang/` approach:
+  one file per language, the exact English string as the key, a checker
+  tool) — only if we commit to maintaining them.
+- `M4.6` `[local]` **Modern windows / battle HUD style** — their flagship
   rework, recreated in our renderer: runtime-styled panels at the window
   rects Dynamic Widescreen already tracks, drawn the way HD text and the
   widescreen battle HUD already draw over the canvas. Ships as a spike
@@ -135,8 +133,10 @@ redistribution); AI-upscaled textures (we already ship xBR upscaling; an AI
 upscaler adds a build-time cost and an external-model dependency for little
 more); townspeople in 3D (the models could only come from the player's own
 DQVII/VIII 3DS ROMs — an asset dependency we choose not to carry; the
-loader work stays engine-independent if ever revisited); their SDL3
-migration (our payload pins SDL2; revisit only with a measured reason).
+loader work stays engine-independent if ever revisited); use several items
+at once (dropped by decision; their implementation covers the European
+build only); their SDL3 migration (our payload pins SDL2; revisit only with
+a measured reason).
 
 ## M1 — Stabilise, compare, decide
 
@@ -227,7 +227,7 @@ the M1–M3 quality bar.
 ### The sub-M4 register — every DQIX-Modern feature we take, one entry each
 
 The ranked DQIX-Modern backlog (the comparison above), carried here as the
-execution register: `M4.1`–`M4.7` in rank order, one entry per feature. A
+execution register: `M4.1`–`M4.6` in rank order, one entry per feature. A
 cycle's M4 ships the highest entry that fits the four criteria; a smaller
 entry may ride along. Each entry ships only with all six marks — model
 entry, off by default while experimental, matrix cell, corpus case,
@@ -240,9 +240,8 @@ half-shipped.
 | M4.2 | Minimap markers | `[local]` · chests, pots, quest givers, grotto chest ranks; interior maps drawn from collisions · rides the map screen the runtime already composes |
 | M4.3 | Faster battles | `[local]` · x2/x3/x4 during the turn only, automatic victory messages · a timing control: matrix cell with fast forward, Classic untouched when off |
 | M4.4 | Safer saves | `[local]` · atomic writes, backups, optional autosave · the DS's own save format kept; import and rollback each proven |
-| M4.5 | Use several items at once | `[local]` · batch item use · theirs covers the European build; ours is written on the recompiled game code, USA and European alike |
-| M4.6 | PC interface translations | `[local]` · their `lang/` approach for the PC interface · only if we commit to maintaining them |
-| M4.7 | Modern windows / battle HUD style | `[local]` · their flagship rework, recreated in our renderer · spike first — one window style on one menu, draw cost measured, Classic untouched — then widens screen by screen |
+| M4.5 | PC interface translations | `[local]` · the port's own interface — menu bar, in-game menu, windows, messages — one file per language keyed by the exact English string, with a lang checker · only if we commit to maintaining them |
+| M4.6 | Modern windows / battle HUD style | `[local]` · their flagship rework, recreated in our renderer · spike first — one window style on one menu, draw cost measured, Classic untouched — then widens screen by screen |
 
 - [ ] **Pick and record** the choice and the four-criteria rationale
       (players affected, distance from the DS, risk, platform validation).
