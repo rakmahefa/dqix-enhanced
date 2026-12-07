@@ -3,13 +3,19 @@
 Single source of truth for every enhancement the game ships: `docs/options.json`.
 Each entry declares the id, settings key, default, maturity, what it interacts
 with, rollback, whether it changes the picture and where it appears in the menu.
-The table below, the README's experimental list, the bug report's `display.txt`
-and the golden corpus are checked against that declaration by
-`tools/options_model.py`; an option that exists in code but not in the model is
-a failing check, not a comment.
+Enhancements with no settings key (the upstream v36.5 merge's presets, cheats,
+save slots, chat, open rooms, screenshots, ROM hacks) are declared in the same
+model's `features`, each anchored to the code it names. The tables below, the
+README's experimental list, the bug report's `display.txt` and the golden corpus
+are checked against that declaration by `tools/options_model.py`; an option
+that exists in code but not in the model is a failing check, not a comment.
 
 Regenerate the table with `make options` (it also re-runs the check). An
 option that exists in the code but not in the model fails `make test`.
+
+Two options moved from the cycle-2 M2 bookkeeping list to full entries:
+`player_count` and `research_mode` (the merge's telemetry pair, on the model
+now that the relay decisions are recorded — `docs/RELEASE.md`).
 
 ## Maturity levels
 
@@ -65,9 +71,44 @@ option that exists in the code but not in the model fails `make test`.
 | `upscale_textures` | `upscale_textures` | `0` | experimental | `texture_packs`, `mode` | yes | set to 0 |
 | `music_pack_volume` | `music_pack_volume` | `100` | stable | `music_packs` | no | set to 100 |
 | `discord` | `discord` | `0` | beta | — | no | set to 0 |
+| `player_count` | `player_count` | `1` | beta | — | no | set to 0 (Help > Count me in the daily player count) |
+| `research_mode` | `research_mode` | `0` | beta | — | no | set to 0 (Help > Research mode) |
 | `downloadable_content` | `downloadable_content` | `0` | stable | — | no | set to 0 |
 
 <!-- options:end -->
+
+## Features (no settings key)
+
+Not every enhancement is a `settings.ini` key. The features the upstream
+v36.5 merge brought are declared in the same model (`docs/options.json`,
+`features`) with the same fields — default, maturity, interactions,
+rollback, whether it changes the picture — and each is anchored to the code it
+names: its menu label must be in `runtime/menu_items.c`, its menu-item ids
+must be defined in `runtime/menu.h` / `runtime/cheats.h`, and the files it
+names must exist. An entry without its code, or an unanchored entry, fails
+`make test`.
+
+Their maturity is assessed against the same ladder at the merge; none is
+experimental, and each names its known gap instead of being promoted on hope
+(the cycle-2 M3 rule). `changes the picture` for a feature means through what
+it sets or sends — a preset through the options it sets (each of those is kept
+in a bug report's `display.txt`; there is no preset key to keep), cheats
+through the input stream (bit 30 of the input word, `runtime/mod_cheats.c`:
+a replay of the inputs replays the cheats, so a report needs nothing kept).
+
+<!-- features:begin (generated from docs/options.json by tools/options_model.py) -->
+
+| feature | default | maturity | interacts with | changes the picture | rollback |
+|---|---|---|---|---|---|
+| `presets` | none chosen (the settings' own defaults; a new install starts in the Dynamic Widescreen preset) | beta | `mode`, `render_scale`, `dslite_filter`, `layout`, `widescreen_popout`, `single_screen`, `swap_screens`, `console`, `console_color` | yes | choose another preset, or change any option by hand - a hand change unticks the preset; nothing is a switch, no clashing mix can be left behind |
+| `cheats` | off (game/cheats/on.txt is the switch; the Cheats menu writes it) | beta | — | yes | Cheats > Turn off every cheat (game/cheats/on.txt emptied; a guest returns to their own cheats when the session ends) |
+| `save_slots` | slot 1 (the usual dqix.sav; slots 2-10 are dqix-slot<N>.sav of their own) | beta | — | no | pick slot 1 again (Save slots); switching writes the current save first and copies nothing into another slot |
+| `chat` | off (a folded tab; open it while playing together or in the lobby) | beta | `open_rooms` | no | fold the tab away (Chat: fold away / show); messages are never saved anywhere |
+| `open_rooms` | off (the host chooses Open to anyone; the room is listed until the session starts) | beta | `chat` | no | host without Open to anyone (the room leaves the list when the session starts or hosting stops) |
+| `screenshots` | not a switch (F12 / Game > Save screenshot writes screenshots/dqix-<date-time>.png) | beta | — | no | nothing to undo (do not press F12; old PNGs stay in the screenshots folder) |
+| `rom_hacks` | the game's own ROM (the build refuses a different game: more than 0.5% of the symbol map's direct calls mismatched stops the build; a hack's few rewritten calls are allowed and listed) | beta | — | yes | build again from the unmodified ROM (the hack is the player's own file; nothing of it enters the repository) |
+
+<!-- features:end -->
 
 ## Maturity contract
 
@@ -105,9 +146,12 @@ exit criteria live in `docs/options.json` (`experimental_decisions`):
 ## Interaction matrix
 
 Conflicts are either fixed or documented as unsupported. Unresolved cells are
-marked `?` and block M3 exit. No cell is unresolved as of cycle 1; each
+marked `?` and block M3 exit. No cell is unresolved as of cycle 2; each
 `supported` cell names the code path that defines the behaviour, which is what
-the golden corpus asserts.
+the golden corpus asserts (the assertable cells are in `tests/golden/corpus.json`
+-> `matrix`; a cell that needs a second game instance — cheats x a session — is
+covered by the named code path, which the session discipline of
+`runtime/mod_cheats.c` defines).
 
 | combo | result | status |
 |---|---|---|
@@ -123,6 +167,9 @@ the golden corpus asserts.
 | widescreen × single_screen | widescreen wins: `single_screen` is ignored (it only applies to the stacked, side-by-side and corner layouts) and U / the left trigger hides the small screen instead, i.e. `small_screen_hidden` (`MI_SINGLE` ticks and toggles that one in widescreen) | supported (`frontend_sdl.c`: `single = g_single && !wide` in `canvas_layout_for`; `menu_check(MI_SINGLE, wide ? g_small_hide : g_single)`; switching to a wide layout clears `g_single`) |
 | hd_text × hd_text_shadows | shadows on HD letters | supported |
 | dslite_filter × lcd_colors | color correction | supported |
+| cheats × a session (multiplayer) | supported: cheats travel in each player's input stream (bit 30, `runtime/mod_cheats.c` `session_pack`), so every PC of the session carries them out on the same frame — each player's cheats work on their own console; a guest can take the host's cheats while the session runs (the host's hidden console writes them to a shared block, `mod_hostcheats_*`) and returns to their own after it; cheats that only count at startup stay off in a session on every PC alike (`cheats_session_reset` on session start/end); the quick cheats (`runtime/cheats.c`, USA) are off while playing together | supported |
+| presets × single_screen | supported: choosing any preset clears `single_screen` with every other layout switch (`preset_apply` sets `g_single = 0`), so no clashing mix is left behind; changing `single_screen` by hand afterwards unticks the preset (`preset_current` no longer matches) (`runtime/frontend_sdl.c`) | supported |
+| chat × open_rooms | supported: in an open room (`session_public()`) the chat hides rude words (`runtime/chat.c` `filter_words`), any player can be muted by name (a click on it) and the host can remove a player (`kick_player`, `MI_SES_KICK` / `!kick` in the chat); messages are never saved anywhere, in any room (`runtime/chat.c`) | supported |
 
 ## Replay completeness
 
@@ -139,7 +186,36 @@ What the report cannot carry is the player's own content: a texture or music
 pack's files, `transmog.ini`, a custom `fonts/` pair. `display.txt` records the
 switches that were on; the folder is expected to be attached with the packs it
 uses. Personal and network settings (name, MAC, server) stay out of it on
-purpose.
+purpose. Cheats need nothing kept: they ride the input stream, so the input
+replay carries them (`runtime/mod_cheats.c`).
+
+## Defaults migration (for players updating from v34 and earlier)
+
+Upstream v35.1 and v35.2 changed the defaults; the v36.5-carrying release
+applies them to existing players through a one-time migration in
+`settings_load` (`runtime/frontend_sdl.c`):
+
+- **Dynamic Widescreen, once.** A settings file written before v35.1 (no
+  `settings_version` line — every release of this fork up to v34.0.1 writes
+  such a file) starts over in the Dynamic Widescreen preset on the first
+  start after the update: Enhanced, 4x, Dynamic Widescreen, no matter which
+  layout it had, and the DS Lite screen filter off. It happens once, with a
+  notice in the window's title explaining what moved; `settings_version` is
+  saved from then on and nothing is changed again.
+- **DS Lite filter off.** v35.2 stops the DS Lite screen filter on a new
+  install (a new install starts with no filter, whatever the mode), and turns
+  it off once for settings saved by v35.1 that still had it on in a widescreen
+  layout. Players from this fork's v33/v34.0.1 releases reach the same state
+  through the v35.1 move above (the preset itself sets the filter off).
+- **Rollback.** Everything the migration changed is an ordinary option again:
+  pick any preset, or change any option by hand (F5 the mode, F2 the layout,
+  F6 the filter); a hand change unticks the preset, and no clashing mix can be
+  left behind. A player who wants exactly their old setup back sets it by
+  hand once — the migration never runs a second time.
+
+The corpus asserts the migration: case `v351_migration` (a pre-v35.1 settings
+file) must be pixel-identical to case `preset_dynamic` (the preset's explicit
+settings) — `tests/golden/corpus.json`, "presets x v35.1 default migration".
 
 ## Notes
 

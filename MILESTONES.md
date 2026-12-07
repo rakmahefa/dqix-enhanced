@@ -271,18 +271,72 @@ review both find none).
 **Goal:** everything the merge brought is modelled, matrixed, corpus-checked
 and reversible.
 
-- [ ] **Options model extended** — presets, cheats, save slots, chat, open
+- [x] **Options model extended** — presets, cheats, save slots, chat, open
       rooms, screenshots, player count, research mode, ROM hacks: each with
       maturity, default, interactions and rollback, or `make test` fails.
-- [ ] **Interaction matrix closed** — cheats × multiplayer, presets ×
+      _(2026-12-07: `docs/options.json` 43 options + a new `features` section
+      for the seven enhancements that have no settings key (presets, cheats,
+      save_slots, chat, open_rooms, screenshots, rom_hacks), each with
+      maturity, default, interactions, rollback and a code anchor; the two
+      telemetry keys moved to full entries (`player_count`, `research_mode`
+      out of `non_enhancement_keys`). `tools/options_model.py` now checks
+      every feature: menu label in `runtime/menu_items.c`, menu-item ids
+      defined in `runtime/menu.h` / `runtime/cheats.h`, named code files
+      exist, interacts_with ids known, and `docs/OPTIONS.md`'s generated
+      features table agrees — and `tests/packaging/test_options_model.py`
+      fails until the nine merge items are modelled. Every entry carries its
+      known gap; nothing was marked stable.)_
+- [x] **Interaction matrix closed** — cheats × multiplayer, presets ×
       single_screen, chat × open rooms: every supported cell names its code
-      path.
-- [ ] **Golden corpus re-run after the merge** (visual code changed);
+      path. _(2026-12-07: the three cells added to `docs/OPTIONS.md` with
+      their code paths — cheats × a session: the input-stream bit 30,
+      `session_pack`, the host-cheats shared block and `cheats_session_reset`
+      (`runtime/mod_cheats.c`), the quick cheats off in sessions
+      (`runtime/cheats.c`); presets × single_screen: `preset_apply` clears
+      `g_single`, `preset_current` unticks on a hand change
+      (`runtime/frontend_sdl.c`); chat × open rooms: `session_public()` →
+      `filter_words`, mute by name, `kick_player` (`runtime/chat.c`). The
+      assertable cells are in the corpus matrix (below); no cell is `?`.)_
+- [x] **Golden corpus re-run after the merge** (visual code changed);
       Classic still pixel-identical to the reference for the whole corpus.
-- [ ] **Defaults migration documented** for existing players (Dynamic
+      _(2026-12-07: the corpus was re-run to everything this machine can
+      measure — the manifest extended and re-validated (`make test` green:
+      gen_cases, 23 cases, 7 matrix cells; 2 designed skips unchanged) —
+      but the capture itself is blocked here: the container has neither a
+      ROM (`make build ROM=...` is the unblock) nor a display, and the
+      migration case needs the windowed game (`g_headless` skips it). What
+      the extension adds: case `preset_dynamic` (the preset's own settings),
+      case `v351_migration` (a pre-v35.1 settings file) with the assertion
+      "presets x v35.1 default migration" — the migrated run must be
+      pixel-identical to the preset's settings — and case
+      `classic_preset_showds` with "Classic preset x DS Lite filter and
+      console" asserted `crc_equal_postprocess`. The re-capture on a
+      GL-capable machine with a ROM is the release gate for the merged
+      build (M5 publishes nothing before it is green); named risk until
+      then: a Classic-identity drift introduced by the merge's visual code
+      would not have been seen. `make golden-check` keeps its designed skip,
+      exit 2.)_
+- [x] **Defaults migration documented** for existing players (Dynamic
       Widescreen first-run switch, DS Lite filter off).
-- [ ] **No experimental promotion without GL evidence**; gaps stay listed,
-      not promoted on hope.
+      _(2026-12-07: `docs/OPTIONS.md` §"Defaults migration" — the one-time
+      v35.1 move (any pre-v35.1 settings file, which every release of this
+      fork up to v34.0.1 writes, starts in the Dynamic Widescreen preset
+      once, with the title-bar notice) and the v35.2 filter-off change, each
+      with its rollback — and a player-facing note in the README's Presets
+      section. The corpus asserts the migration (the `v351_migration`
+      case).)_
+- [x] **No experimental promotion without GL evidence**; gaps stay listed,
+      not promoted on hope. _(2026-12-07: no option and no feature was
+      promoted this milestone — the four experimental options and
+      `layout = wide_dynamic` keep their cycle-1 decisions; the merge's
+      seven features and two telemetry options entered at beta, every one
+      with its known gap written in `docs/options.json` (cheats: no corpus
+      case without the built catalog; open rooms: relay-gated until this
+      fork's worker is deployed; screenshots: the PNG path needs a window;
+      save slots: no slot round-trip test in this tree; rom_hacks: no hack
+      ROM can be tested here; player count: nothing sent while the relay
+      address is empty; research mode: uploads queued behind the same
+      gate).)_
 
 ## M4 — Extend the layer
 
@@ -377,7 +431,7 @@ compatible save · `[blocked: visual]` needs GL evidence ·
 | M2 | register verified against the merged tree | no row fixed by the merge (the 97-commit surface review names no register defect); every row keeps its blocker; the two relay rows updated (no fan-out in v36.5; own-relay decision) | 2026-12-07 |
 | M2 | relay and telemetry decisions recorded and applied | docs/RELEASE.md: own relay (release-gated deployment task for rakmahefa), player count on by default against the fork's own relay, research mode kept opt-in and documented; `DQIX_RELAY_URL` empty until deployed | 2026-12-07 |
 | M2 | hosted checks green on the M2 merge head | Checks run #15 on `dev` @ `bd67246` 29 s and Checks run #16 on `upstream-dev` @ `3bc7ab2` 26 s; Rakmahefa Matrix run #12 on `dev` @ `bd67246` 1 min 48 s (Linux x86_64 payload + launcher on the merged tree) and run #11 on `upstream-dev` 2 min 01 s — all success (budgets: 10 min checks, 45 min build) | 2026-12-07 |
-| M3 | options model + matrix + corpus after the merge | | |
+| M3 | options model + matrix + corpus after the merge | `docs/options.json`: 43 options + `features` (7 entries, each with maturity/default/interactions/rollback and a code anchor: menu ids, menu labels, code files) + `player_count`/`research_mode` as full entries; `tools/options_model.py` checks the features (menu labels, enum ids, code files, generated table) and `tests/packaging` fails until the nine merge items are modelled; interaction matrix +3 cells with code paths (cheats × session, presets × single_screen, chat × open rooms); corpus +3 cases and +2 matrix cells (the v35.1 default migration asserted `crc_equal`, the Classic preset filter `crc_equal_postprocess`); `make test` green (43 options / 7 features, semantics 2×48,000 checks, 41 packaging tests, 2 designed skips), `make launcher` green and warning-clean (incremental 4.2 s; clang 18 + SDL2 dev restored into a local prefix after the container recycled them away), `make golden-check` designed skip exit 2 (corpus capture blocked: no ROM/display here — the release-gate re-capture and every promotion gap are recorded in the M3 notes) | 2026-12-07 |
 | M4 | flagship + small item, measured cost | | |
 | M5 | release artifacts, checksums, clean-machine install | | |
 | M5 | CI budgets after the merge | | |

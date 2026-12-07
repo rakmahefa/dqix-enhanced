@@ -40,6 +40,23 @@ class GoldenCorpusTests(unittest.TestCase):
         self.assertIn("classic_enhanced_opts", ids)
         self.assertIn("classic_wide", ids)
 
+    def test_preset_and_default_migration_cases_present(self) -> None:
+        # cycle 2, M3: the merge's presets enter the corpus by the settings
+        # they set, and the v35.1/v35.2 default migration is asserted on them
+        ids = {c["id"] for c in self.manifest["cases"]}
+        for case_id in ("preset_dynamic", "v351_migration", "classic_preset_showds"):
+            self.assertIn(case_id, ids, case_id)
+        combos = {cell["combo"] for cell in self.manifest["matrix"]}
+        self.assertIn("presets x v35.1 default migration", combos)
+        self.assertIn("Classic preset x DS Lite filter and console", combos)
+
+    def test_feature_scope_documented(self) -> None:
+        # the merge's features without a settings key: what the corpus can and
+        # cannot cover is written down, not left implicit
+        self.assertIn("feature_scope", self.manifest)
+        for feature in ("presets", "cheats", "chat"):
+            self.assertIn(feature, self.manifest["feature_scope"])
+
     def test_layouts_covered(self) -> None:
         layouts = {c["settings"].get("layout") for c in self.manifest["cases"] if "layout" in c["settings"]}
         for expected in {"stacked", "side_by_side", "corner", "wide", "wide_dynamic", "two_windows"}:

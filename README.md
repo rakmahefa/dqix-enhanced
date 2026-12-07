@@ -122,6 +122,13 @@ together; every part can still be changed on its own)
 - **Classic Mode**: the DS's own graphics, exactly: stacked, stacked inside
   a DS Lite, side by side, the small screen in the corner, or one screen on
   each of two monitors.
+
+**Updating from v34 or older?** On the first start after the update your
+settings move once to the Dynamic Widescreen preset — Enhanced at 4x, whatever
+layout you had, and the DS Lite screen filter off (v35.1/v35.2, upstream) —
+with a note in the window's title. Everything can be changed back by hand
+afterwards, and the move never runs a second time; the details are in
+[docs/OPTIONS.md](docs/OPTIONS.md), "Defaults migration".
 - **Walk in any direction with the left stick** (on at first): the stick
   steers like the DS stylus while you walk around, instead of the D-pad's 8
   directions (without the stylus's arrow on the screen).

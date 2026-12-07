@@ -39,6 +39,41 @@ class OptionsModelTests(unittest.TestCase):
             self.assertIn(option["maturity"], levels, option["id"])
             self.assertTrue(option["rollback"].strip(), option["id"])
 
+    def test_merge_features_modelled(self) -> None:
+        # cycle 2, M3: everything the v36.5 merge brought is declared in the
+        # model - the two settings-key telemetry options as full entries, the
+        # seven features without a settings key in `features`
+        model = json.loads(MODEL.read_text(encoding="utf-8"))
+        ids = {o["id"] for o in model["options"]}
+        for option_id in ("player_count", "research_mode"):
+            self.assertIn(option_id, ids, option_id)
+            self.assertNotIn(option_id, model["non_enhancement_keys"], option_id)
+        features = {f["id"] for f in model.get("features", [])}
+        for feature_id in (
+            "presets",
+            "cheats",
+            "save_slots",
+            "chat",
+            "open_rooms",
+            "screenshots",
+            "rom_hacks",
+        ):
+            self.assertIn(feature_id, features, feature_id)
+
+    def test_every_feature_anchored_and_complete(self) -> None:
+        model = json.loads(MODEL.read_text(encoding="utf-8"))
+        levels = set(model["maturity_levels"])
+        option_ids = {o["id"] for o in model["options"]}
+        for feature in model.get("features", []):
+            fid = feature["id"]
+            self.assertIn(feature["maturity"], levels, fid)
+            self.assertTrue(str(feature["default"]).strip(), fid)
+            self.assertTrue(feature["rollback"].strip(), fid)
+            self.assertIsInstance(feature["affects_picture"], bool, fid)
+            self.assertTrue(feature.get("menu_items") or feature.get("code_files"), fid)
+            for ref in feature.get("interacts_with", []):
+                self.assertIn(ref, option_ids | {f["id"] for f in model["features"]}, f"{fid}: {ref}")
+
     def test_each_maturity_has_entry_and_exit_criteria(self) -> None:
         model = json.loads(MODEL.read_text(encoding="utf-8"))
         for name, level in model["maturity_levels"].items():
@@ -48,6 +83,7 @@ class OptionsModelTests(unittest.TestCase):
     def test_experimental_options_have_a_decision(self) -> None:
         model = json.loads(MODEL.read_text(encoding="utf-8"))
         experimental = {o["id"] for o in model["options"] if o["maturity"] == "experimental"}
+        experimental |= {f["id"] for f in model.get("features", []) if f.get("maturity") == "experimental"}
         decisions = {d["option"]: d for d in model["experimental_decisions"]}
         self.assertLessEqual(experimental, set(decisions))
         for option_id, decision in decisions.items():

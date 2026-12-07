@@ -16,10 +16,17 @@ The checks enforce the M3 contract:
     settings that changed what the game considered visible;
   * every option with a menu_label is present in runtime/menu_items.c (the one
     list both menus are built from), and every other one gives a reason;
+  * every feature without a settings key (the merge's presets, cheats, save
+    slots, chat, open rooms, screenshots, ROM hacks) is declared in the
+    model's `features` with maturity, default, interactions and rollback,
+    anchored to the code it names: its menu_label is in runtime/menu_items.c,
+    its menu-item ids exist in runtime/menu.h / runtime/cheats.h, and its
+    code files exist - an entry without its code, or an unanchored entry,
+    fails;
   * the maturity levels each carry entry/exit criteria, every experimental
-    option has a recorded decision with exit criteria, and the README's
-    experimental list covers exactly the experimental options;
-  * docs/OPTIONS.md's generated table, the local settings.ini (when there is
+    option or feature has a recorded decision with exit criteria, and the
+    README's experimental list covers exactly the experimental options;
+  * docs/OPTIONS.md's generated tables, the local settings.ini (when there is
     one) and the golden corpus' option map agree with the model.
 """
 from __future__ import annotations
@@ -40,6 +47,8 @@ CORPUS = ROOT / "tests" / "golden" / "corpus.json"
 
 BEGIN = "<!-- options:begin (generated from docs/options.json by tools/options_model.py) -->"
 END = "<!-- options:end -->"
+FEATURES_BEGIN = "<!-- features:begin (generated from docs/options.json by tools/options_model.py) -->"
+FEATURES_END = "<!-- features:end -->"
 
 
 def load_model() -> dict:
@@ -77,6 +86,15 @@ def menu_source() -> str:
     return MENU_ITEMS.read_text(encoding="utf-8")
 
 
+def menu_enum_source() -> str:
+    """runtime/menu.h plus runtime/cheats.h: where menu-item ids are defined."""
+    parts = []
+    for path in (ROOT / "runtime" / "menu.h", ROOT / "runtime" / "cheats.h"):
+        if path.is_file():
+            parts.append(path.read_text(encoding="utf-8"))
+    return "\n".join(parts)
+
+
 def experimental_section() -> str:
     text = README.read_text(encoding="utf-8")
     start = text.index("**Experimental options**")
@@ -99,12 +117,29 @@ def render_table(model: dict) -> str:
     return "\n".join(lines)
 
 
+def render_features_table(model: dict) -> str:
+    lines = [
+        "| feature | default | maturity | interacts with | changes the picture | rollback |",
+        "|---|---|---|---|---|---|",
+    ]
+    for feat in model.get("features", []):
+        interacts = ", ".join(f"`{i}`" for i in feat.get("interacts_with", [])) or "—"
+        picture = "yes" if feat["affects_picture"] else "no"
+        lines.append(
+            f"| `{feat['id']}` | {feat['default']} | {feat['maturity']} | "
+            f"{interacts} | {picture} | {feat['rollback']} |"
+        )
+    return "\n".join(lines)
+
+
 def check() -> list[str]:
     model = load_model()
     errors: list[str] = []
     options = model["options"]
     ids = [o["id"] for o in options]
     keys = [o["settings_key"] for o in options]
+    features = model.get("features", [])
+    fids = [f["id"] for f in features]
 
     # --- the model itself
     for label, values in (("id", ids), ("settings key", keys)):
@@ -128,6 +163,30 @@ def check() -> list[str]:
         for field in ("meaning", "entry", "exit"):
             if not level.get(field):
                 errors.append(f"maturity {name}: missing {field} criteria")
+
+    # --- features (no settings key; anchored to the code they name)
+    if len(fids) != len(set(fids)) or set(fids) & set(ids):
+        errors.append("feature ids must be unique and must not collide with option ids")
+    for feat in features:
+        where = f"feature {feat['id']}"
+        for field in ("maturity", "default", "rollback", "affects_picture"):
+            if field not in feat:
+                errors.append(f"{where}: missing {field}")
+        if feat.get("maturity") not in levels:
+            errors.append(f"{where}: unknown maturity {feat.get('maturity')!r}")
+        if not str(feat.get("default", "")).strip():
+            errors.append(f"{where}: empty default")
+        if not str(feat.get("rollback", "")).strip():
+            errors.append(f"{where}: empty rollback")
+        if not isinstance(feat.get("affects_picture"), bool):
+            errors.append(f"{where}: affects_picture must be a boolean")
+        if ("menu_label" in feat) == ("menu_absent_reason" in feat):
+            errors.append(f"{where}: give exactly one of menu_label / menu_absent_reason")
+        if not feat.get("menu_items") and not feat.get("code_files"):
+            errors.append(f"{where}: anchor it to the code (menu_items and/or code_files)")
+        for ref in feat.get("interacts_with", []):
+            if ref not in set(ids) and ref not in set(fids):
+                errors.append(f"{where}: interacts with unknown id {ref!r}")
 
     # --- the code
     read, written = code_keys()
@@ -163,17 +222,33 @@ def check() -> list[str]:
         label = opt.get("menu_label")
         if label is not None and label not in menus:
             errors.append(f"option {opt['id']}: menu label {label!r} is not in runtime/menu_items.c")
+    enums = menu_enum_source()
+    for feat in features:
+        where = f"feature {feat['id']}"
+        label = feat.get("menu_label")
+        if label is not None and label not in menus:
+            errors.append(f"{where}: menu label {label!r} is not in runtime/menu_items.c")
+        for name in feat.get("menu_items", []):
+            if not re.search(rf"\b{re.escape(name)}\b", enums):
+                errors.append(f"{where}: menu item {name!r} is not defined in runtime/menu.h or runtime/cheats.h")
+        for path in feat.get("code_files", []):
+            if not (ROOT / path).exists():
+                errors.append(f"{where}: code file {path!r} does not exist")
 
     # --- maturity bookkeeping
     experimental = {o["id"] for o in options if o["maturity"] == "experimental"}
+    experimental_features = {f["id"] for f in features if f.get("maturity") == "experimental"}
     decisions = {d["option"]: d for d in model["experimental_decisions"]}
     missing = experimental - set(decisions)
     for opt_id in sorted(missing):
         errors.append(f"experimental option {opt_id}: no decision recorded")
+    for fid in sorted(experimental_features - set(decisions)):
+        errors.append(f"experimental feature {fid}: no decision recorded")
+    known = set(ids) | set(fids)
     for opt_id, decision in decisions.items():
-        if opt_id not in ids:
-            errors.append(f"decisions mention {opt_id}, which is not an option")
-        elif opt_id not in experimental and "value" not in decision:
+        if opt_id not in known:
+            errors.append(f"decisions mention {opt_id}, which is not an option or a feature")
+        elif opt_id not in (experimental | experimental_features) and "value" not in decision:
             errors.append(f"decisions mention {opt_id}, which is not experimental")
         if not decision.get("decision") or not decision.get("why"):
             errors.append(f"decision {opt_id}: needs decision and why")
@@ -185,6 +260,9 @@ def check() -> list[str]:
         token = opt["settings_key"] if opt["settings_key"] in section else None
         if token is None:
             errors.append(f"experimental option {opt_id}: not mentioned in README's experimental list")
+    for fid in sorted(experimental_features):
+        if fid not in section:
+            errors.append(f"experimental feature {fid}: not mentioned in README's experimental list")
     if "Dynamic Widescreen" not in section:
         errors.append("README's experimental list does not mention layout's Dynamic Widescreen value")
 
@@ -196,6 +274,12 @@ def check() -> list[str]:
         current = md.split(BEGIN, 1)[1].split(END, 1)[0].strip()
         if current != render_table(model):
             errors.append("docs/OPTIONS.md's table is stale (run tools/options_model.py --write)")
+    if FEATURES_BEGIN not in md or FEATURES_END not in md:
+        errors.append("docs/OPTIONS.md is missing the generated-features-table markers")
+    else:
+        current = md.split(FEATURES_BEGIN, 1)[1].split(FEATURES_END, 1)[0].strip()
+        if current != render_features_table(model):
+            errors.append("docs/OPTIONS.md's features table is stale (run tools/options_model.py --write)")
 
     # settings.ini is written by the game on first run and is not tracked, so a
     # fresh checkout has none: check the local file only when it exists. The
@@ -225,7 +309,17 @@ def write() -> int:
     head, rest = md.split(BEGIN, 1)
     tail = rest.split(END, 1)[1]
     OPTIONS_MD.write_text(f"{head}{BEGIN}\n\n{render_table(model)}\n\n{END}{tail}", encoding="utf-8")
-    print("wrote docs/OPTIONS.md's table from docs/options.json")
+    if FEATURES_BEGIN not in md or FEATURES_END not in md:
+        print("docs/OPTIONS.md has no generated-features-table markers", file=sys.stderr)
+        return 1
+    md = OPTIONS_MD.read_text(encoding="utf-8")
+    head, rest = md.split(FEATURES_BEGIN, 1)
+    tail = rest.split(FEATURES_END, 1)[1]
+    OPTIONS_MD.write_text(
+        f"{head}{FEATURES_BEGIN}\n\n{render_features_table(model)}\n\n{FEATURES_END}{tail}",
+        encoding="utf-8",
+    )
+    print("wrote docs/OPTIONS.md's tables from docs/options.json")
     return 0
 
 
@@ -241,6 +335,7 @@ def main() -> int:
     model = load_model()
     print(
         f"options model: {len(model['options'])} options, "
+        f"{len(model.get('features', []))} features, "
         f"{len(model['non_enhancement_keys'])} non-enhancement keys, "
         f"{sum(1 for o in model['options'] if o['maturity'] == 'experimental')} experimental — OK"
     )
