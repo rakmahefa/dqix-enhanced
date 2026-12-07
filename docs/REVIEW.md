@@ -181,3 +181,131 @@ and only in main RAM.
   not use `-Werror`, so it is invisible in CI. **Fixed in M2:** deleted; the
   sidebar keeps its own display names. Do not add `-Werror` until the tree is
   warning-clean.
+
+
+## Merge-surface review — cycle 2 (M1)
+
+The read M1 asks for before merging upstream v36.5: what the 97 commits actually
+bring, where the merge will conflict, and what must be decided or done in the
+merge commit itself. Method: the surface measured (`git diff --shortstat
+21dd0a1 2a0adfd`, the numbers in MILESTONES.md verified exact), a dry-run merge
+(`git merge-tree --write-tree dev 2a0adfd`), and a targeted read of the files
+the conflict surface and the feature table point at.
+
+### Surface verified (base 21dd0a1 "Stable v34" -> upstream 2a0adfd v36.5)
+
+97 commits, 168 files, +15,843/-313 — the MILESTONES.md figures are exact.
+
+| Area | Files | What comes |
+|---|---|---|
+| `runtime/` | 50 (25 new, 25 modified) | cheats engine (`mod_cheats.c`, `mod_cheatmenu.c`, `mod_cheatcore.h`, `livepatch.c`, one file per cheat: `firststrike.c`, `forcebtl.c`, `lowexp.c`, `noflee.c`, `vanish.c`, `challenges.c`), chat (`chat.c/h`), save slots (`saveslots.c/h`), research mode (`research.c/h`), shadow runs (`shadow.c/h`), open-rooms client + `net_leave.c` (clean guest leave), macOS shared-memory fix (`air.c`), quiet-connection give-up (`session.c`, #74), relay protocol 2 (`relay.c/h`), `relay_url.h` (the relay address in its own file), preset-defaults and menu changes (`frontend_sdl.c`, `menu_*`), 3D/2D renderer changes (`gpu3d.c`, `gpu2d.c`, `gl_render.c/h`) |
+| `cheats/` | 59 new | `about.tsv`, `verified.txt`, 57 `codes/*.txt` — the code data, applied by the runtime engine, never patched into a shipped file |
+| `tools/` | 17 (10 new, 7 modified) | `tools/cheats/` (catalog, apply_code_mods, livepatch, rom_text — the ROM-hack build tools), `tools/research/` (fetch-research.bat/.ps1, schedule-fetch-research.bat, replay.sh, tracediff.py), `rpath_origin.py`; worker.js +456 (see relay findings) |
+| `docs/` | 8 | `CHEATS.md` and `RESEARCH.md` new; `MODS.md`, `TECHNICAL.md` updated; 4 new screenshots |
+| `backdrops/` | 5 new | menu/chargen/equip backdrop art — the corpus needs widescreen-layout cases for them (merge duty) |
+| `.github/` | 1 | `linux-ci-appimage.yml` modified upstream — stays deleted here (declared `deleted-upstream`) |
+| `recomp/` | 1 | minor |
+
+### The conflict surface (dry-run merge, exact)
+
+| File | Kind | Standing |
+|---|---|---|
+| `.gitignore` | content | `shared` — within the conflict set |
+| `README.md` | content | `shared` — within the conflict set |
+| `runtime/relay.c` | content | **upstream path — violates the conflict-set rule; decision below** |
+| `.github/workflows/linux-ci-appimage.yml` | modify/delete | expected: ours stays deleted (`deleted-upstream` guard) |
+| `ROADMAP.md` | modify/delete | expected: ours stays deleted (`deleted-upstream` guard) |
+| `tools/build-game.sh` | modify/delete | expected: ours stays deleted (`deleted-upstream` guard) |
+
+`runtime/frontend_sdl.c` and `runtime/menu_items.c` (both `shared`, both
+fork-edited) **auto-merge cleanly** — the additive KEEP-list approach held
+across 97 commits. `build.mk`, `runtime/session.c`, `docs/TECHNICAL.md` also
+auto-merge.
+
+**The `runtime/relay.c` conflict is small and both-sided:** upstream adds
+`#include "version.h"`, `RELAY_PROTO 2`, and `RM_UNLIST = 7` to the enum at
+line ~71; the fork's edit at the same spot wraps `COALESCE_MS 30` in
+`#ifndef/#endif` (the `tests/relay_bench` sweep knob, measured in
+docs/PERF.md §5.1). The fork's other relay edit (`ws_recv` 16 MiB cap +
+realloc checks, REVIEW cycle 1) does not overlap upstream's hunks. Resolution
+is mechanical (keep both), but the policy question is not: an upstream path
+that carries fork edits which can conflict must be moved to `shared` with its
+reason, or the fork edits move out. **Decision for the merge: move
+`runtime/relay.c` to `shared`** — its edits cannot live elsewhere (the
+COALESCE knob is a compile-time constant of this file; the hardening patches
+its own `ws_recv`), and both are small, marked and measured. Recorded here so
+the merge commit just applies it.
+
+### Relay, version gating and telemetry — the decisions the merge forces
+
+- **The relay is version-gated now.** `RELAY_PROTO 2` and worker.js's
+  `MIN_PROTO = 2`: the worker reads `runtime/version.h` from
+  **sackchief/dqix-enhanced**'s `stable` and `main` branches every 5 minutes
+  and rejects every other version ("out of date for playing online"), with a
+  48-hour grace after a stable. A fork build — its version string never on
+  upstream's list — **would be rejected by upstream's relay**, breaking
+  join-by-code for fork players the moment the merge lands. Conclusion (to
+  record in `docs/RELEASE.md` before any release): the fork ships **its own
+  relay address** (`runtime/relay_url.h` is designed for exactly this) and
+  deploys its own worker (`tools/relay/worker.js`, `wrangler.toml`,
+  `deploy-relay.bat` are in-tree and self-service).
+- **Daily player count is on by default upstream** (`g_count_me = 1`): once a
+  day the build sends version, system, game region, and the relay-assigned
+  day/id pair. Fork decision, same record: default on with our own relay, or
+  off by default and opt-in.
+- **Research mode** (`runtime/research.c`, `docs/RESEARCH.md`): opt-in
+  recordings (inputs, scrubbed saves, filtered settings, coverage) sent to the
+  project's relay at close; refuses to record when cheats were used, in
+  multiplayer, or in short sessions; nothing about the PC, no screenshots, no
+  wireless settings. The README must document the opt-in contract or the
+  feature gets stripped — silence is not an option (the milestone's own rule).
+- **The "2–3-frame bundling" the defect register hoped for is NOT in the
+  surface.** No bundling change exists in `runtime/relay.c`, `runtime/session.c`
+  or `tools/relay/worker.js` between v34 and v36.5. What comes instead
+  increases relay traffic: open rooms (a `/rooms` browse per player),
+  the daily count, research uploads. Register outcome: the 100,000/day cap
+  item stays P1 **open**, not fixed by the merge; the measured fix remains
+  this fork's relay-side fan-out (docs/PERF.md §5.1), scheduled next cycle.
+  With our own worker deployment, the allowance at stake becomes ours.
+
+### Other findings
+
+- **Cheats**: the engine applies codes at runtime (`livepatch.c` rewrites the
+  recompiled functions; no ROM data is patched into any shipped file, keeping
+  non-negotiable 2). The register already carries the duties: model entry,
+  off by default, session policy (the research-mode refusal logic shows
+  upstream treats cheats and sessions as exclusive — the matrix cell
+  cheats x multiplayer must name that code path), corpus case.
+- **`tools/cheats/` builds ROM hacks from the player's own ROM** — build-time
+  only; still no ROM shipped (policy note in the milestone's feature table).
+- **The golden corpus must be re-captured after the merge**: `gpu2d.c`,
+  `gpu3d.c`, `gl_render.c/h` all change (visual code), so the M3 re-run is not
+  optional; `backdrops/` adds cases for the widescreen layouts.
+- **New upstream paths with no ownership rule today** (a tracked path with no
+  match fails `make test`): `cheats/**`, `backdrops/**`, `docs/CHEATS.md`,
+  `docs/RESEARCH.md` — the merge commit adds them (`upstream`), and
+  `docs/OWNERSHIP.md` is regenerated. Everything else is already covered
+  (`runtime/**` takes research/chat/saveslots/relay_url; `tools/**` takes
+  tools/cheats and tools/research; `docs/images/**` the new screenshots).
+- **`docs/STATE.md`** (upstream, modified) will tell the fork's version story;
+  the merge keeps upstream's log intact and this fork's release notes continue
+  separately.
+
+### What the merge commit must do (verified checklist)
+
+1. Resolve `.gitignore`, `README.md` (shared, content) keeping the fork's
+   lines; resolve the three modify/delete conflicts to **deletion**.
+2. Resolve `runtime/relay.c` (both sides, mechanical) and apply the
+   `shared`-category decision recorded above.
+3. Add ownership rules: `cheats/**`, `backdrops/**`, `docs/CHEATS.md`,
+   `docs/RESEARCH.md` as `upstream`; move `runtime/relay.c` to `shared`;
+   regenerate `docs/OWNERSHIP.md`.
+4. Record the relay-address, player-count and research-mode decisions in
+   `docs/RELEASE.md` (the two first can land as "decided: own relay, on
+   by default" only with an owner-confirmed stance).
+5. `make test`, `make launcher`, `make golden-check` green on the merged tree;
+   the corpus re-capture itself is M3's item.
+
+Severity of the merge overall: **no P0 in the surface**; the version-gating
+finding is the one that breaks player-facing behaviour if the merge lands
+without the relay decision, so it gates the release, not the merge.
