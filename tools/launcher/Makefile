@@ -7,10 +7,11 @@ CXXFLAGS ?= -O2 -g
 CXXFLAGS += -std=c++17 -Wall -Wextra -Wpedantic -Wno-unused-parameter
 CPPFLAGS += -I"$(IMGUI_DIR)" -I"$(IMGUI_DIR)/backends"
 
-ifneq ($(strip $(PAYLOAD)),)
 empty :=
 space := $(empty) $(empty)
 escape_spaces = $(subst $(space),\$(space),$(1))
+
+ifneq ($(strip $(PAYLOAD)),)
 PAYLOAD_ABS := $(if $(strip $(PAYLOAD)),$(shell realpath -m -- "$(PAYLOAD)"),)
 PAYLOAD_ESC := $(call escape_spaces,$(PAYLOAD_ABS))
 SDL_CFLAGS := -I$(PAYLOAD_ESC)/include/SDL2
