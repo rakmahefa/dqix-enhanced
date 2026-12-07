@@ -85,6 +85,8 @@ class UpstreamPolicyTests(unittest.TestCase):
                 "README.md",
                 "runtime/frontend_sdl.c",
                 "runtime/menu_items.c",
+                "runtime/relay.c",
+                "runtime/relay_url.h",
                 "tools/launcher/package.py",
             ],
             "the set of files this fork edits upstream-side changed; update docs/OWNERSHIP.md and the policy",

@@ -1,3 +1,4 @@
+#include "shadow.h"
 #include <stdio.h>
 #include <stdlib.h>
 /* ARM9 memory map. */
@@ -183,19 +184,30 @@ uint32_t mem_read32(uint32_t a) {
     if (!p) return unmapped_read(a, 4);
     uint32_t v; memcpy(&v, p, 4); return v;
 }
-/* DQIX_WATCH=addr: log ARM9 writes to that word (debugging). */
-static uint32_t g_watch = 1;
+/* DQIX_WATCH=addr[,len]: log ARM9 writes to that word (or those len bytes), with the function writing
+ * (debugging; DQIX_WATCHN=n: only the first n writes, DQIX_WATCHREGS: the registers too). */
+static uint32_t g_watch = 1, g_watch_len = 4;
 static void watch_hit(uint32_t a, uint32_t v, int size) {
-    fprintf(stderr, "[f%llu l%u] watch: write%d %08x = %x (lr %08x)\n", (unsigned long long)g_frame, g_vcount, size * 8, a, v, g_arm9.r[14]);
+    static long left = -2;
+    if (left == -2) { const char* e = getenv("DQIX_WATCHN"); left = e ? atol(e) : -1; }
+    if (left == 0) return;
+    if (left > 0) left--;
+    fprintf(stderr, "[f%llu l%u] watch: write%d %08x = %x (lr %08x %s)\n", (unsigned long long)g_frame, g_vcount, size * 8, a, v, g_arm9.r[14],
+            recomp_func_name(g_arm9.r[14]));
     if (getenv("DQIX_WATCHREGS")) { for (int i = 0; i < 13; i++) fprintf(stderr, " r%d=%08x", i, g_arm9.r[i]); fprintf(stderr, "\n"); }
     trace_dump(stderr, getenv("DQIX_TRACEN") ? atoi(getenv("DQIX_TRACEN")) : 24);
 }
 static inline int watching(uint32_t a) {
-    if (__builtin_expect(g_watch == 1, 0)) { const char* e = getenv("DQIX_WATCH"); g_watch = e ? (uint32_t)strtoul(e, NULL, 16) & ~3u : 0; }
-    return g_watch && (a & ~3u) == g_watch;
+    if (__builtin_expect(g_watch == 1, 0)) {
+        const char* e = getenv("DQIX_WATCH"); unsigned long x = 0, n = 0;
+        if (e) { char* end; x = strtoul(e, &end, 16); if (*end == ',') n = strtoul(end + 1, NULL, 0); }
+        g_watch = n ? (uint32_t)x : (uint32_t)x & ~3u; g_watch_len = n ? (uint32_t)n : 4;
+    }
+    return g_watch && a + 3 >= g_watch && a < g_watch + g_watch_len;
 }
 
 void mem_write8(uint32_t a, uint8_t v) {
+    if (__builtin_expect(g_mem_journal, 0)) shadow_note_write(a, 1);   /* (shadow.c: tests) */
     if (watching(a)) watch_hit(a, v, 1);
     if ((a >> 24) == 4) { io9_write(a, v, 1); return; }
     /* 8-bit writes to VRAM/palette/OAM are ignored on the DS */
@@ -205,6 +217,7 @@ void mem_write8(uint32_t a, uint8_t v) {
 }
 void mem_write16(uint32_t a, uint16_t v) {
     a &= ~1u;
+    if (__builtin_expect(g_mem_journal, 0)) shadow_note_write(a, 2);
     if (watching(a)) watch_hit(a, v, 2);
     if ((a >> 24) == 4) { io9_write(a, v, 2); return; }
     uint8_t* p = resolve(a, 1);
@@ -212,6 +225,7 @@ void mem_write16(uint32_t a, uint16_t v) {
 }
 void mem_write32(uint32_t a, uint32_t v) {
     a &= ~3u;
+    if (__builtin_expect(g_mem_journal, 0)) shadow_note_write(a, 4);
     if (watching(a)) watch_hit(a, v, 4);
     if ((a >> 24) == 4) { io9_write(a, v, 4); return; }
     uint8_t* p = resolve(a, 1);

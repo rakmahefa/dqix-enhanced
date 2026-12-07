@@ -7,11 +7,11 @@ exactly one category, declared in `tools/ownership.py` and checked by
 
 | Category | Meaning | Paths |
 |---|---|---|
-| `upstream` | consumed from the base project; edits must be additive, marked and listed here | 301 |
-| `shared` | base-project file this fork edits on purpose — the only files allowed to conflict in a sync | 7 |
+| `upstream` | consumed from the base project; edits must be additive, marked and listed here | 420 |
+| `shared` | base-project file this fork edits on purpose — the only files allowed to conflict in a sync | 9 |
 | `fork` | this fork's own file; upstream has no equivalent | 39 |
 | `deleted-upstream` | deliberately removed and must stay removed | 0 tracked (none, by design; see below) |
-| **total** | | **347** |
+| **total** | | **468** |
 
 ## Rules
 
@@ -51,6 +51,10 @@ with no match fails the check, as does a deleted path that returns.
 | `tools/launcher/package.py` | `shared` | release archive; this fork makes it deterministic |
 | `runtime/frontend_sdl.c` | `shared` | settings and display reporting; additive KEEP list |
 | `runtime/menu_items.c` | `shared` | in-game menu; additive smooth-shading item |
+| `runtime/relay.c` | `shared` | relay client; this fork's edits are small and measured: the tests/relay_bench COALESCE_MS sweep knob and the ws_recv 16 MiB cap with realloc checks (REVIEW.md cycle 1) — moved to shared at the v36.5 merge (REVIEW.md cycle 2) |
+| `runtime/relay_url.h` | `shared` | the relay address; upstream sets theirs, this fork sets its own stance here (docs/RELEASE.md, cycle 2 M2): empty until this fork's own relay is deployed |
+| `cheats/**` | `upstream` | cheat and Action Replay code data, applied at runtime by the cheats engine |
+| `backdrops/**` | `upstream` | menu, chargen and equip backdrop artwork |
 | `runtime/**` | `upstream` | game runtime (SDL frontend, GPU, sessions, Wi-Fi) |
 | `recomp/**` | `upstream` | ARM9/ARM7 recompiler |
 | `config/**` | `upstream` | public-domain decompilation symbol maps (USA) |
@@ -61,6 +65,8 @@ with no match fails the check, as does a deleted path that returns.
 | `extras/**` | `upstream` | optional extras notes |
 | `release-notes/**` | `upstream` | published release notes |
 | `docs/TECHNICAL.md` | `upstream` | the former README |
+| `docs/CHEATS.md` | `upstream` | cheats documentation |
+| `docs/RESEARCH.md` | `upstream` | research mode documentation |
 | `docs/STATE.md` | `upstream` | project history and nightly log |
 | `docs/HD-TEXT.md` | `upstream` | HD text design |
 | `docs/MODS.md` | `upstream` | mods documentation |

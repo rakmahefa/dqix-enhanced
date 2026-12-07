@@ -4,6 +4,7 @@
  * the in-game menu has every setting). */
 #pragma once
 #include "SDL.h"
+#include "cheats.h"                  /* the Cheats menu's items (MI_CH_*) */
 #include <stddef.h>
 
 enum {
@@ -14,16 +15,16 @@ enum {
     MI_STACKED = 150, MI_SIDE, MI_SIZE1, MI_SIZE2, MI_SIZE3, MI_SIZE4, MI_INTEGER, MI_FULL,
     MI_CONTROLS = 170, MI_ABOUT, MI_UPDATE, MI_UPDATE_AUTO,
     MI_NET = 180, MI_SRV_ALTWFC, MI_SRV_WIIMMFI, MI_SRV_CUSTOM, MI_NET_HELP, MI_SRV_BUILTIN,
-    MI_SES_HOST = 190, MI_SES_JOIN, MI_SES_START, MI_SES_LEAVE, MI_SES_NAME, MI_SES_HELP,
+    MI_SES_HOST = 190, MI_SES_JOIN, MI_SES_START, MI_SES_LEAVE, MI_SES_NAME, MI_SES_HELP, MI_SES_FIND, MI_SES_CHAT_TYPE, MI_SES_CHAT_QUICK, MI_SES_CHAT_FOLD,
     MI_ANALOG = 200, MI_CORNER, MI_MODERN_HELP, MI_WIDE, MI_SWAP, MI_TWO,
     MI_FULL2 = 230, MI_POPOUT, MI_RES6, MI_RES8, MI_RES_AUTO, MI_SMOOTH,
     MI_OPACITY1 = 220,                                                  /* 100, 75, 50, 25% (+0..3) */
     MI_WIDE_DYN = 240, MI_SINGLE, MI_RESET, MI_VOLUME, MI_MUTE, MI_CONTROLS_EDIT,
     MI_CORNER0 = 250,                                                   /* + 0..3: top left, top right, bottom right, bottom left */
     MI_OUTLINE0 = 260,                                                  /* + 0..2: thin, medium, like the DS */
-    MI_SCENE_BARS = 263, MI_SAVE_EXPORT, MI_SAVE_IMPORT,
+    MI_SCENE_BARS = 263, MI_SAVE_EXPORT, MI_SAVE_IMPORT, MI_SAVE_SLOTS,
     MI_SOFT_SHADOWS = 270, MI_SMOOTH_SHADE, MI_HD_TEXT,
-    MI_DISCORD = 340,
+    MI_DISCORD = 340, MI_JOIN_DISCORD, MI_COUNT_ME, MI_SES_KICK, MI_SES_BROWSE, MI_RESEARCH, MI_RESEARCH_ABOUT,
     MI_MUSPACK = 350, MI_MUSRELOAD, MI_MUSFOLDER, MI_MUSNAMES, MI_MUSEXPORT,
     MI_TRANSMOG = 360, MI_TMEDIT, MI_TMRELOAD, MI_TMITEMS,
     MI_TEXPACK = 330, MI_TEXUP, MI_TEXDUMP, MI_TEXRELOAD, MI_TEXFOLDER, MI_MODS_HELP,
@@ -31,6 +32,11 @@ enum {
     MI_SSIZE0 = 254,                                                    /* + 0..2: small, medium, large */
     MI_SEND_REPORT = 210,
     MI_HUD = 320,                                                       /* widescreen battles: the HUD over the 3D */
+    /* Presets (v34.2): one choice sets the graphics and the layout together; the one that
+     * matches the settings is ticked */
+    MI_P_BASIC = 370, MI_P_BASIC_DUAL, MI_P_DYN,
+    MI_P_CL_STACKED, MI_P_CL_SHOWDS, MI_P_CL_SIDE, MI_P_CL_CORNER, MI_P_CL_TWO,
+    /* the Cheats menu: 400.. (cheats.h) */
 };
 
 /* Every option, once (menu_items.c): the menu bar and the in-game menu are

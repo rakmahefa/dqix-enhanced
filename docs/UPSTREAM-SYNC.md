@@ -27,6 +27,12 @@ Only the `shared` paths listed in `docs/OWNERSHIP.md` may conflict:
 
 - `Makefile`, `README.md`, `.gitignore`, `.github/workflows/linux-release.yml`
 - `runtime/frontend_sdl.c`, `runtime/menu_items.c`
+- `runtime/relay.c` (moved to `shared` at the v36.5 merge: its fork edits —
+  the `tests/relay_bench` `COALESCE_MS` knob and the `ws_recv` hardening —
+  cannot live anywhere else)
+- `runtime/relay_url.h` (moved to `shared` at the same merge: the relay
+  address is where this fork's own-relay decision lives,
+  `docs/RELEASE.md`)
 - `tools/launcher/package.py`
 
 A conflict anywhere else is a design bug: move the change into a fork file, a

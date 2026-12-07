@@ -28,6 +28,7 @@ setup-history.bat
 # the one-click build's working files and result, your ROM, and the optional
 # extras (game data)
 /build/
+/build-tools/
 /game/
 /rom/*.nds
 /extras/*
@@ -52,3 +53,9 @@ upload-to-github.bat
 # Generated per-case files for the golden corpus harness (tests/golden/gen_cases.py)
 /tests/golden/cases/
 /tests/golden/corpus/
+# research mode: the key for downloading sessions, and the sessions (never in the repo)
+tools/relay/research-key.txt
+/research-sessions/
+/research/
+# your own folder of work that stays on this PC (never uploaded)
+/private/

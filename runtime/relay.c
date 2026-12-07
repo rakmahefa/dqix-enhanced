@@ -71,8 +71,11 @@ static void rand_bytes(uint8_t* b, size_t n) {
 }
 #endif
 
+#include "version.h"                                /* DQIX_VERSION: the relay takes the current release (and nightly) only */
+#define RELAY_PROTO 2   /* raise it (and MIN_PROTO in tools/relay/worker.js) when old builds must stop using the relay */
+
 enum { RM_OPEN = 0, RM_DATA = 1, RM_CLOSE = 2, RM_OK = 3, RM_ERROR = 4, RM_KEEP = 5,
-       RM_MULTI = 6 };   /* host -> relay: every friend's bytes in one message ([id, len lo, len hi, bytes]...): the relay counts each message it gets */
+       RM_MULTI = 6, RM_UNLIST = 7 };   /* host -> relay: every friend's bytes in one message ([id, len lo, len hi, bytes]...): the relay counts each message it gets */
 #ifndef COALESCE_MS
 #define COALESCE_MS 30         /* gather a connection's bytes this long before sending (fewer relay messages) */
 #endif                         /* tests/relay_bench measures what a wider window buys and costs */
@@ -514,13 +517,51 @@ static THREAD_RET pump_thread(void* u) {
     THREAD_END;
 }
 
+/* ---------------------------------------------------------------- open rooms */
+static int g_list_on; static char g_list_name[100], g_list_note[200];
+static void url_enc(char* out, size_t n, const char* in) {
+    static const char H[] = "0123456789ABCDEF"; size_t o = 0;
+    for (const unsigned char* p = (const unsigned char*)in; *p && o + 4 < n; p++) {
+        if ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9') || *p == '-' || *p == '_' || *p == '.') out[o++] = (char)*p;
+        else { out[o++] = '%'; out[o++] = H[*p >> 4]; out[o++] = H[*p & 15]; }
+    }
+    out[o] = 0;
+}
+void relay_set_listing(const char* name, const char* note) {
+    g_list_on = 1;
+    char n[25], t[61]; snprintf(n, sizeof n, "%s", name ? name : ""); snprintf(t, sizeof t, "%s", note ? note : "");
+    url_enc(g_list_name, sizeof g_list_name, n); url_enc(g_list_note, sizeof g_list_note, t);
+}
+void relay_unlist(void) { if (g_list_on && R.ws && R.host) send_msg(RM_UNLIST, 0, NULL, 0); g_list_on = 0; }
+char* relay_rooms(char* why, size_t wn) {
+    const char* base = relay_url();
+    if (!base || !base[0]) { snprintf(why, wn, "this version has no relay"); return NULL; }
+    size_t bl = strlen(base); while (bl && base[bl - 1] == '/') bl--;
+    char url[700]; snprintf(url, sizeof url, "%.*s/rooms?app=dqix-enhanced&ver=%s", (int)bl, base, DQIX_VERSION);
+    Ws* w = ws_open(url, why, wn);
+    if (!w) return NULL;
+    uint8_t* m; size_t n; char* out = NULL;
+    if (ws_recv(w, &m, &n)) {
+        out = malloc(n + 1);
+        if (out) { memcpy(out, m, n); out[n] = 0; }
+        free(m);
+        if (out && !strncmp(out, "busy", 4)) { free(out); out = NULL; snprintf(why, wn, "the relay is busy right now"); }
+    } else snprintf(why, wn, "the relay didn't answer");
+    ws_close(w); ws_destroy(w);
+    return out;
+}
+
 static int begin(const char* code, int host, char* why, size_t wn, int* id) {
     static int once;
     if (!once) { once = 1; mx_init(&R.mx); for (int i = 0; i < MAXC; i++) R.c[i].s = BADSOCK; R.listen = BADSOCK; }
     const char* base = relay_url();
     if (!base || !base[0]) { snprintf(why, wn, "this version has no relay set up"); return 0; }
     size_t bl = strlen(base); while (bl && base[bl - 1] == '/') bl--;
-    char url[700]; snprintf(url, sizeof url, "%.*s/room/%s?role=%s", (int)bl, base, code, host ? "host" : "join");
+    /* app/proto: the relay serves DQIX Enhanced from this protocol on (tools/relay/worker.js,
+     * v34.2); older builds and other projects get its "for DQIX Enhanced only" message */
+    char url[1200]; int ul = snprintf(url, sizeof url, "%.*s/room/%s?role=%s&app=dqix-enhanced&proto=%d&ver=%s", (int)bl, base, code, host ? "host" : "join", RELAY_PROTO, DQIX_VERSION);
+    if (host && g_list_on && ul > 0 && ul < (int)sizeof url)          /* an open room: listed for everyone (relay_set_listing) */
+        snprintf(url + ul, sizeof url - (size_t)ul, "&open=1&name=%s&note=%s", g_list_name, g_list_note);
     double t0 = now_ms();
     Ws* w = ws_open(url, why, wn);
     if (!w) { rlog("relay: %s", why); return 0; }
@@ -562,4 +603,54 @@ int relay_join_start(const char* code, int* port, char* why, size_t wn) {
     spawn(recv_thread, NULL);
     spawn(pump_thread, NULL);
     return 1;
+}
+
+/* ---------------------------------------------------------------- the daily player count */
+/* One short visit to the relay (tools/relay/worker.js, /count): it counts this
+ * game once a day. Sent: this version, the system, the game's region, and the
+ * day and number the relay gave last time (nothing else; no names, no saves).
+ * The relay keeps only each day's totals: a new day, a new number (it makes
+ * it), and the day before's numbers are deleted. */
+/* Research mode (research.c): one session's zip to the relay's /research, in pieces of 256 KB (the relay
+ * puts them together: it knows the size). 1 = the relay kept it. Blocks: from a thread, or at exit. */
+int relay_research_send(const uint8_t* data, size_t n, char* why, size_t wn) {
+    const char* base = relay_url();
+    if (!base || !base[0]) { snprintf(why, wn, "no relay"); return 0; }
+    size_t bl = strlen(base); while (bl && base[bl - 1] == '/') bl--;
+    char url[800]; snprintf(url, sizeof url, "%.*s/research?app=dqix-enhanced&ver=%s&size=%lu", (int)bl, base, DQIX_VERSION, (unsigned long)n);
+    Ws* w = ws_open(url, why, wn);
+    if (!w) return 0;
+    int ok = 1;
+    for (size_t off = 0; off < n && ok; off += 262144) ok = ws_send(w, data + off, n - off < 262144 ? n - off : 262144);
+    uint8_t* m; size_t len; int kept = 0;
+    if (ok && ws_recv(w, &m, &len)) {                           /* "kept <id>", or why not */
+        kept = len >= 4 && !memcmp(m, "kept", 4);
+        if (!kept) snprintf(why, wn, "%.*s", (int)(len < 150 ? len : 150), (const char*)m);
+        free(m);
+    } else if (!kept) snprintf(why, wn, "the connection ended");
+    ws_close(w); ws_destroy(w);
+    return kept;
+}
+
+int relay_count(const char* sys, const char* region, int research, char* day, size_t dn, char* id, size_t in) {
+    const char* base = relay_url();
+    if (!base || !base[0]) return 0;
+    size_t bl = strlen(base); while (bl && base[bl - 1] == '/') bl--;
+    char safe_day[16] = "", safe_id[40] = "";
+    for (size_t i = 0, j = 0; day[i] && j < sizeof safe_day - 1; i++) if ((day[i] >= '0' && day[i] <= '9') || day[i] == '-') safe_day[j++] = day[i];
+    for (size_t i = 0, j = 0; id[i] && j < sizeof safe_id - 1; i++) if ((id[i] >= '0' && id[i] <= '9') || (id[i] >= 'a' && id[i] <= 'f')) safe_id[j++] = id[i];
+    char url[800]; snprintf(url, sizeof url, "%.*s/count?app=dqix-enhanced&ver=%s&sys=%s&region=%s&research=%d&day=%s&id=%s",
+                            (int)bl, base, DQIX_VERSION, sys, region, research ? 1 : 0, safe_day, safe_id);
+    char why[200];
+    Ws* w = ws_open(url, why, sizeof why);
+    if (!w) return 0;
+    uint8_t* m; size_t n; int ok = 0;
+    if (ws_recv(w, &m, &n)) {                                   /* "<day> <number>" */
+        char t[80]; snprintf(t, sizeof t, "%.*s", (int)(n < 79 ? n : 79), (const char*)m);
+        char d[16], k[40];
+        if (sscanf(t, "%15s %39s", d, k) == 2) { snprintf(day, dn, "%s", d); snprintf(id, in, "%s", k); ok = 1; }
+        free(m);
+    }
+    ws_close(w); ws_destroy(w);
+    return ok;
 }
