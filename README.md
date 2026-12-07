@@ -11,7 +11,7 @@ emulator running the DS's code. The game's code has been recompiled into
 native PC code, with the DS's hardware rebuilt around it. So it can play
 exactly like the original, and it can also do things the DS never could.
 
-**Join over 1,000 players on Discord: https://discord.gg/CczgRv36NK** for
+Join over 1,000 players on Discord: https://discord.gg/CczgRv36NK for
 help, news, and friends to play with.
 
 This repository is a fork of
@@ -31,7 +31,7 @@ this fork ships, and development runs in measured milestone cycles
   pixel; Enhanced draws the 3D up to 12x sharper, with HD text and mods.
 - **Play on one screen.** Widescreen turns the DS's two screens into one wide
   view of the world, with the other screen small in a corner or hidden, and
-  **Dynamic Widescreen** (experimental) keeps the map in the corner while the
+  **Dynamic Widescreen**, the default, keeps the map in the corner while the
   game's own windows, menus and battle panels move clear of it.
 - **Always improving.** Contributors add new features and fixes frequently:
   Linux, macOS, HD text and more.
@@ -41,8 +41,8 @@ this fork ships, and development runs in measured milestone cycles
 
 ## Screenshots
 
-Left: the game as on the DS. Right: Enhanced mode with Dynamic Widescreen
-(Experimental), the 3D drawn at your monitor's resolution and wider than
+Left: the game as on the DS. Right: Enhanced mode with Dynamic Widescreen,
+the 3D drawn at your monitor's resolution and wider than
 the DS's screen.
 
 <table>
@@ -52,6 +52,16 @@ the DS's screen.
 <td><img src="docs/images/enhanced-4.jpg" alt="The menu in Dynamic Widescreen"></td>
 </tr>
 <tr><td colspan="2">Exploring: the field fills the screen, the map stays in the top left, and the game's own windows move right, clear of it.</td></tr>
+<tr>
+<td><img src="docs/images/ds-5.jpg" alt="Equip on the DS screens"></td>
+<td><img src="docs/images/enhanced-5.jpg" alt="Equip in Dynamic Widescreen"></td>
+</tr>
+<tr><td colspan="2">Equip: the background fills the window, and the item's details are laid out down the left beside your hero.</td></tr>
+<tr>
+<td><img src="docs/images/ds-6.jpg" alt="The main menu on the DS screens"></td>
+<td><img src="docs/images/enhanced-6.jpg" alt="The main menu in Dynamic Widescreen"></td>
+</tr>
+<tr><td colspan="2">The main menu: both screens stacked in the middle, framed by custom artwork of the sky and the tower.</td></tr>
 <tr>
 <td><img src="docs/images/ds-3.jpg" alt="Choosing commands on the DS screens"></td>
 <td><img src="docs/images/enhanced-3.jpg" alt="Choosing commands in Dynamic Widescreen"></td>
@@ -97,25 +107,43 @@ the DS's screen.
 - Reset without closing the game, and a volume slider.
 - The game's own icon (the one the DS menu shows), made from your ROM.
 
-**Modern options** (in the Modern menu; with them all off, the game is the
-original)
+**Presets** (the Presets menu: one choice sets the graphics and the screens
+together; every part can still be changed on its own)
+- **Dynamic Widescreen** (Enhanced, 4x; a new install starts with it): the
+  field fills the screen and never moves; the map stays top left and the
+  game's own windows move right, clear of it, with dialogue in the middle;
+  screens of their own show 4:3; in battles the party's panels sit stacked
+  in the bottom left.
+- **Basic Widescreen** (Enhanced, 4x): the action drawn wider than the DS's
+  screen, so you see more of the world left and right. Single monitor: the
+  other screen (the map, the battle commands) small in a corner (pick the
+  corner, size and how see-through it is, also from a controller). Dual
+  monitor: the other screen in a window of its own.
+- **Classic Mode**: the DS's own graphics, exactly: stacked, stacked inside
+  a DS Lite, side by side, the small screen in the corner, or one screen on
+  each of two monitors.
 - **Walk in any direction with the left stick** (on at first): the stick
   steers like the DS stylus while you walk around, instead of the D-pad's 8
   directions (without the stylus's arrow on the screen).
-- **Basic Widescreen**: the action drawn wider than the DS's screen, so you see
-  more of the world left and right, with the other screen (the map, the
-  battle commands) small in a corner: pick the corner, size and how
-  see-through it is, also from a controller. 16:9 in a window, as wide as
-  your monitor in fullscreen.
-- **Dynamic Widescreen (Experimental)**: the field never moves; the map
-  stays top left and the game's own windows move right, clear of it, with
-  dialogue in the middle; screens of their own show 4:3; in battles the
-  party's panels sit stacked in the bottom left.
 - **Single screen**: one screen as big as it gets, switched with a trigger.
-- **Top screen in the corner**: the same, with the field as on the DS.
 - **Transmog** (Mods menu): a character looks as if they wore other
   equipment, chosen in `transmog.ini`, while what they really wear and every
   number stay the same (see [docs/MODS.md](docs/MODS.md)).
+- **Cheats** (Cheats menu): *All cheats and codes* has hundreds of cheats
+  and Action Replay codes, each checked against your own ROM when the game
+  is built: party, battle, items, alchemy, speed and the camera, battling any
+  monster or boss you choose, and challenges that make the game harder. They
+  switch while you play, work with the USA and European versions, and also
+  while playing together. *Battle cheats* heals, buffs, revives or defeats
+  any fighter in a battle (by mogelpeter). Below them, quick cheats for the
+  USA version: infinite HP and MP, every stat at 999, first strikes,
+  critical hits, tension, metal battles, max gold, 99 of every item (by
+  Duwang2). How the cheats work, and how to add your own:
+  [docs/CHEATS.md](docs/CHEATS.md).
+- **Save slots** (Game > Save file): up to ten adventures side by side, each
+  its own save file. Pick one and the game starts again with it; start a new
+  adventure in an empty slot, copy one, or import a save from an emulator
+  into a slot of its own.
 
 **Experimental options** (off by default, opt-in; they can change or be
 removed between versions, and they are the first to break when used with
@@ -129,7 +157,7 @@ the newest work)
 - **Upscaled 3D textures**: xBR upscaling of the 3D textures, for smoother
   slopes and curves (Mods menu; `upscale_textures = 1` in settings.ini).
 - **Widescreen battle HUD**: the party's panels and commands stacked in the
-  bottom left over the 3D in Basic Widescreen (Modern > Widescreen: battle
+  bottom left over the 3D in Basic Widescreen (Layout > Widescreen: battle
   HUD; `widescreen_battle_hud = 1` in settings.ini).
 - **Dynamic Widescreen**: the field never moves and the game's own windows move
   right of the map; the value `wide_dynamic` of `layout`
@@ -226,7 +254,8 @@ Every setting is in the **menu bar** at the top of the window, and
 forward, P pause, Ctrl+R reset, - / = volume, F5 Classic / Enhanced, F2
 layout, U single screen, F9 swap the screens, K / I / O the widescreen small
 screen's corner, size and opacity, F11 fullscreen (double-click outside the
-touch screen to leave it), F12 screenshot, F10 bug report. On a controller:
+touch screen to leave it), F12 screenshot (the window as you see it, in the
+`screenshots` folder), F10 bug report. On a controller:
 the triggers for single screen and swap, the stick clicks for the small
 screen's corner and opacity, Start+Select+L+R held to reset.
 
@@ -243,9 +272,78 @@ Everyone needs the same version of the game.
 Then play as you would with DSes side by side: canvass for guests with
 Erinn, or visit and invite through Pavo.
 
+Joining with a code goes through this fork's own relay: upstream's relay
+serves only upstream's own newest versions, not this fork's builds. If
+joining with a code fails, the fork's relay isn't online yet: join with the
+host's direct address instead.
+
 If friends can't connect, the host's router didn't open the port by itself.
 Either forward TCP port 27900 to the host's PC, or all join a free virtual
 LAN (Tailscale, ZeroTier or Radmin VPN) and use the host's address there.
+
+**Chat**: while playing together (and in the lobby), a chat tab sits at the
+bottom left: open it to see everyone's names and messages. Click the line at
+its bottom to type, and press Enter (or the arrow beside it) to send. The
+arrow at its top folds it back into the tab, which shows how many messages
+are new. Click a name to mute that player. With a controller: *Wireless > Play
+with friends far away > Chat*. Messages aren't saved anywhere, and they're
+never in bug reports or screenshots.
+
+**Open rooms**: to play with anyone, choose *Open to anyone* when hosting and
+write a short note ("grotto farming", "story, chapter 5"). Your room is then
+listed in *Wireless > Play with friends far away > Browse open rooms* until
+the session starts, and anyone on the same version can join it. In open
+rooms the chat hides rude words, the host can remove a player (*Remove a
+player*), and your save is copied to the `backups` folder before you play.
+
+No one to play with yet? The players' Discord is the place to find people:
+*Wireless > Play with friends far away > Find people to play with*, or the
+*Join the Discord* button while you host.
+
+## The player count
+
+When the game starts, it tells this fork's relay that it's being played,
+so we know roughly how many people play. It sends only:
+
+- the version (like v36.2), the system (Windows, Linux, Steam Deck or Mac)
+  and the game's region (USA or Europe);
+- whether research mode is on (yes or no);
+- a random number the relay gave it the last time, so each game is counted
+  once. The relay replaces a game's number with a new one once it's a day
+  old, and deletes a number nobody has used for 24 hours.
+
+No names, no saves, nothing about you or your PC is sent or kept. The count
+needs the fork's relay (see *Playing with friends*): while it is offline,
+nothing is sent at all. The count is on by default; to turn it off:
+*Help > Count me in the daily player count* (or `player_count = 0` in
+`settings.ini`).
+
+## Research mode
+
+DQIX Enhanced already plays the whole game, but most of Dragon Quest IX's
+code is still a mystery: we run it without fully understanding it. A
+**decompilation** turns it into readable instructions we can study and
+rewrite, which opens up everything: the core gameplay, new places and quests
+inside the game world, multiplayer the DS never allowed, and fixes deep inside
+the game.
+
+You can help just by playing. The game asks once (a new player the second
+time they start it) whether to turn on **research mode**. With it on, each
+time you close the game it sends a recording of that session to the
+project's relay, so we can replay it exactly and see how the game's code
+behaves. "Research mode" shows in the window's title while it's on.
+
+**What's sent:** your button presses, and the save you started from and
+ended with, with every character's name and every tag-mode guest's name
+replaced. Also the settings a replay needs (like the language and the mode,
+never your name) and a list of the game's functions that ran. Nothing else
+from your PC: no screenshots, no files, nothing about you. It's anonymous,
+so sessions can't be traced back to you, or deleted later one by one.
+Short sessions, sessions with cheats on and sessions with friends aren't
+sent. Turn it on or off any time: *Help > Research mode*
+(*Help > About research mode* explains it again). Sessions that couldn't
+be sent yet (no relay online, or no internet) wait in the `research`
+folder, and are sent the next time the game starts.
 
 ## Updating
 

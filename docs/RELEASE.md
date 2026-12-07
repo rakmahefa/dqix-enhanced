@@ -77,6 +77,42 @@ the layout, the checksum and the reproducibility on fake inputs.
    can publish. Reading the last real release's assets needs a GitHub API token,
    which this environment does not have; that part of the audit stays open.
 
+## The relay, telemetry and research decisions (cycle 2 M2, the v36.5 merge)
+
+The upstream v36.5 merge forces two decisions before any release
+(`MILESTONES.md`, cycle 2 M2). Decided and applied to the build at the merge:
+
+1. **This fork ships its own relay, not upstream's.** Upstream's worker
+   version-gates sessions against *upstream's own* `runtime/version.h`
+   (their `stable` and `main`, re-read every 5 minutes, `MIN_PROTO = 2`,
+   a 48-hour grace): a fork build's version string is on their list only
+   until their next release, and this fork's players must not spend
+   upstream's 100,000-requests/day allowance (the register's open P1).
+   `tools/relay/` (worker.js, wrangler.toml, deploy-relay.bat) is in-tree
+   and self-service: the owner deploys this fork's own worker and the
+   address lands in `runtime/relay_url.h`. **Release gate:** the fork's
+   relay is deployed and `DQIX_RELAY_URL` carries its address before the
+   next release is published; until then the address is empty, join-by-code
+   answers "no relay", and friends play by the host's direct address or a
+   virtual LAN. `runtime/relay.c` and `runtime/relay_url.h` are declared
+   `shared` (docs/OWNERSHIP.md) because both carry deliberate fork edits.
+2. **The daily player count stays on by default, against this fork's own
+   relay.** The contract is upstream's, unchanged: version, system, game
+   region, a research-mode flag and the relay-assigned day/id pair —
+   nothing else, opt-out in *Help > Count me in the daily player count*
+   (`player_count = 0`). While `DQIX_RELAY_URL` is empty, `relay_count`
+   sends nothing at all, and the README's badge stays out until this
+   fork's relay exists to point it at.
+3. **Research mode is kept, opt-in, and documented.** Upstream's contract
+   is sound: asked once, off by default, refuses to record with cheats,
+   multiplayer or short sessions, sends inputs, scrubbed saves and
+   coverage only. The merged README carries the opt-in contract (silence
+   is not an option — the milestone's own rule); recordings that cannot
+   be sent yet wait in the `research` folder and are sent the next time
+   the game starts, so an empty relay address queues rather than loses
+   them. All of it goes to this fork's own relay once deployed, never
+   upstream's.
+
 ## CI jobs and budgets
 
 Local numbers are from this development container (Ubuntu 24.04, clang 18),

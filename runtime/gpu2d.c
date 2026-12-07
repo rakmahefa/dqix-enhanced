@@ -103,6 +103,13 @@ static inline int tx_label_rowbits(const TxLabel* Lb, int idx) {
     return !o || idx == o ? 0x80 : 0x40;
 }
 
+/* HD text: two tags of the same letter pixel. A label's sprites can overlap
+ * ("Change Character": two of its 32x16 sprites both draw "ar"); the one
+ * below is the same letter again, not what the letter covers. */
+static inline int tx_same_px(const TxTag* a, const TxTag* b) {
+    return a && b && a->inst == b->inst && a->gen == b->gen && a->col == b->col && (a->row & 0x3F) == (b->row & 0x3F);
+}
+
 static void render_text_bg(Engine* e, int eng, int bg, int y, BgLine* out) {
     uint32_t disp = R32(e, 0);
     uint16_t cnt = R16(e, 0x08 + bg * 2);
@@ -245,6 +252,10 @@ static void render_objs(Engine* e, int eng, int y, ObjLine* out) {
     uint32_t disp = R32(e, 0);
     const uint8_t* oam = &g_oam[eng * 0x400];
     const uint8_t* ext = (disp & 0x80000000u) ? ext_obj_pal(eng) : NULL;
+    /* HD text: picture labels' tags, kept per pixel; fresh: this sprite pixel's, until it is shown
+     * (it is compared with the tag shown there first: see tx_same_px; under a label pixel,
+     * a sprite pixel is looked up too, to tell when it is that same letter again) */
+    static TxTag osynth[256], fresh;
     memset(out->col, 0, sizeof out->col);
     memset(out->prio, 4, sizeof out->prio);
     memset(out->flag, 0, sizeof out->flag);
@@ -335,9 +346,8 @@ static void render_objs(Engine* e, int eng, int y, ObjLine* out) {
                     }
                 }
                 /* HD text: labels the game has as pictures, in sprites */
-                if (!tag && g_tx_active && g_tx_nlabels && !c256 && !affine && !(a1 & 0x3000) && opaque && mode != 2 && (!(out->col[sx] & PX_OPAQUE) || prio < out->prio[sx])) {
+                if (!tag && g_tx_active && g_tx_nlabels && !c256 && !affine && !(a1 & 0x3000) && opaque && mode != 2 && (!(out->col[sx] & PX_OPAQUE) || prio < out->prio[sx] || out->tag[sx] == &osynth[sx])) {
                     static const uint8_t* last_tp; static TxInst* last_in; static int last_dx, last_dy, last_sx, last_sy; static uint64_t last_frame;
-                    static TxTag osynth[256];
                     const uint8_t* tp = vram_ptr(addr);
                     int tsx = ox + (tx & ~7), tsy = oy + (ty & ~7);           /* the tile's screen position */
                     if (tsy >= 192) tsy -= 256;
@@ -348,7 +358,7 @@ static void render_objs(Engine* e, int eng, int y, ObjLine* out) {
                     const TxLabel* Lb = last_in ? &g_tx_labels[last_in->index] : NULL;
                     if (Lb && (Lb->inkmask >> idx & 1) && (unsigned)(last_dx + (tx & 7)) < Lb->w && (unsigned)(last_dy + (ty & 7)) < Lb->h) {
                         TxInst* lin = last_in;
-                        TxTag* t = &osynth[sx];
+                        TxTag* t = &fresh;
                         t->inst = tx_inst_index(lin) + 1; t->gen = lin->gen;
                         t->col = (uint8_t)(last_dx + (tx & 7)); t->row = (uint8_t)((last_dy + (ty & 7)) | tx_label_rowbits(Lb, idx));
                         t->under = Lb->rowbg[(last_dy + (ty & 7)) < 24 ? last_dy + (ty & 7) : 23]; tag = t;
@@ -357,17 +367,18 @@ static void render_objs(Engine* e, int eng, int y, ObjLine* out) {
                 }
             }
             if (mode == 2) { if (opaque) out->win[sx] = 1; continue; }
-            if (opaque && mode != 3 && (out->col[sx] & PX_OPAQUE) && prio >= out->prio[sx] && !out->col2[sx]) out->col2[sx] = col | PX_OPAQUE;
+            if (opaque && mode != 3 && (out->col[sx] & PX_OPAQUE) && prio >= out->prio[sx] && !out->col2[sx] && !tx_same_px(tag, out->tag[sx])) out->col2[sx] = col | PX_OPAQUE;
             if (!opaque) {                                          /* clear pixel: still carries priority / mosaic */
                 if (!(out->col[sx] & PX_OPAQUE)) { out->prio[sx] = (uint8_t)prio; out->mos[sx] = (uint8_t)mosaic; }
                 continue;
             }
             if (!(out->col[sx] & PX_OPAQUE) || prio < out->prio[sx]) {
-                if (out->col[sx] & PX_OPAQUE) out->col2[sx] = out->col[sx];   /* (HD text: what a letter here covers) */
+                if ((out->col[sx] & PX_OPAQUE) && !tx_same_px(tag, out->tag[sx])) out->col2[sx] = out->col[sx];   /* (HD text: what a letter here covers) */
                 out->col[sx] = col | PX_OPAQUE;
                 out->prio[sx] = (uint8_t)prio;
                 out->flag[sx] = mode == 3 ? (uint8_t)(0xC0 | ((a2 >> 12) + 1)) : mode == 1 ? 0x80 : 0x10;
                 out->mos[sx] = (uint8_t)mosaic;
+                if (tag == &fresh) { osynth[sx] = fresh; tag = &osynth[sx]; }
                 out->tag[sx] = tag; out->ucol[sx] = ucol;
                 if (tag) out->tagged = 1;
 #ifdef DQIX_PIXDBG
@@ -489,6 +500,7 @@ uint16_t g_tx_slot[2][256 * 192][4];
 int g_comp_has3d;
 uint32_t g_comp_c2[256 * 192];
 uint8_t g_comp_info[256 * 192 * 4];
+uint8_t g_eng_layer[2][256 * 192];      /* each engine: the layer on top, as g_comp_layer */
 uint8_t g_comp_layer[256 * 192];         /* GL mode, engine A: the layer on top (BG 0-3, 4 sprites, 5 backdrop, 6 the 3D) */
 
 /* ---------------------------------------------------------------- display capture
@@ -851,6 +863,10 @@ static void compose_line(Engine* e, int eng, int y, uint32_t disp, uint32_t* lin
           if (x == px_x && y == px_y) fprintf(stderr, "[f%llu] TOP eng%d v1 %08x v2 %08x objprio %d objcol %08x\n", (unsigned long long)g_frame, eng, v1, v2, objl.prio[x], objl.col[x]); }
 #endif
         int fx = (wm & 0x20) != 0;
+        if (dst) {                                                  /* each engine: which layer is on top (character creation's pieces) */
+            uint32_t f = v1 >> 24;
+            g_eng_layer[eng][y * 256 + x] = (uint8_t)(f == MARK3D ? 6 : (f & 0x90) ? 4 : (f & 1) ? 0 : (f & 2) ? 1 : (f & 4) ? 2 : (f & 8) ? 3 : 5);
+        }
         if (gl3d) {                                                 /* which layer is on top (dynamic widescreen: windows by layer) */
             uint32_t f = v1 >> 24;
             g_comp_layer[y * 256 + x] = (uint8_t)(f == MARK3D ? 6 : (f & 0x90) ? 4 : (f & 1) ? 0 : (f & 2) ? 1 : (f & 4) ? 2 : (f & 8) ? 3 : 5);

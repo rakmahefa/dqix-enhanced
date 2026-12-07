@@ -127,7 +127,7 @@ static const char* FS_POLY =
     "in vec4 v_color; in vec2 v_tex; flat in vec4 v_attr; noperspective in vec3 v_bary; flat in int v_ext;\n"
     "layout(location = 0) out vec4 o_color;\n"
     "layout(location = 1) out vec4 o_attr;\n"
-    "uniform sampler2D u_tex;\n"
+    "uniform sampler2D u_tex; uniform sampler2D u_texn; uniform int u_softa; uniform vec2 u_texsize;\n"
     "uniform int u_highlight; uniform int u_alphatest; uniform float u_aref; uniform int u_wbuf; uniform float u_edgew;\n"
     "uniform int u_part;\n"
     "uniform int u_sharpa;\n"                    /* smooth textures: a texture whose texels are see-through or not (no alpha levels): cut at half */                       /* 0 every pixel; 1 only solid ones (alpha 31); 2 only see-through ones */
@@ -151,6 +151,22 @@ static const char* FS_POLY =
     "  if (textured) {\n"
     "    vec4 t = texture(u_tex, v_tex);\n"
     "    if (u_sharpa != 0) t.a = t.a >= 0.5 ? 1.0 : 0.0;\n"
+    /* alpha levels drawn smooth: the four texels around the pixel (the sharp sampler wraps them as
+     * the DS would), each colour weighted by its alpha, so a nearly invisible texel adds almost
+     * nothing; with the alpha test on, a texel it hides counts as invisible (v34.2) */
+    "    if (u_softa != 0) {\n"
+    "      vec2 p = v_tex * u_texsize - 0.5, f = fract(p), b = (floor(p) + 0.5) / u_texsize, d = 1.0 / u_texsize;\n"
+    "      vec4 q[4]; q[0] = texture(u_texn, b); q[1] = texture(u_texn, b + vec2(d.x, 0.0));\n"
+    "      q[2] = texture(u_texn, b + vec2(0.0, d.y)); q[3] = texture(u_texn, b + d);\n"
+    "      float w[4]; w[0] = (1.0 - f.x) * (1.0 - f.y); w[1] = f.x * (1.0 - f.y); w[2] = (1.0 - f.x) * f.y; w[3] = f.x * f.y;\n"
+    "      vec3 rgb = vec3(0.0); float al = 0.0;\n"
+    "      for (int k = 0; k < 4; k++) { float qa = q[k].a; if (u_alphatest != 0 && qa * 31.0 <= u_aref + 0.5) qa = 0.0;\n"
+    "        rgb += q[k].rgb * qa * w[k]; al += qa * w[k]; }\n"
+    "      t = vec4(al > 0.0 ? rgb / al : q[0].rgb, al);\n"
+    /* and only where the DS draws: a pixel whose own texel is invisible (or hidden by the alpha test)
+     * stays undrawn, or the fog and the outlines turn the smoothed fringe into bright rims */
+    "      vec4 n = texture(u_texn, v_tex); if (n.a == 0.0 || (u_alphatest != 0 && n.a * 31.0 <= u_aref + 0.5)) discard;\n"
+    "      t.a = max(t.a, n.a); }\n"                 /* (and never fainter than the DS's own texel: a fainter fringe takes the fog's colour) */
     "    ivec3 tc = ivec3(t.rgb * 31.0 + 0.5); int ta = int(t.a * 31.0 + 0.5);\n"
     "    if (mode == 1) { c = (tc * ta + vc * (31 - ta)) / 31; a = pa; }\n"
     "    else { c = ((tc + 1) * (vc + 1) - 1) >> 5; a = ((ta + 1) * (pa + 1) - 1) >> 5; }\n"
@@ -399,8 +415,23 @@ static const char* FS_FF =
 static const char* FS_PIECE =
     "#version 330 core\n"
     "in vec2 v_uv; out vec4 o_color; uniform sampler2D u_src; uniform float u_see;\n"
+    "uniform vec4 u_uv, u_ds;                // the piece in the composed picture; ...in the screen's DS pixels\n"
+    "uniform int u_mode;                     // 0: all of it; 1: its sprites only; 2: no parchment at its edges; 3: none of it (gl_set_piece_mask)\n"
+    "uniform sampler2D u_mask;               // the bottom screen: 1 sprite, 2 parchment's colour\n"
     "void main() { vec3 c = texture(u_src, v_uv).rgb;\n"
     "  float a = 1.0; if (u_see > 0.0) a = mix(u_see, 1.0, smoothstep(0.80, 0.92, min(c.r, min(c.g, c.b))));\n"
+    "  if (u_mode != 0) {\n"
+    "    vec2 t = (v_uv - u_uv.xy) / u_uv.zw;\n"
+    "    vec2 ds = vec2(u_ds.x + t.x * u_ds.z, u_ds.y + u_ds.w - t.y * u_ds.w);\n"
+    "    ivec2 q = clamp(ivec2(floor(ds)), ivec2(0), ivec2(255, 191));\n"
+    "    int m = int(texelFetch(u_mask, q, 0).r * 255.0 + 0.5);\n"
+    "    if (u_mode == 1 && (m & 1) == 0) a = 0.0;\n"
+    "    if (u_mode == 3 && m == 2) a = 0.0;                // the parchment's colour, all of it (but sprites)\n"
+    "    if (u_mode == 2 && (m & 2) != 0) {\n"
+    "      vec2 e = min(ds - u_ds.xy, u_ds.xy + u_ds.zw - ds);\n"
+    "      if (min(e.x, e.y) < 4.0 || (m & 4) != 0) a = 0.0;   // (the rounded corners, the shadow; rows of it between buttons)\n"
+    "    }\n"
+    "  }\n"
     "  o_color = vec4(c, a); }\n";
 
 static const char* FS_COPY =
@@ -420,6 +451,7 @@ static const char* FS_SCREEN =
     "uniform vec2 u_win;              // drawable size\n"
     "uniform vec3 u_view;             // canvas -> window: window = xy + canvas * z\n"
     "uniform vec2 u_canvas;\n"
+    "uniform vec2 u_bclip;            // the bottom screen only between these canvas rows (y 0: all of it)\n"
     "uniform vec4 u_top, u_bot;       // screen rects (canvas units = DS pixels)\n"
     "uniform vec2 u_topx, u_botx;     // each screen in the source texture: x offset, width (DS pixels)\n"
     "uniform float u_texw;            // the source texture's width (DS pixels)\n"
@@ -432,7 +464,14 @@ static const char* FS_SCREEN =
     "uniform vec3 u_lid, u_base, u_btn, u_hinge;\n"
     "uniform int u_skinmode;               // 1: a console photo (u_skintex) instead of the drawn one\n"
     "uniform sampler2D u_skintex;\n"
+    "uniform sampler2D u_bdtex;            // a backdrop picture behind the screens\n"
+    "uniform vec4 u_bdrect;                // ...where on the canvas\n"
+    "uniform float u_bdalpha, u_bdwhite;   // ...how much of it (0: none); how white\n"
+    "uniform vec2 u_bdalpha2, u_bdwhite2;  // ...beside the top screen, the bottom one: art * alpha + white\n"
+    "uniform vec4 u_bdscr;                 // ...the screen it continues\n"
+    "uniform float u_bdpix;                // ...how far from the screens it is drawn in DS pixels (fading to smooth)\n"
     "uniform vec2 u_skinscale;             // canvas units -> skin texture coordinates\n"
+    "uniform int u_fillon;                 // around the screens: the colour of their outer edges (left: the top screen's)\n"
     "\n"
     "const mat3 DSL = mat3(0.93, 0.025, 0.008,  0.14, 0.90, -0.03,  -0.07, 0.075, 1.022);\n"
     "const float DSL_LUM = 0.935;\n"
@@ -607,6 +646,31 @@ static const char* FS_SCREEN =
     "    return pow(clamp(screen(sp, in_bot ? 1 : 0), 0.0, 1.0), vec3(1.0 / 2.2));\n"
     "}\n"
     "\n"
+    "vec3 edgecol(int bottom, float ox) {            // a screen's outer edge (top and bottom rows, column ox), linear, as composed\n"
+    "    vec3 sum = vec3(0.0);\n"
+    "    float dx = bottom != 0 ? u_botx.x : u_topx.x, y0 = bottom != 0 ? 0.5 : 1.0;\n"
+    "    for (int i = 0; i < 20; i++) {                // (few: drawn for every pixel around the screens)\n"
+    "        vec2 q = i < 16 ? vec2((float(i & 7) + 0.5) * 32.0, i < 8 ? 0.5 : 191.5) : vec2(ox, (float(i - 16) + 0.5) * 48.0);\n"
+    "        vec3 c = textureLod(u_src, vec2((q.x + dx) / u_texw, y0 - q.y / 384.0), 0.0).rgb;\n"
+    "        sum += u_src_linear != 0 ? c : to_lin(c);\n"
+    "    }\n"
+    "    return sum / 20.0;\n"
+    "}\n"
+    "\n"
+    "vec3 bdcol(vec2 p) {                              // the backdrop at canvas point p, as shown (with the game's fades)\n"
+    "    vec2 uv = clamp((p - u_bdrect.xy) / u_bdrect.zw, 0.0, 1.0);\n"
+    "    vec3 c = texture(u_bdtex, uv).rgb;\n"
+    "    // next to the screens, the art in DS pixels like theirs (the same grid), smooth further out\n"
+    "    float d = max(u_bdscr.x - p.x, p.x - (u_bdscr.x + u_bdscr.z));   // (DS pixels from the screen(s))\n"
+    "    if (u_bdpix > 0.0 && d < u_bdpix) {\n"
+    "        vec2 q = (floor(p - u_bdscr.xy) + 0.5 + u_bdscr.xy - u_bdrect.xy) / u_bdrect.zw;\n"
+    "        float lod = log2(max(1.0, float(textureSize(u_bdtex, 0).x) / u_bdrect.z));\n"
+    "        c = mix(textureLod(u_bdtex, clamp(q, 0.0, 1.0), lod).rgb, c, smoothstep(0.0, u_bdpix, d));\n"
+    "    }\n"
+    "    float t = smoothstep(190.0, 194.0, p.y);       // (top screen's rows, bottom screen's rows)\n"
+    "    return clamp(c * mix(u_bdalpha2.x, u_bdalpha2.y, t) + mix(u_bdwhite2.x, u_bdwhite2.y, t), 0.0, 1.0);\n"
+    "}\n"
+    "\n"
     "void main() {\n"
     "    vec2 wp = vec2(gl_FragCoord.x, u_win.y - gl_FragCoord.y);\n"
     "    vec2 p = (wp - u_view.xy) / u_view.z;\n"
@@ -614,11 +678,21 @@ static const char* FS_SCREEN =
     "    vec3 outc;                                       // gamma-encoded result\n"
     "    bool in_top = all(greaterThanEqual(p, u_top.xy)) && all(lessThan(p, u_top.xy + u_top.zw));\n"
     "    bool in_bot = all(greaterThanEqual(p, u_bot.xy)) && all(lessThan(p, u_bot.xy + u_bot.zw));\n"
+    "    if (u_bclip.y > 0.0) in_bot = in_bot && p.y >= u_bclip.x && p.y < u_bclip.y;\n"
     "    if (in_top || in_bot) {\n"
     "        bool both = in_top && in_bot;\n"
     "        bool fb = both ? u_front != 0 : in_bot;      // the screen in front\n"
     "        outc = shade(fb, p);\n"
     "        if (both && u_alpha < 0.999) outc = mix(shade(!fb, p), outc, u_alpha);   // see-through: the other one behind it\n"
+    "    } else if (u_fillon != 0) {\n"
+    "        vec3 lin = mix(edgecol(0, 0.5), edgecol(1, 255.5), smoothstep(-24.0, 24.0, p.x - u_canvas.x * 0.5));\n"
+    "        if (u_lcd != 0) {                            // (as screen() shows a colour; without the LCD look the screens are the picture as it is)\n"
+    "            if (u_lcdcolor != 0) lin = clamp(DSL * lin * DSL_LUM, 0.0, 1.0);\n"
+    "            lin = lin * u_backlight; lin = lin * (1.0 - 0.002) + 0.002 * u_backlight;\n"
+    "        }\n"
+    "        outc = pow(clamp(lin, 0.0, 1.0), vec3(1.0 / 2.2));\n"
+    "    } else if (u_bdalpha > 0.0 || u_bdwhite > 0.0) {\n"
+    "        outc = bdcol(p);\n"
     "    } else if (u_shell != 0 && u_skinmode != 0) {\n"
     "        vec3 bg = vec3(0.055, 0.058, 0.065) * (1.0 - 0.35 * length((p - u_canvas * 0.5) / u_canvas));\n"
     "        vec4 c = texture(u_skintex, p * u_skinscale);\n"
@@ -669,7 +743,9 @@ static int g_scale = 2;
 static GLuint tex_move, tex_layer;
 static GLuint prog_poly, prog_post, prog_comp, prog_copy, prog_piece, prog_screen, prog_ghost, prog_ff, prog_ovl;
 static GLuint ovl_tex; static int ovl_w, ovl_h;                 /* the in-game menu (gl_set_overlay) */
+static GLuint chat_tex; static int chat_w, chat_h;              /* the chat box (gl_set_chat) */
 static GLuint ghost_tex[2], ghost_fbo[2]; static int ghost_cur = -1, ghost_w, ghost_h;
+static GLuint bd_tex[GL_MAX_BACKDROPS];                     /* the main menu's art, one per time of day */
 static GLuint skin_tex; static int skin_w, skin_h;          /* console photo (View > Console colour) */
 static GLuint vao_poly, vbo_poly, vao_quad, vbo_quad;
 static GLuint samplers[18];                                   /* [s_mode * 3 + t_mode]: clamp, repeat, mirror; +9: filtered (HD text textures) */
@@ -1357,6 +1433,7 @@ static void gl_render_(const Frame3D* f) {
       float ow = gl_outline_width();
       p_glUniform1f(p_glGetUniformLocation(prog_poly, "u_edgew"), ew > 0 ? ew : ow > 0 ? ow + 1.5f : g_scale >= 2 ? (float)g_scale * 0.5f : 1.0f); }
     p_glUniform1i(p_glGetUniformLocation(prog_poly, "u_tex"), 0);
+    p_glUniform1i(p_glGetUniformLocation(prog_poly, "u_texn"), 5);
     p_glUniform1i(p_glGetUniformLocation(prog_poly, "u_highlight"), (disp3d >> 1) & 1);
     p_glUniform1i(p_glGetUniformLocation(prog_poly, "u_alphatest"), (disp3d >> 2) & 1);
     p_glUniform1f(p_glGetUniformLocation(prog_poly, "u_aref"), (float)(IO16_(0x340) & 31));
@@ -1377,6 +1454,7 @@ static void gl_render_(const Frame3D* f) {
     }
     GLint loc_texsize = p_glGetUniformLocation(prog_poly, "u_texsize");
     GLint loc_sharpa = p_glGetUniformLocation(prog_poly, "u_sharpa");
+    GLint loc_softa = p_glGetUniformLocation(prog_poly, "u_softa");
     GLint loc_part = p_glGetUniformLocation(prog_poly, "u_part");
     p_glUniform1i(loc_part, 0);
     p_glEnable(GL_DEPTH_TEST);
@@ -1397,7 +1475,10 @@ static void gl_render_(const Frame3D* f) {
     for (int i = 0; i < nb; i++) {
         Batch* b = &g_batches[i];
         p_glBindTexture(GL_TEXTURE_2D, b->tex);
-        p_glBindSampler(0, (!b->alpha1 && g_gl_soft_alpha && g_scale >= 2 && b->sampler < 9 ? samplers_soft : samplers)[b->sampler]);
+        int softa = !b->alpha1 && g_gl_soft_alpha && g_scale >= 2 && b->sampler < 9;
+        p_glBindSampler(0, (softa ? samplers_soft : samplers)[b->sampler]);
+        p_glUniform1i(loc_softa, softa);
+        if (softa) { p_glActiveTexture(GL_TEXTURE5); p_glBindTexture(GL_TEXTURE_2D, b->tex); p_glBindSampler(5, samplers[b->sampler]); p_glActiveTexture(GL_TEXTURE0); }
         p_glUniform2f(loc_texsize, b->tw, b->th);
         p_glUniform1i(loc_sharpa, (g_smooth || b->hd) && b->alpha1);
         p_glDepthFunc(b->depth_eq ? GL_EQUAL : GL_LESS);
@@ -1485,6 +1566,7 @@ static void gl_render_(const Frame3D* f) {
     p_glBindFramebuffer(GL_FRAMEBUFFER, fb->post_fbo);
     p_glViewport(0, 0, g_fb3_w, g_fb_h);
     p_glUseProgram(prog_post);
+    p_glBindSampler(5, 0);                                       /* (unit 5: the smooth alpha's sharp twin, not left for the picture's letters) */
     p_glActiveTexture(GL_TEXTURE0); p_glBindTexture(GL_TEXTURE_2D, fb->color); p_glBindSampler(0, 0);
     p_glActiveTexture(GL_TEXTURE1); p_glBindTexture(GL_TEXTURE_2D, fb->attr);
     p_glActiveTexture(GL_TEXTURE2); p_glBindTexture(GL_TEXTURE_2D, fb->depth);
@@ -1589,9 +1671,22 @@ int gl_ui_unshift(int* x, int y) {           /* a point on the 3D screen where a
 }
 extern int gl_ui_dump_frame(void);
 int g_ui_bg2d;   /* 8x8 cells outside the 3D scene with a 2D picture there (not black): a menu screen's own background */
+int g_ui_all3d;  /* the 3D layer over (nearly) the whole screen (v34.2) */
+int g_ui_flat2d; /* the 2D picture is one colour all over (a white or coloured transition screen, v34.2) */
 static int ui_classify(void) {
-    memset(g_move, 0, sizeof g_move); g_ui_area = 0; g_ui_bg2d = 0; g_ui_shift_now = g_ui_shift; g_ui_split = 0;
+    memset(g_move, 0, sizeof g_move); g_ui_area = 0; g_ui_bg2d = 0; g_ui_shift_now = g_ui_shift; g_ui_split = 0; g_ui_all3d = 0; g_ui_flat2d = 0;
     if (g_ui_shift <= 0) return 0;
+    {   /* one colour all over (2D): the white of a transition, not a menu screen's background (v34.2) */
+        uint32_t c0 = g_engine_out[0][256 * 96 + 128] & 0xF8F8F8; long same = 0, n = 0;
+        for (int i = 0; i < 256 * 192; i += 7) { same += (g_engine_out[0][i] & 0xF8F8F8) == c0; n++; }
+        g_ui_flat2d = same * 100 >= n * 97;
+    }
+    {   /* the 3D layer over (nearly) the whole screen: a flash or a fade drawn in 3D (a few big
+         * polygons), not a menu screen's own 2D background (v34.2) */
+        long k1 = 0, n = 0;
+        for (int i = 0; i < 256 * 192; i += 5) { k1 += (g_comp_info[i * 4] & 3) == 1; n++; }
+        g_ui_all3d = k1 * 100 >= n * 95;
+    }
     static uint8_t cell[24][32]; static int16_t comp[24][32];
     extern uint8_t g_ui_field[24][32];
     static char litmap[24][33];
@@ -1796,7 +1891,7 @@ void gl_compose(int a_on_top, int lcd_on) {
     p_glUniform1i(p_glGetUniformLocation(prog_comp, "u_bars"), g_gl_bars);
     {   /* dynamic widescreen: which of the 3D screen's 2D windows move right */
         int sh = has3d && g_wside > 0 ? ui_classify() : 0;
-        if (!(has3d && g_wside > 0)) { g_ui_bg2d = 0; g_ui_area = 0; memset(g_move, 0, sizeof g_move); }
+        if (!(has3d && g_wside > 0)) { g_ui_bg2d = 0; g_ui_area = 0; g_ui_all3d = 0; g_ui_flat2d = 0; memset(g_move, 0, sizeof g_move); }
         p_glUniform1i(p_glGetUniformLocation(prog_comp, "u_shift"), sh);
         p_glUniform1i(p_glGetUniformLocation(prog_comp, "u_move"), 8);
         p_glActiveTexture(GL_TEXTURE8); p_glBindTexture(GL_TEXTURE_2D, tex_move);
@@ -1898,6 +1993,19 @@ void gl_hold(void) {
 
 /* Widescreen battle HUD: parts of a screen (the party's panels, the commands)
  * drawn over the picture just shown, each where the layout puts it. */
+static GLuint piece_mask_tex;
+void gl_set_piece_mask(const uint8_t* m) {                        /* 256x192, one byte a pixel */
+    if (!piece_mask_tex) {
+        p_glGenTextures(1, &piece_mask_tex);
+        p_glBindTexture(GL_TEXTURE_2D, piece_mask_tex);
+        p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        p_glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, 256, 192, 0, GL_RED, GL_UNSIGNED_BYTE, NULL);
+    }
+    p_glBindTexture(GL_TEXTURE_2D, piece_mask_tex);
+    p_glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    p_glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 256, 192, GL_RED, GL_UNSIGNED_BYTE, m);
+    p_glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+}
 static void draw_pieces(const GlPresent* v, GLuint src) {
     float W = (float)(256 + 2 * g_wside);
     GLuint prog_copy = prog_piece;                                /* (see-through pieces) */
@@ -1910,6 +2018,10 @@ static void draw_pieces(const GlPresent* v, GLuint src) {
     p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     p_glUniform1i(p_glGetUniformLocation(prog_copy, "u_src"), 0);
     GLint loc_rect = p_glGetUniformLocation(prog_copy, "u_rect"), loc_uv = p_glGetUniformLocation(prog_copy, "u_uv");
+    GLint loc_mode = p_glGetUniformLocation(prog_copy, "u_mode"), loc_ds = p_glGetUniformLocation(prog_copy, "u_ds");
+    p_glUniform1i(p_glGetUniformLocation(prog_copy, "u_mask"), 3);
+    p_glActiveTexture(GL_TEXTURE3); p_glBindTexture(GL_TEXTURE_2D, piece_mask_tex); p_glBindSampler(3, 0);
+    p_glActiveTexture(GL_TEXTURE0);
     p_glBindVertexArray(vao_quad);
     for (int i = 0; i < v->npiece && i < GL_MAX_PIECES; i++) {
         const float* q = v->piece[i];
@@ -1922,6 +2034,8 @@ static void draw_pieces(const GlPresent* v, GLuint src) {
         float vtop = q[4] < 0.5f ? 1.0f : 0.5f;
         p_glUniform4f(loc_uv, ((float)g_wside + q[5]) / W, vtop - (q[6] + q[8]) / 384.0f, q[7] / W, q[8] / 384.0f);
         p_glUniform1f(loc_see, q[9]);
+        p_glUniform1i(loc_mode, piece_mask_tex ? v->piece_mode[i] : 0);
+        p_glUniform4f(loc_ds, q[5], q[6], q[7], q[8]);
         p_glDrawArrays(GL_TRIANGLES, 0, 6);
     }
     p_glDisable(GL_BLEND);
@@ -1930,6 +2044,7 @@ static void draw_pieces(const GlPresent* v, GLuint src) {
 
 /* Draw the screens (and the console, if chosen) into the window. Call once
  * per emulated frame: the motion blur advances with every call. */
+static void present_menu_layer(const GlPresent* v);
 void gl_present(const GlPresent* v) {
     if (v->held && !held_tex) {                                   /* nothing kept yet: black */
         p_glBindFramebuffer(GL_FRAMEBUFFER, 0); p_glViewport(0, 0, v->win_w, v->win_h);
@@ -1964,6 +2079,7 @@ void gl_present(const GlPresent* v) {
     p_glUniform2f(p_glGetUniformLocation(P, "u_win"), (float)v->win_w, (float)v->win_h);
     p_glUniform3fv(p_glGetUniformLocation(P, "u_view"), 1, (const float[3]){ v->ox, v->oy, v->sc });
     p_glUniform2f(p_glGetUniformLocation(P, "u_canvas"), v->cw, v->ch);
+    p_glUniform2f(p_glGetUniformLocation(P, "u_bclip"), v->bclip[0], v->bclip[1]);
     p_glUniform4f(p_glGetUniformLocation(P, "u_top"), v->top[0], v->top[1], v->top[2], v->top[3]);
     p_glUniform4f(p_glGetUniformLocation(P, "u_bot"), v->bot[0], v->bot[1], v->bot[2], v->bot[3]);
     p_glUniform2f(p_glGetUniformLocation(P, "u_topx"), v->topx[0], v->topx[1]);
@@ -1993,6 +2109,22 @@ void gl_present(const GlPresent* v) {
         p_glUniform2f(p_glGetUniformLocation(P, "u_skinscale"), v->skin_k / (float)skin_w, v->skin_k / (float)skin_h);
         p_glActiveTexture(GL_TEXTURE0);
     }
+    {   int bi = v->bd_which >= 0 && v->bd_which < GL_MAX_BACKDROPS ? v->bd_which : 0;
+        int bd = bd_tex[bi] && (v->bd_alpha > 0 || v->bd_white > 0) && v->bd[2] > 0 && v->bd[3] > 0;
+        p_glUniform1i(p_glGetUniformLocation(P, "u_fillon"), v->fill_on);
+        p_glUniform1i(p_glGetUniformLocation(P, "u_bdtex"), 2);
+        p_glUniform1f(p_glGetUniformLocation(P, "u_bdalpha"), bd ? v->bd_alpha : 0.0f);
+        p_glUniform1f(p_glGetUniformLocation(P, "u_bdwhite"), bd ? v->bd_white : 0.0f);
+        p_glUniform2f(p_glGetUniformLocation(P, "u_bdalpha2"), v->bd_alpha2[0], v->bd_alpha2[1]);
+        p_glUniform2f(p_glGetUniformLocation(P, "u_bdwhite2"), v->bd_white2[0], v->bd_white2[1]);
+        p_glUniform1f(p_glGetUniformLocation(P, "u_bdpix"), bd ? v->bd_pix : 0.0f);
+        p_glUniform4f(p_glGetUniformLocation(P, "u_bdscr"), v->bd_scr[0], v->bd_scr[1], v->bd_scr[2], v->bd_scr[3]);
+        if (bd) {
+            p_glUniform4f(p_glGetUniformLocation(P, "u_bdrect"), v->bd[0], v->bd[1], v->bd[2], v->bd[3]);
+            p_glActiveTexture(GL_TEXTURE2); p_glBindTexture(GL_TEXTURE_2D, bd_tex[bi]); p_glBindSampler(2, 0);
+            p_glActiveTexture(GL_TEXTURE0);
+        }
+    }
     p_glUniform4f(p_glGetUniformLocation(P, "u_rect"), -1, -1, 2, 2);
     p_glUniform4f(p_glGetUniformLocation(P, "u_uv"), 0, 0, 1, 1);
     p_glBindVertexArray(vao_quad);
@@ -2008,6 +2140,22 @@ void gl_present(const GlPresent* v) {
         p_glDrawArrays(GL_TRIANGLES, 0, 6);
         p_glDisable(GL_BLEND);
     }
+    present_menu_layer(v);
+    if (v->chat[2] > 0 && chat_tex && prog_ovl && chat_w > 0) {    /* the chat box: over the game and the in-game menu */
+        float W = (float)v->win_w, H = (float)v->win_h;
+        p_glEnable(GL_BLEND); p_glBlendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD); p_glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+        p_glUseProgram(prog_ovl);
+        p_glActiveTexture(GL_TEXTURE0); p_glBindTexture(GL_TEXTURE_2D, chat_tex); p_glBindSampler(0, 0);
+        p_glUniform1i(p_glGetUniformLocation(prog_ovl, "u_src"), 0);
+        p_glUniform4f(p_glGetUniformLocation(prog_ovl, "u_rect"), v->chat[0] / W * 2 - 1, 1 - (v->chat[1] + v->chat[3]) / H * 2,
+                      v->chat[2] / W * 2, v->chat[3] / H * 2);
+        p_glUniform4f(p_glGetUniformLocation(prog_ovl, "u_uv"), 0, 1, 1, -1);   /* (rows top-down) */
+        p_glBindVertexArray(vao_quad);
+        p_glDrawArrays(GL_TRIANGLES, 0, 6);
+        p_glDisable(GL_BLEND);
+    }
+}
+static void present_menu_layer(const GlPresent* v) {
     if (v->overlay && ovl_tex && prog_ovl && ovl_w == v->win_w && ovl_h == v->win_h) {   /* the in-game menu */
         p_glEnable(GL_BLEND); p_glBlendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD); p_glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
         p_glUseProgram(prog_ovl);
@@ -2021,6 +2169,18 @@ void gl_present(const GlPresent* v) {
     }
 }
 
+void gl_set_chat(const uint8_t* rgba, int w, int h) {
+    if (!rgba || w <= 0 || h <= 0) { chat_w = chat_h = 0; return; }
+    if (!chat_tex) p_glGenTextures(1, &chat_tex);
+    p_glBindTexture(GL_TEXTURE_2D, chat_tex);
+    p_glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    p_glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+    p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    chat_w = w; chat_h = h;
+}
 void gl_set_overlay(const uint8_t* rgba, int w, int h) {
     if (!rgba || w <= 0 || h <= 0) { ovl_w = ovl_h = 0; return; }
     if (!ovl_tex) p_glGenTextures(1, &ovl_tex);
@@ -2035,6 +2195,18 @@ void gl_set_overlay(const uint8_t* rgba, int w, int h) {
 }
 
 /* A console photo (RGBA, rows top-down), drawn around the screens. */
+void gl_set_backdrop(int i, const uint8_t* rgba, int w, int h) {
+    if (i < 0 || i >= GL_MAX_BACKDROPS) return;
+    if (!bd_tex[i]) p_glGenTextures(1, &bd_tex[i]);
+    p_glBindTexture(GL_TEXTURE_2D, bd_tex[i]);
+    p_glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    p_glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+    p_glGenerateMipmap(GL_TEXTURE_2D);
+    p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+}
 void gl_set_skin(const uint8_t* rgba, int w, int h) {
     if (!skin_tex) p_glGenTextures(1, &skin_tex);
     p_glBindTexture(GL_TEXTURE_2D, skin_tex);

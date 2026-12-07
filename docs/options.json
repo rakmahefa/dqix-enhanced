@@ -82,7 +82,7 @@
     { "id": "walk_any_direction", "settings_key": "walk_any_direction", "default": "0", "maturity": "stable", "interacts_with": [], "rollback": "set to 0", "affects_picture": false, "menu_label": "Walk in any &direction with the left stick" },
     { "id": "upscale_textures", "settings_key": "upscale_textures", "default": "0", "maturity": "experimental", "interacts_with": ["texture_packs", "mode"], "rollback": "set to 0", "affects_picture": true, "menu_label": "&Upscale the 3D textures (xBR: smooth slopes and curves, experimental)" },
     { "id": "music_pack_volume", "settings_key": "music_pack_volume", "default": "100", "maturity": "stable", "interacts_with": ["music_packs"], "rollback": "set to 100", "affects_picture": false, "menu_absent_reason": "settings.ini only: a level against the game's own sounds" },
-    { "id": "discord", "settings_key": "discord", "default": "0", "maturity": "beta", "interacts_with": [], "rollback": "set to 0", "affects_picture": false, "menu_label": "Show on &Discord what I'm playing" },
+    { "id": "discord", "settings_key": "discord", "default": "0", "maturity": "beta", "interacts_with": [], "rollback": "set to 0", "affects_picture": false, "menu_label": "Show on D&iscord what I'm playing", "note": "Label is upstream's own wording of the item since the v36.5 merge (the accelerator moved)." },
     { "id": "downloadable_content", "settings_key": "downloadable_content", "default": "0", "maturity": "stable", "interacts_with": [], "rollback": "set to 0", "affects_picture": false, "menu_label": "&Unlock all downloadable content now (without Sellma)", "note": "Changes game state, not the picture; kept out of the frame CRC on purpose." }
   ],
   "experimental_decisions": [
@@ -155,6 +155,13 @@
     "update_check": "Update lookup.",
     "update_skip": "Update version to skip.",
     "confirm_quit": "Quit confirmation.",
-    "fast_forward": "Fast-forward key mode."
+    "fast_forward": "Fast-forward key mode.",
+    "settings_version": "The version that wrote the settings file; gates the one-time v35.1 default migration only.",
+    "play_sessions": "How many times the game was started; only paces when the research-mode question is asked.",
+    "player_count": "Daily player count opt-out, on by default against this fork's own relay (docs/RELEASE.md); M3 gives it a full entry.",
+    "player_count_day": "Bookkeeping: the day the relay last counted this game.",
+    "player_count_number": "Bookkeeping: the relay's per-game number, so each game counts once.",
+    "research_asked": "Bookkeeping: whether the research-mode question was already asked.",
+    "research_mode": "Research mode opt-in, off by default (the contract is in docs/RELEASE.md and the README); M3 gives it a full entry."
   }
 }
