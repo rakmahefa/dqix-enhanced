@@ -265,7 +265,7 @@ API token.
 | Milestone | Evidence | Value / link | Date |
 |---|---|---|---|
 | M1 | work branch, document cleanup, CI triggers | `dev` cut from `upstream-dev` @ `67c6159`; `ROADMAP.md` and `docs/superpowers/**` removed; ownership rules extended; the three workflows trigger on `dev` | 2026-12-07 |
-| M1 | hosted checks on `dev` | | |
+| M1 | hosted checks on `dev` | Checks run #8 and Rakmahefa Matrix run #4 on `dev` @ `76961eb`: fast checks 18 s; verify (syntax, options, ownership, semantics) 26 s; build Linux x86_64 payload + launcher 77 s — all success | 2026-12-07 |
 | M1 | merge-surface review | | |
 | M2 | upstream v36.5 merge (conflicts, shared files, time) | | |
 | M2 | register progress | | |
