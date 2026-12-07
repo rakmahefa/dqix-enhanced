@@ -12,6 +12,7 @@ on:
   push:
     branches:
       - upstream-dev
+      - dev
       - main
       - stable
     tags:
@@ -19,6 +20,7 @@ on:
   pull_request:
     branches:
       - upstream-dev
+      - dev
       - main
       - stable
   workflow_dispatch:

@@ -275,7 +275,7 @@ archive. Every tracked path is classified in
 ## If something goes wrong
 
 Press **F10** in the game: it saves a report in `game\reports\` with a box
- to describe what happened. For multiplayer problems, also include
+to describe what happened. For multiplayer problems, also include
 `game\session\front.log`.
 
 Questions, or stuck? Ask on the [Discord](https://discord.gg/CczgRv36NK).

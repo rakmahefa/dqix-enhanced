@@ -58,7 +58,8 @@ v31 on 2026-10-19).
 
 ### What upstream v36.5 ships and we lack — arrives by merge (M2)
 
-97 commits, 225 files, +16,940/−7,094 relative to our v34 base.
+97 commits, 168 files, +15,843/−313 relative to our v34 base (`21dd0a1`,
+"Stable v34").
 
 | Feature | Upstream | Our duty after the merge |
 |---|---|---|
@@ -139,9 +140,9 @@ integration order.
       _(This change.)_
 - [ ] **Green baseline.** `make test`, `make launcher`, `make
       golden-check` green on `dev`; hosted checks green on the branch.
-- [ ] **Review the merge surface.** Read before merging: the 51 changed
-      `runtime/` files, `cheats/` (59 new), `tools/` (28 changed, including
-      `tools/research/`), `docs/` (20 changed) and `backdrops/` (5 new);
+- [ ] **Review the merge surface.** Read before merging: the 50 changed
+      `runtime/` files, `cheats/` (59 new), `tools/` (17 changed, including
+      `tools/research/`), `docs/` (8 changed) and `backdrops/` (5 new);
       findings recorded in `docs/REVIEW.md`.
 - [ ] **Triage refresh.** The M2 register re-triaged; P0 = 0; every P1 with
       an owner and a date.

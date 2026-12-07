@@ -8,12 +8,14 @@ on:
   push:
     branches:
       - upstream-dev
+      - dev
       - main
       - stable
       - "feat/**"
   pull_request:
     branches:
       - upstream-dev
+      - dev
       - main
       - stable
   workflow_dispatch:
