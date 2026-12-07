@@ -34,7 +34,7 @@ cut from `upstream-dev`, all cycle work lands on it, and it merges from
 | M1 | Stabilise, compare, decide | Is `dev` trustworthy, and in what order do we integrate? | Green on `dev`; CI covers `dev`; the comparison below ranked into an integration order |
 | M2 | Absorb upstream, fix | Are we current with the base project, and are the known defects gone? | Upstream v34.1→v36.5 merged within the conflict budget; defect register closed or blocked with a reason |
 | M3 | Consolidate the enhancement layer | Is every shipped enhancement complete, coherent, reversible? | Every merged feature in the options model, the matrix and the corpus; Classic still pixel-identical |
-| M4 | Extend the layer | What new capability do players get? | One flagship + one small item ported from the ecosystem, acceptance-tested |
+| M4 | Extend the layer | What new capability do players get? | One flagship + one small item from the ecosystem (ported or recreated), acceptance-tested |
 | M5 | Consolidate, CI and distribution | Is what we publish right, and is the next merge routine? | Evidence frozen; CI upgraded where this cycle required it; clean-machine install; cycle recycled |
 
 ## Where we stand against the other projects
@@ -93,11 +93,17 @@ release:
   Keep the opt-in contract documented in the README, or strip it; silence
   is not an option.
 
-### What Dragon-Quest-IX-Modern ships and we lack — arrives by port (M4)
+### What Dragon-Quest-IX-Modern ships and we lack — recreated here (M4)
 
-Ranked backlog for later cycles; each port ships per the enhancement policy
-(model entry, off by default while experimental, matrix cell, corpus case,
-measured cost, fallback proof). Feasibility tags defined at the bottom.
+Ranked backlog for later cycles. Nothing of theirs is liftable: their build
+runs on Godot and SDL3, ours on the recompiled game code and the `runtime/`
+layer (2D and 3D engines, GL renderer, SDL2 payload). Every item below is
+therefore recreated in this tree, on machinery it already owns: the game's
+2D windows tracked and moved (`gl_set_ui_shift`), runtime-drawn panels over
+the canvas (widescreen battle HUD), UI redrawn at full resolution (HD
+text). Each ships per the enhancement policy (model entry, off by default
+while experimental, matrix cell, corpus case, measured cost, fallback
+proof). Feasibility tags defined at the bottom.
 
 1. `[local]` **Journal** (quests, party progress, vocations, alchemy known
    recipes / missing ingredients, items) — highest player value, pure UI
@@ -107,20 +113,29 @@ measured cost, fallback proof). Feasibility tags defined at the bottom.
 3. `[local]` **Faster battles** (x2/x3/x4 during the turn only), automatic
    victory messages.
 4. `[local]` **Safer saves** — atomic writes, backups, optional autosave.
-5. `[local]` **Use several items at once** (European version).
+5. `[local]` **Use several items at once** — theirs covers the European
+   build; ours is written on the recompiled game code, so USA and European
+   alike.
 6. `[local]` **PC interface translations** (their `lang/` approach) — only
    if we commit to maintaining them.
-7. `[local]` **AI-upscaled textures from the player's ROM at build time** —
-   license check on the upscaler's terms first; build-time cost measured.
-8. `[blocked: visual]` **Modern windows / battle HUD style** (their
-   flagship rework; needs GL evidence).
-9. `[blocked: device]` **Townspeople in 3D** (needs the player's DQVII/VIII
-   3DS ROMs).
+7. `[local]` **Modern windows / battle HUD style** — their flagship
+   rework, recreated in our renderer: runtime-styled panels at the window
+   rects Dynamic Widescreen already tracks, drawn the way HD text and the
+   widescreen battle HUD already draw over the canvas. Ships as a spike
+   first — one window style on one menu, draw cost measured, Classic
+   untouched — then widens screen by screen.
+8. `[blocked: device]` **Townspeople in 3D** — engine-independent to
+   recreate (a BCH model loader in front of our 3D renderer plus
+   sprite-to-animation mapping); it stays blocked on the assets — the
+   models can only come from the player's own DQVII/VIII 3DS ROMs.
 
-Not taken, with reasons: their Godot remake (a different product); their
-bundled HD-pack assets (FatalPixels CC-BY-NC-SA-4.0 — non-commercial terms
-conflict with GPL redistribution); their SDL3 migration (our payload pins
-SDL2; revisit only with a measured reason).
+Not taken, with reasons: their Godot remake (a different product; the
+features it shows are recreated here instead); their bundled HD-pack assets
+(FatalPixels CC-BY-NC-SA-4.0 — non-commercial terms conflict with GPL
+redistribution); AI-upscaled textures (we already ship xBR upscaling; an AI
+upscaler adds a build-time cost and an external-model dependency for little
+more); their SDL3 migration (our payload pins SDL2; revisit only with a
+measured reason).
 
 ## M1 — Stabilise, compare, decide
 
@@ -248,8 +263,8 @@ the M1–M3 quality bar.
 `[local]` buildable and testable in this environment (ROM + clang + SDL2) ·
 `[ci]` verifiable through GitHub Actions · `[blocked: save]` needs a
 compatible save · `[blocked: visual]` needs GL evidence ·
-`[blocked: device]` needs real hardware · `[blocked: token]` needs a GitHub
-API token.
+`[blocked: device]` needs real hardware or another game's ROM ·
+`[blocked: token]` needs a GitHub API token.
 
 ## Cycle header
 
