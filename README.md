@@ -14,6 +14,12 @@ exactly like the original, and it can also do things the DS never could.
 **Join over 1,000 players on Discord: https://discord.gg/CczgRv36NK** for
 help, news, and friends to play with.
 
+This repository is a fork of
+[sackchief's dqix-enhanced](https://github.com/sackchief/dqix-enhanced) with
+its own release channel: the Linux launcher and its payload are the product
+this fork ships, and development runs in measured milestone cycles
+([MILESTONES.md](MILESTONES.md)) instead of a roadmap.
+
 ## Why DQIX Enhanced
 
 - **The original Dragon Quest IX recompilation.**
@@ -110,11 +116,10 @@ original)
 - **Transmog** (Mods menu): a character looks as if they wore other
   equipment, chosen in `transmog.ini`, while what they really wear and every
   number stay the same (see [docs/MODS.md](docs/MODS.md)).
-- Coming: a free camera (see the roadmap).
 
 **Experimental options** (off by default, opt-in; they can change or be
-removed between versions, and they are the first to break when used with the
-newest work)
+removed between versions, and they are the first to break when used with
+the newest work)
 - **HD text shadows**: with HD text on (Graphics > HD text, F1), the letters'
   original DS shadows and outlines are drawn back under the HD letters, which
   are left out by default (`hd_text_shadows = 1` in settings.ini).
@@ -251,15 +256,26 @@ version of this project, builds the game again from your ROM, and restarts.
 Your saves and settings are kept, and the previous version is kept
 in the `update` folder (`update\rollback.bat` goes back to it).
 
-## What's next
+## How this project is run
 
-The plans (more multiplayer options, hand-written DQVC news, widescreen and
-more) are in [ROADMAP.md](ROADMAP.md).
+This fork works in **milestone cycles**, not against a roadmap: five
+milestones (stabilise → absorb and fix → consolidate → extend → CI and
+distribution), each closed on measured evidence, then recycled with a
+higher bar. The current cycle, what it will integrate from the upstream
+project and from the wider ecosystem, and the evidence so far are all in
+[MILESTONES.md](MILESTONES.md).
+
+Quality is enforced by the tree itself: `make test` runs the recompiler
+semantics, the packaging and policy tests, the options model and the
+ownership map; `make golden` / `make golden-check` keep Classic mode
+pixel-identical; `make release` builds the deterministic launcher + payload
+archive. Every tracked path is classified in
+[docs/OWNERSHIP.md](docs/OWNERSHIP.md) so upstream merges stay routine.
 
 ## If something goes wrong
 
 Press **F10** in the game: it saves a report in `game\reports\` with a box
-to describe what happened. For multiplayer problems, also include
+ to describe what happened. For multiplayer problems, also include
 `game\session\front.log`.
 
 Questions, or stuck? Ask on the [Discord](https://discord.gg/CczgRv36NK).
@@ -270,6 +286,11 @@ The function names and boundaries come from the public-domain Dragon Quest
 IX decompilation project. The wireless chip, the 3D renderer and the sound
 follow the melonDS emulator's research. How everything fits together, and
 the tools for testing, are in [docs/TECHNICAL.md](docs/TECHNICAL.md).
+
+This fork builds on
+[sackchief's dqix-enhanced](https://github.com/sackchief/dqix-enhanced),
+the original DQIX recompilation project; upstream merges stay part of how
+this repository is maintained.
 
 Dragon Quest IX is © Square Enix / Level-5 / Armor Project / Bird Studio /
 Koichi Sugiyama. This project isn't affiliated with or endorsed by Square
