@@ -376,6 +376,7 @@ compatible save · `[blocked: visual]` needs GL evidence ·
 | M2 | register progress | register re-triaged 2026-12-07: P0 = 0, every P1 owner `rakmahefa` + target date; daily-cap bundling claim verified false (stays P1, fan-out scheduled) | 2026-12-07 |
 | M2 | register verified against the merged tree | no row fixed by the merge (the 97-commit surface review names no register defect); every row keeps its blocker; the two relay rows updated (no fan-out in v36.5; own-relay decision) | 2026-12-07 |
 | M2 | relay and telemetry decisions recorded and applied | docs/RELEASE.md: own relay (release-gated deployment task for rakmahefa), player count on by default against the fork's own relay, research mode kept opt-in and documented; `DQIX_RELAY_URL` empty until deployed | 2026-12-07 |
+| M2 | hosted checks green on the M2 merge head | Checks run #15 on `dev` @ `bd67246` 29 s and Checks run #16 on `upstream-dev` @ `3bc7ab2` 26 s; Rakmahefa Matrix run #12 on `dev` @ `bd67246` 1 min 48 s (Linux x86_64 payload + launcher on the merged tree) and run #11 on `upstream-dev` 2 min 01 s — all success (budgets: 10 min checks, 45 min build) | 2026-12-07 |
 | M3 | options model + matrix + corpus after the merge | | |
 | M4 | flagship + small item, measured cost | | |
 | M5 | release artifacts, checksums, clean-machine install | | |
