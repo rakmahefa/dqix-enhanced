@@ -116,10 +116,7 @@ at the bottom.
   automatic victory messages.
 - `M4.4` `[local]` **Safer saves** — atomic writes, backups, optional
   autosave.
-- `M4.5` `[local]` **PC interface translations** (their `lang/` approach:
-  one file per language, the exact English string as the key, a checker
-  tool) — only if we commit to maintaining them.
-- `M4.6` `[local]` **Modern windows / battle HUD style** — their flagship
+- `M4.5` `[local]` **Modern windows / battle HUD style** — their flagship
   rework, recreated in our renderer: runtime-styled panels at the window
   rects Dynamic Widescreen already tracks, drawn the way HD text and the
   widescreen battle HUD already draw over the canvas. Ships as a spike
