@@ -205,8 +205,8 @@ available here crashes the emulated game at frame 15.
 | Gortress turnstile drawn displaced (also Classic) | P1 | rakmahefa | 2026-12-21 | blocked: save |
 | Letters cut short in battle panels ("Lv '1") | P1 | rakmahefa | 2026-12-21 | blocked: save |
 | Coup de grâce goes wrong in some battles (no report yet) | P1 | rakmahefa | 2026-12-21 | test-only switch first, then blocked: report |
-| Lag with four players (measured: 117.3 msg/s) | P1 | rakmahefa | 2026-12-28 | relay-side fan-out scheduled (docs/PERF.md §5.1) |
-| Relay daily cap (100,000 requests hit 2026-10-30) | P1 | rakmahefa | 2026-12-28 | verified 2026-12-07: no bundling in the v34.1→v36.5 surface (docs/REVIEW.md) — stays open; fan-out + this fork's own worker |
+| Lag with four players (measured: 117.3 msg/s) | P1 | rakmahefa | 2026-12-28 | relay-side fan-out scheduled (docs/PERF.md §5.1); v36.5 merged, no fan-out change in it (verified, docs/REVIEW.md) |
+| Relay daily cap (100,000 requests hit 2026-10-30) | P1 | rakmahefa | 2026-12-28 | verified 2026-12-07: no bundling in the v34.1→v36.5 surface (docs/REVIEW.md) — stays open; fan-out + this fork's own worker; M2: own relay decided, `DQIX_RELAY_URL` empty until deployed (docs/RELEASE.md) — the allowance becomes ours |
 | Zoom-menu smear; attribute-points flicker; paler battle sky; Upover inn light | P2 | rakmahefa | 2026-12-21 | blocked: save |
 | One test save never canvasses another in tag mode | P2 | rakmahefa | 2026-12-28 | open |
 | 528 jump stubs on the slow dispatch path | P2 | rakmahefa | 2026-12-28 | external recompiler — file upstream |
@@ -217,15 +217,54 @@ review both find none).
 
 ### Work
 
-- [ ] **The merge.** Merge `upstream` (v36.5) into `upstream-dev`, then
+- [x] **The merge.** Merge `upstream` (v36.5) into `upstream-dev`, then
       `upstream-dev` into `dev` — normal merges, every duty in the merge
       table done in the merge commit.
-- [ ] **Verify the register against the merged tree** — anything the merge
+      _(2026-12-07: upstream `2a0adfd` merged into `upstream-dev` (`3bc7ab2`),
+      then `upstream-dev` into `dev` (`7d3d0fa`), 172 files, +15,745/−311 over
+      dev's M1 head. All duties done in the merge commits: the three
+      modify/deletes stay deleted; the new upstream paths have ownership rules
+      (`cheats/**`, `backdrops/**`, `docs/CHEATS.md`, `docs/RESEARCH.md`);
+      `runtime/relay.c` and `runtime/relay_url.h` moved to `shared`;
+      `docs/OWNERSHIP.md` regenerated (420 upstream, 9 shared, 39 fork). Two
+      fork menu items that upstream's Modern→Presets restructure silently
+      dropped (`MI_HUD`, `MI_SCENE_BARS` — both features' handlers survive in
+      `frontend_sdl.c`) restored under Layout; upstream's seven new settings
+      keys classified in the options model. `make test` green, `make launcher`
+      green and warning-clean (−Wall −Wextra −Wpedantic, incremental 3.9 s),
+      `make golden-check` skips by design (exit 2, corpus ROM-gated; the
+      visual-code re-capture is M3's item).)_
+- [x] **Verify the register against the merged tree** — anything the merge
       fixed is closed with the commit that fixed it; the rest keeps its
-      blocker.
-- [ ] **Relay and telemetry decisions recorded** (see the comparison
+      blocker. _(2026-12-07: the surface review (docs/REVIEW.md, cycle 2) read
+      the 97 commits — presets, cheats, save slots, chat, open rooms,
+      screenshots, research mode, shadow runs, relay protocol 2 — and none
+      addresses a register row; no row is closed by the merge, every row keeps
+      its blocker. The two relay rows updated: v36.5 brings no fan-out or
+      bundling change (verified absent from the surface), and the daily-cap
+      row now points at the own-relay decision (docs/RELEASE.md) — the
+      allowance at stake becomes this fork's once its worker is deployed.)_
+- [x] **Relay and telemetry decisions recorded** (see the comparison
       above) and applied to the build.
-- [ ] **Code hygiene** on every unit the merge touches; no new warnings.
+      _(2026-12-07: docs/RELEASE.md §"The relay, telemetry and research
+      decisions": this fork ships its own relay — `DQIX_RELAY_URL` is empty
+      until the fork's worker is deployed (`tools/relay/` is in-tree and
+      self-service; a release gate, owned by rakmahefa), because upstream's
+      relay version-gates against upstream's own releases and would reject
+      fork builds, and the fork's players must not spend upstream's daily
+      allowance; the daily count stays on by default against the fork's own
+      relay and sends nothing while the address is empty; research mode stays
+      opt-in with its contract documented in the README. Applied:
+      `runtime/relay_url.h` empty with the decision in its comment, both
+      relay paths declared `shared`, the README tells the fork's state
+      (join-by-code, player count, research queue).)_
+- [x] **Code hygiene** on every unit the merge touches; no new warnings.
+      _(2026-12-07: the launcher builds warning-clean under −Wall −Wextra
+      −Wpedantic on the merged tree; the semantics suite passes both modes
+      through the recompiler; the payload's runtime units compile on the
+      player-side/CI build (hosted run recorded below); the cycle-1 M2
+      hardening (got_hash drop counting, ws_recv cap) verified present in
+      the merged `session.c`/`relay.c`.)_
 
 ## M3 — Consolidate the enlarged layer
 
@@ -333,8 +372,10 @@ compatible save · `[blocked: visual]` needs GL evidence ·
 | M1 | green baseline, local | `make test` 3 s (semantics 26 cases at 2000, 37 packaging tests, 2 designed skips); `make launcher` fixed false green and green: 26.1 s clean / 3.70 s incremental / 0.01 s no-op, `--version` answers; `make golden-check` designed skip (exit 2, corpus ROM-gated) | 2026-12-07 |
 | M1 | hosted checks green on the dev head | Checks run #13 and Rakmahefa Matrix run #9 on `dev` @ `4f0339c` (the current head): all 12 dev runs to date success | 2026-12-07 |
 | M1 | merge-surface review | `docs/REVIEW.md` §"Merge-surface review — cycle 2 (M1)": figures verified exact (97 commits, 168 files, +15,843/−313); conflict surface computed by dry-run merge (2 shared content conflicts, 1 policy decision on `runtime/relay.c`, 3 expected modify/deletes); relay version-gating finding; bundling claim verified false | 2026-12-07 |
-| M2 | upstream v36.5 merge (conflicts, shared files, time) | | |
+| M2 | upstream v36.5 merge (conflicts, shared files, time) | two-step merge: upstream `2a0adfd` → `upstream-dev` (`3bc7ab2`), then `upstream-dev` → `dev` (`7d3d0fa`), 172 files, +15,745/−311 over the M1 head; conflicts only in the declared set (`.gitignore`, `README.md`, `relay.c` both-sided moved to `shared`; second merge `README.md` + regenerated `OWNERSHIP.md`) and the 3 modify/deletes kept deleted; the drill record with the time is in `docs/UPSTREAM-SYNC.md` | 2026-12-07 |
 | M2 | register progress | register re-triaged 2026-12-07: P0 = 0, every P1 owner `rakmahefa` + target date; daily-cap bundling claim verified false (stays P1, fan-out scheduled) | 2026-12-07 |
+| M2 | register verified against the merged tree | no row fixed by the merge (the 97-commit surface review names no register defect); every row keeps its blocker; the two relay rows updated (no fan-out in v36.5; own-relay decision) | 2026-12-07 |
+| M2 | relay and telemetry decisions recorded and applied | docs/RELEASE.md: own relay (release-gated deployment task for rakmahefa), player count on by default against the fork's own relay, research mode kept opt-in and documented; `DQIX_RELAY_URL` empty until deployed | 2026-12-07 |
 | M3 | options model + matrix + corpus after the merge | | |
 | M4 | flagship + small item, measured cost | | |
 | M5 | release artifacts, checksums, clean-machine install | | |
