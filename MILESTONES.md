@@ -265,7 +265,7 @@ compatible save · `[blocked: visual]` needs GL evidence ·
   repeating-cycle model ended with cycle 2 (tag `milestones/cycle-2`);
   cycle 3 was replaced by this plan the day it opened, before any work
   landed
-- Work branch: **`dev`** (M3's head; the wave's record above)
+- Work branch: **`dev`** @ `58130f8` (the M3 head)
 - Target: the first release carrying the port plan's waves and the Android
   build — gated on the fork's relay deployment since cycle 2's M2
 - Owner of the plan: rakmahefa
@@ -277,3 +277,4 @@ compatible save · `[blocked: visual]` needs GL evidence ·
 | M1 (plan opened) | first-push green on the plan-open head, all three workflows | Checks #27, Matrix #23, macOS #5 on `f909328` | 2026-12-08 |
 | M1 (closed) | the port map written and the first port shipped, all six marks; first-push green | Checks #29, Matrix #25 on `ab0d858` (macOS #7 left queued: no runner takes it, the owner skipped it for now); the harness: on 5.05 ns / off 1.74 ns per wrap call, once per boot; Checks 66 s against its 57–79 s band — the ten new tests within noise, the harness +0.2 s local (`make test` 16.0 s → 16.2 s) | 2026-12-08 |
 | M2 (closed) | the convenience wave: three ports shipped with all six marks, four re-classed with dated reasons (docs/PORTS.md); first-push green | Checks #31 (44 s), Matrix #27 (146 s) on `1b53990` (macOS #9 queued: no runner, skipped as before); the harness (tests/convenience): skip text on 33.4 ns / off 2.1 ns per frame-wrapped call, gathering spots 0.4 ns on, canvass grace 2.3 ns on — every port inside M1's S-class band; `make test` 66 tests green, 16.4 s | 2026-12-08 |
+| M3 (closed) | the data wave: three ports shipped with all six marks (battle multipliers — the arbitration port —, zoom indoors, billboard quads), six re-classed with the blockers the dive found (docs/PORTS.md); the cheats-layer arbitration recorded (one entry point, the cheats mailbox; the old Experience row retired into it); one fix-up push, named: the first push's ownership check had no rule for the wave's new paths (checks #33 / Matrix #29 red, both the same root cause) | Checks #34 (95 s), Matrix #30 (150 s) on `58130f8` (macOS #12 queued: no runner, skipped as before); the harness (tests/datawave): battle multipliers damage 12.0 ns on / 6.9 ns off per hit, rewards 52.7 ns once per battle, odds 2.4 ns per roll, zoom indoors 1.8 ns on / 2.3 ns off per flight, billboard node 2.1 ns / shape 2.0 ns per command — the option ports inside the S band, the M-class port's costs all per-battle or per-hit; `make test` 68 tests green, 16.7 s | 2026-12-08 |
