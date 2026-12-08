@@ -362,8 +362,29 @@ half-shipped.
 | M4.5 | PC interface translations | `[local]` · the port's own interface — menu bar, in-game menu, windows, messages — one file per language keyed by the exact English string, with a lang checker · only if we commit to maintaining them |
 | M4.6 | Modern windows / battle HUD style | `[local]` · their flagship rework, recreated in our renderer · spike first — one window style on one menu, draw cost measured, Classic untouched — then widens screen by screen |
 
-- [ ] **Pick and record** the choice and the four-criteria rationale
+- [x] **Pick and record** the choice and the four-criteria rationale
       (players affected, distance from the DS, risk, platform validation).
+      _(2026-12-08: flagship **M4.1 Journal**, the register's own flagship
+      candidate, on the four criteria — players affected: every player,
+      quests/party/alchemy/items are the game's core loops and the reference
+      project's own headline feature; distance from the DS: none, a read-only
+      view over the save the game itself keeps (the save-chip image the
+      runtime already owns, `runtime/card.c`) shown in the port's own in-game
+      menu, no gameplay change; risk: the lowest in the register — reads
+      only (save image + the ROM's own name tables), writes nothing, off by
+      default; platform validation: `[local]`, pure C and no GL, unit-tested
+      against a crafted save and a crafted ROM image. Small item:
+      **M4.4 Safer saves**, the second register entry — the milestone's boat
+      steering with the stick does not fit this cycle: the tree holds no
+      boat-state address and this container has no ROM or display to find
+      one (the boat steers with the D-pad — a GameFAQs walkthrough of the
+      game says so — so the stick's stylus emulation of
+      `walk_any_direction` cannot reach it and analog steering would need a
+      memory write whose address no source in this tree documents); named
+      risk: inventing an address would break the no-guessing rule, so the
+      boat keeps its place in the register for a cycle on a machine that
+      can find the flag, and M4.4 — atomic writes, rolling backups, optional
+      snapshots, rollback — ships instead, everything in it provable here.)_
 - [ ] **Ship the flagship per policy:** model entry, off by default while
       experimental, matrix cell, corpus case, measured cost, fallback
       proof, player path documented.
