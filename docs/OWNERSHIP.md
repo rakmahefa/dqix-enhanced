@@ -9,9 +9,9 @@ exactly one category, declared in `tools/ownership.py` and checked by
 |---|---|---|
 | `upstream` | consumed from the base project; edits must be additive, marked and listed here | 415 |
 | `shared` | base-project file this fork edits on purpose — the only files allowed to conflict in a sync | 14 |
-| `fork` | this fork's own file; upstream has no equivalent | 61 |
+| `fork` | this fork's own file; upstream has no equivalent | 79 |
 | `deleted-upstream` | deliberately removed and must stay removed | 0 tracked (none, by design; see below) |
-| **total** | | **490** |
+| **total** | | **508** |
 
 ## Rules
 
@@ -37,6 +37,14 @@ with no match fails the check, as does a deleted path that returns.
 | `runtime/canvass_exchange.c` | `fork` | tag-mode exchange grace (M2): the wrap around the all-sent checker, holding the answer six calls at the two canvass sites |
 | `runtime/canvass_exchange.h` | `fork` | the exchange grace's API (M2) |
 | `tests/convenience/**` | `fork` | the M2 ports' proof harness: skip text, gathering spots and the exchange grace - behaviour and measured cost |
+| `runtime/battle_mult.c` | `fork` | battle multipliers (M3): the five wraps - damage (the executor's call), rewards, the gold share, and the RNG and percentage roller gated on the drop rolls - arbitrated onto the cheats mailbox |
+| `runtime/battle_mult.h` | `fork` | the battle multipliers' API (M3) |
+| `runtime/zoom_indoors.c` | `fork` | zoom indoors (M3): the wrap around the flight starter, clearing the ceiling flag at the under-a-roof call - the outdoor branch's own call |
+| `runtime/zoom_indoors.h` | `fork` | zoom indoors' API (M3) |
+| `runtime/billboard_quads.c` | `fork` | billboard quads (M3): the wraps around the BBY node and shape commands, straightening the one slanted quad a billboard shape draws |
+| `runtime/billboard_quads.h` | `fork` | billboard quads' API (M3) |
+| `tests/datawave/**` | `fork` | the M3 ports' proof harness: the battle multipliers, zoom indoors and billboard quads - behaviour and measured cost |
+| `cheats/codes/multiplier-*.txt` | `fork` | the battle multipliers' live cheats (M3): the mailbox switch writes, one entry point - the arbitration record is docs/PORTS.md's |
 | `runtime/journal.c` | `fork` | the Journal: quests, party, alchemy and items read out of the save and the cartridge (M4.1) |
 | `runtime/journal.h` | `fork` | the Journal's API (M4.1) |
 | `runtime/safe_save.c` | `fork` | safer saves: the atomic write, the rolling copies, the autosave's quiet rule (M4.4) |
