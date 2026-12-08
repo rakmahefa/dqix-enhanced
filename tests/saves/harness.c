@@ -35,6 +35,11 @@ static int file_eq(const char* path, const uint8_t* buf, uint32_t size) {
 }
 static int file_exists(const char* path) { return access(path, F_OK) == 0; }
 
+/* a shell command whose result is known to be fine (cleaning up between
+ * tests); the return value is carried so the compiler's warn_unused_result
+ * stays quiet - a failure here would fail the checks below it anyway */
+static void sh(const char* cmd) { int r = system(cmd); (void)r; }
+
 static double now_ms(void) {
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
@@ -71,7 +76,7 @@ static void test_atomic(void) {
 
 static void test_rotation(void) {
     mkdir("t-rot", 0755);
-    system("rm -f t-rot/*");
+    sh("rm -f t-rot/*");
     /* the player's own backups: the rotation never touches them */
     FILE* f = fopen("t-rot/mine-20260101-000000.sav", "wb");
     if (f) { fwrite(img, 1, 100, f); fclose(f); }
@@ -92,7 +97,7 @@ static void test_rotation(void) {
 }
 
 static void test_tick(void) {
-    system("rm -f save-backups/* 2>/dev/null || true");
+    sh("rm -f save-backups/* 2>/dev/null || true");
     img[0] = 1;
     CHECK(!safe_save_tick(0, "dqix.sav", img, sizeof img));           /* the clock starts */
     CHECK(!safe_save_tick(2999, "dqix.sav", img, sizeof img));      /* not quiet long enough */
@@ -140,7 +145,7 @@ static void test_cost(void) {
 }
 
 int main(void) {
-    system("rm -rf t-save t-rot t-tick t-cost save-backups; mkdir -p t-save t-rot t-cost");
+    sh("rm -rf t-save t-rot t-tick t-cost save-backups; mkdir -p t-save t-rot t-cost");
     for (uint32_t i = 0; i < sizeof img; i++) img[i] = (uint8_t)(i * 13);
 
     safe_save_set(1);
