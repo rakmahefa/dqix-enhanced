@@ -17,7 +17,7 @@ help, news, and friends to play with.
 This repository is a fork of
 [sackchief's dqix-enhanced](https://github.com/sackchief/dqix-enhanced) with
 its own release channel: the Linux launcher and its payload are the product
-this fork ships, and development runs in measured milestone cycles
+this fork ships, and development runs in measured milestones
 ([MILESTONES.md](MILESTONES.md)) instead of a roadmap.
 
 ## Why DQIX Enhanced
@@ -377,11 +377,13 @@ in the `update` folder (`update\rollback.bat` goes back to it).
 
 ## How this project is run
 
-This fork works in **milestone cycles**, not against a roadmap: five
-milestones (stabilise → absorb and fix → consolidate → extend → CI and
-distribution), each closed on measured evidence, then recycled with a
-higher bar. The current cycle, what it will integrate from the upstream
-project and from the wider ecosystem, and the evidence so far are all in
+This fork works in **measured milestones**, not against a roadmap: a
+linear eight-milestone plan — six waves porting the hook system and the
+features of [DQ9Recompiled](https://github.com/birabittoh/DQ9Recompiled)
+into this fork, an Android build with the Enhanced mode, then CI and
+distribution — each closed on measured evidence. The current milestone,
+what it will integrate from the upstream project and from the wider
+ecosystem, and the evidence so far are all in
 [MILESTONES.md](MILESTONES.md).
 
 Quality is enforced by the tree itself: `make test` runs the recompiler

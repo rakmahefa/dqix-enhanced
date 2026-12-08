@@ -24,8 +24,8 @@ with no match fails the check, as does a deleted path that returns.
 | `packaging/linux/**` | `deleted-upstream` | former AppImage packaging |
 | `docs/LINUX-APPIMAGE.md` | `deleted-upstream` | former AppImage documentation |
 | `.github/workflows/*appimage*` | `deleted-upstream` | former AppImage workflow |
-| `ROADMAP.md` | `deleted-upstream` | upstream roadmap removed: this fork plans by milestone cycles (MILESTONES.md), so it must not come back |
-| `MILESTONES.md` | `fork` | cycle plan and evidence log |
+| `ROADMAP.md` | `deleted-upstream` | upstream roadmap removed: this fork plans by milestones (MILESTONES.md), so it must not come back |
+| `MILESTONES.md` | `fork` | the port plan and evidence log |
 | `runtime/journal.c` | `fork` | the Journal: quests, party, alchemy and items read out of the save and the cartridge (M4.1) |
 | `runtime/journal.h` | `fork` | the Journal's API (M4.1) |
 | `runtime/safe_save.c` | `fork` | safer saves: the atomic write, the rolling copies, the autosave's quiet rule (M4.4) |
@@ -110,7 +110,7 @@ These paths are recorded so the policy check can fail if they return:
 - `packaging/linux/**` — former AppImage packaging
 - `docs/LINUX-APPIMAGE.md` — former AppImage documentation
 - `.github/workflows/*appimage*` — former AppImage workflow
-- `ROADMAP.md` — upstream roadmap removed: this fork plans by milestone cycles (MILESTONES.md), so it must not come back
+- `ROADMAP.md` — upstream roadmap removed: this fork plans by milestones (MILESTONES.md), so it must not come back
 
 ## The conflict set
 

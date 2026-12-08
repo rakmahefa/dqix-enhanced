@@ -37,10 +37,10 @@ RULES: list[tuple[str, str, str]] = [
     ("packaging/linux/**", "deleted-upstream", "former AppImage packaging"),
     ("docs/LINUX-APPIMAGE.md", "deleted-upstream", "former AppImage documentation"),
     (".github/workflows/*appimage*", "deleted-upstream", "former AppImage workflow"),
-    ("ROADMAP.md", "deleted-upstream", "upstream roadmap removed: this fork plans by milestone cycles (MILESTONES.md), so it must not come back"),
+    ("ROADMAP.md", "deleted-upstream", "upstream roadmap removed: this fork plans by milestones (MILESTONES.md), so it must not come back"),
 
     # this fork's own files
-    ("MILESTONES.md", "fork", "cycle plan and evidence log"),
+    ("MILESTONES.md", "fork", "the port plan and evidence log"),
     ("runtime/journal.c", "fork", "the Journal: quests, party, alchemy and items read out of the save and the cartridge (M4.1)"),
     ("runtime/journal.h", "fork", "the Journal's API (M4.1)"),
     ("runtime/safe_save.c", "fork", "safer saves: the atomic write, the rolling copies, the autosave's quiet rule (M4.4)"),

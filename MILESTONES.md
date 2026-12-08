@@ -1,14 +1,19 @@
-# Milestones — cycle 3, branch `dev`
+# Milestones — the eight-milestone port plan, branch `dev`
 
-A repeating cycle, not a roadmap: five milestones worked in order, closed on
-measured evidence only, then recycled with a higher bar. This file is the
-whole plan; there is deliberately no `ROADMAP.md` in this fork (the upstream
-one was removed — ownership rule `deleted-upstream`). Cycle 2's completed
-plan lives under the tag `milestones/cycle-2`.
+A linear plan, no longer a repeating cycle: six milestones port the hook
+system and the features of `birabittoh/DQ9Recompiled` into this fork's own
+mechanisms (`wrap.txt` / `hle.txt` / `patches.txt` and the C runtime), the
+seventh brings the launcher and the payload to Android with the Enhanced
+mode, and the eighth closes on CI and distribution. This file is the whole
+plan; there is deliberately no `ROADMAP.md` in this fork (the upstream one
+was removed — ownership rule `deleted-upstream`). The repeating-cycle model
+ran for two cycles; cycle 2's completed plan lives under the tag
+`milestones/cycle-2`, and cycle 3 was replaced by this plan on 2026-12-08,
+the day it opened, before any work landed (nothing to freeze, no tag).
 
 **Branch model.** `upstream` tracks `sackchief/dqix-enhanced`; upstream
 merges land on `upstream-dev` (the sync unit). **`dev` is the work branch**:
-cut from `upstream-dev`, all cycle work lands on it, and it merges from
+cut from `upstream-dev`, all plan work lands on it, and it merges from
 `upstream-dev` with normal merge commits. No rebase, no reset.
 
 ## Non-negotiables (unchanged since cycle 2)
@@ -32,26 +37,52 @@ cut from `upstream-dev`, all cycle work lands on it, and it merges from
 6. **Evidence closes milestones:** a green CI run, a recorded number, a
    published artifact, a reviewed diff — never "looks fine".
 
-## The cycle
+## Standing rules (the old cycles' M1–M3 duties, always on, never a milestone)
 
-| # | Milestone | Question it answers | This cycle's bar (raised one step from cycle 2) |
+- **First-push green.** `dev` green on the first push of each change; a red
+  check costs a fix-up push — at most one per milestone, named in the log.
+  CI green on `dev` **and** `upstream-dev`.
+- **Upstream absorbed as it lands.** The next merge, whenever upstream
+  ships one, with 0 conflicts outside the declared shared set; the drill
+  timed in `docs/UPSTREAM-SYNC.md`; the known-defect register re-triaged,
+  **P0 = 0**, verified against the merged tree. The macOS `link.h` fix
+  upstream needs is still to be filed by the owner (fixed here since
+  cycle 2's M5).
+- **Six marks or not shipped.** Every feature — ported or native — carries
+  its options-model entry, off-by-default switch, matrix cell, corpus case,
+  measured cost and fallback proof at its milestone's close.
+- **Classic identity is the standing gate.** Anything that touches graphics
+  (M4, M5 and M6 here) asserts the golden capture on a GL machine with a
+  ROM; it is never skipped, only blocked with a named unblock.
+- **Ports are fail-closed on unverified addresses.** A hook site not
+  verified against a real ROM ships disabled, with its REVIEW.md row
+  carrying the unblock — the GPC2 precedent. DQ9Recompiled's sites are EU
+  (YDQP) addresses; this fork is USA-first with `tools/region.py`.
+
+## The plan
+
+| # | Milestone | Question it answers | Bar |
 |---|---|---|---|
-| M1 | Stabilise, compare, decide | Is `dev` trustworthy, and in what order do we integrate? | `dev` green **on the first push of each change** (a red check costs a fix-up push: at most one per milestone); CI green on `dev` **and** `upstream-dev`; the comparison table re-ranked with dated branch heads |
-| M2 | Absorb upstream, fix | Are we current with the base project, and are the known defects gone? | The next upstream merge absorbed with **0 conflicts outside the declared shared set** and the drill **under 90 minutes** wall clock; register re-triaged, **P0 = 0** verified against the merged tree |
-| M3 | Consolidate the enhancement layer | Is every shipped enhancement complete, coherent, reversible? | Every shipped feature (merged or fork) in the options model (45 options + 7 features), the matrix and the corpus (25 cases) with **no `?` cell left**; the golden re-capture green on a GL machine with a ROM — Classic identity **asserted, not skipped** (the standing gate since cycle 2's M3) |
-| M4 | Extend the layer | What new capability do players get? | One flagship + one small item shipped with all six marks, **and** every carried cycle-2 backlog entry (below) either shipped or blocked with a dated reason |
-| M5 | Consolidate, CI and distribution | Is what we publish right, and is the next merge routine? | Every evidence number linked to a hosted run; budgets re-measured after any merge; the release **published** — or the relay-deployment gate carrying an owner task with a date; the cycle recycled within one day of M4 closing |
+| M1 | The port map, and the first port as the measurement | What exactly gets ported, in what order, and what does one port cost? | `docs/PORTS.md` complete: every DQ9Recompiled hook file and README feature classified *port* (sites, mechanism, wave, cost class) / *already covered* / *out of scope*, each struck entry with a dated reason; the EU→USA address discipline proven on a real site; **skip intros** shipped with all six marks; the per-port cost (wrap entries, tests, CI seconds) recorded |
+| M2 | Convenience wave | Do the game-logic ports land as routine? | Seven ports — skip text, quit to title, recent commands, profile page, sound catchup, gathering spots, canvass exchange — each with all six marks, off by default; every port's cost inside the M1 band (+50%); no red first push |
+| M3 | Data and battle wave | Does the data layer port without colliding with the cheats layer? | quest limit, inn guests, grotto draw, battle multipliers, battle targets, zoom indoors, billboard quads — all six marks each; the cheats-layer arbitration recorded; the corpus grows with every port |
+| M4 | Camera and movement wave | Can the camera hooks drive the game's own matrices from our controls? | camera zoom, camera rotation, analog movement (`controls.c`: wheel, stick) — all six marks each; the golden capture asserted on a GL machine with a ROM; every address ROM-verified or fail-closed |
+| M5 | Speed wave | Can the game run faster without changing what it computes? | fast forward (x2/x3/x4, during the turn only — closes the carried M4.3 row) and the 60 FPS mode (Fast/Accurate) re-implemented against this fork's own frame loop; 1x replay fingerprints unchanged; before/after benchmarks in `docs/PERF.md` |
+| M6 | Display and language wave, the strike record final | Do the display ports add to the Enhanced mode instead of forking it? | 2nd-screen overlay (arbitrated against Dynamic Widescreen), text box size (arbitrated against HD text), language hot-switch (+ JP) — all six marks; the out-of-scope record final (mouse menus, touch buttons, virtual stylus: absorbed by M7's own input layer; netplay relay: this fork keeps its own); **no `?` cell left in the matrix**; the corpus re-captured |
+| M7 | Android, with the Enhanced mode | Does the product run on Android with the Enhanced 3D? | the payload built for Android (aarch64 NDK, the SDL2 frontend), a Gradle launcher APK (DQ9Recompiled's `android/` as the MIT reference), Enhanced 3D + HD text validated on an Android GPU, touch controls through the existing input layer; the APK joins the product archives; no ROM in the artifact; end-to-end on hardware — or an emulator, with its limits recorded |
+| M8 | CI and distribution close | Is what we publish right, and is everything green? | the Android job in CI green; the release published — or the relay gate carrying a dated owner task; every evidence number linked to a hosted run; budgets re-measured (artifact size, CI minutes, corpus coverage); `docs/PORTS.md` closed — every entry shipped or struck with a dated reason; upstream current at close |
 
-## Where we stand (assessed 2026-12-08, cycle 2 close)
+## Where we stand (assessed 2026-12-08, the plan opening)
 
-This fork (`dev` @ `0ff3909` = upstream v36.5 merged + cycle-2 work; no
+This fork (`dev` @ `dc84e37` = upstream v36.5 merged + cycle-2 work; no
 release since v34.0.1 — the publish is gated on this fork's own relay,
 `docs/RELEASE.md`). Upstream (`sackchief/dqix-enhanced`, `main` @
 `2a0adfd`, v36.5): their macOS CI is red on `main` (the cheats mailbox's
 glibc `link.h`, fixed here and to be filed upstream by the owner); nothing
-newer than v36.5 was merged at cycle-2 close.
+newer than v36.5 was merged at cycle-2 close. The port plan starts with the
+commit that carries this file; M1's own work begins at `docs/PORTS.md`.
 
-### The fork's own layer, carried into this cycle
+### The fork's own layer, carried into the plan
 
 | Capability | Evidence |
 |---|---|
@@ -62,102 +93,136 @@ newer than v36.5 was merged at cycle-2 close.
 | Journal + Safer saves (cycle 2's M4), off by default, with proofs without the game | `runtime/journal.c`, `runtime/safe_save.c`, `tests/journal/`, `tests/saves/` |
 | Measured performance baseline, relay benchmark, atomic-save cost | `docs/PERF.md`, `tests/relay_bench/` |
 
-### Carried backlog (cycle 2's M4 register, not yet taken)
+### Carried backlog (outside the plan's waves; taken between waves or after M8)
 
 - `M4.2` `[local]` **Minimap markers** — chests, pots, quest givers, grotto
   chest ranks; interior maps drawn from collisions.
-- `M4.3` `[local]` **Faster battles** (x2/x3/x4 during the turn only),
-  automatic victory messages.
+- `M4.3` `[local]` **Faster battles** — **closes in M5** (the fast-forward
+  port, x2/x3/x4 during the turn only); the automatic victory messages
+  stay open.
 - `M4.5` `[local]` **Modern windows / battle HUD style** — spike first: one
   window style on one menu, cost measured, Classic untouched.
 - **Boat steering with the stick** — upstream's own open row; the cycle-2
   pick record (D-pad steering confirmed, no in-tree boat state address, no
   ROM here) is the first thing to re-test on a machine that has a ROM.
 
-## M1 — Stabilise, compare, decide
+## M1 — The port map, and the first port as the measurement
 
-**Goal:** `dev` green and covered; the comparison ranked into an integration
-order; no drift hiding on a branch that never runs CI.
+**Goal:** the whole port surface classified once, and one port shipped as
+the measured cost of them all.
 
-- [ ] **Standing gates re-checked.** `make test` green (45 options, 7
-      features, semantics 2×48,000 checks, 60+ packaging tests); `make
-      launcher` green and warning-free; the golden corpus's designed skips
-      still only the ROM/display-gated ones, listed, not assumed.
-- [ ] **First-push green.** Every change lands green on its first push;
-      each red push costs one fix-up push and is named in the log (target:
-      at most one per milestone).
-- [ ] **The comparison re-ranked.** Branch heads dated, upstream's macOS
-      state re-checked (the `link.h` fix they need), anything new upstream
-      since `2a0adfd` read and ranked into the cycle's order.
-- [ ] **Register refresh.** The known-defect register re-triaged; P0 = 0
-      verified; every P1 with an owner and a date.
+- [ ] **`docs/PORTS.md` written** — every DQ9Recompiled hook file
+      (`src/hooks/`, ~30 features) and README feature classified: *port*
+      (source files, hook sites by module + address, target mechanism
+      `wrap` / `hle` / `patch`, options entry, wave, cost class), *already
+      covered here* (the heap-leak patch, DQVC/Wi-Fi, netplay, Discord,
+      Enhanced resolution, the options UI — each with the dated reason it
+      is not ported), or *out of scope* (dated reason). The file is added
+      to the ownership map as fork.
+- [ ] **The address discipline proven** — one real hook site translated
+      EU (YDQP) → USA, its `tools/region.py` path green; unverified sites
+      fail closed (off by default + a REVIEW.md row).
+- [ ] **Skip intros shipped with all six marks** — the smallest port (two
+      sites, one option); the C++ translated into the C runtime, fork-owned
+      files only.
+- [ ] **The cost recorded** — wrap/patch entries, tests added, CI seconds
+      delta: the per-port number the next five milestones are held to.
 
-## M2 — Absorb upstream, fix the register
+## M2 — Convenience wave
 
-**Goal:** current with the base project; the known defects closed or
-blocked with a reason; the merge drill under 90 minutes.
+**Goal:** seven game-logic ports shipped as routine, at the measured cost.
 
-- [ ] **The merge** (whatever is upstream by then) with every merge-table
-      duty done in the merge commit; 0 conflicts outside the shared set
-      (13 paths); the three deleted paths stay deleted.
-- [ ] **The drill timed and recorded** in `docs/UPSTREAM-SYNC.md` —
-      conflicts, shared files, wall clock; over 90 minutes is a finding,
-      not a footnote.
-- [ ] **Register verified against the merged tree**; every row closed with
-      the commit that fixed it or carrying its blocker.
-- [ ] **Upstream's macOS defect filed** (the `mod_cheats.c` `link.h` break
-      their own CI with; fixed here since cycle 2's M5) — the owner files
-      it and the log links the issue.
+- [ ] **Seven ports, all six marks each, off by default, fork-owned files
+      only:** skip text; quit to title; recent commands; profile page;
+      sound catchup; gathering spots; canvass exchange.
+- [ ] **The M1 cost band held** — no port above the measurement + 50%; a
+      costlier port is re-classed in `docs/PORTS.md`, never absorbed
+      silently.
+- [ ] **The matrix and corpus grow with every port**; no `?` introduced.
 
-## M3 — Consolidate the enlarged layer
+## M3 — Data and battle wave
 
-**Goal:** nothing shipped is unmodelled, unmatrixed or unassertable.
+**Goal:** the data-layer ports in, without colliding with the cheats layer.
 
-- [ ] **No `?` left in the matrix**; every options-model entry's known gap
-      either fixed or closed with a reason.
-- [ ] **The golden re-capture on a GL machine with a ROM** — the standing
-      gate since cycle 2's M3: Classic pixel-identity and the migrated
-      corpus asserted, not skipped. This is the cycle that unblocks it or
-      names what still blocks it.
-- [ ] **The Journal and Safer saves gaps closed** (the GPC2 header
-      discrepancy verified against a real ROM; the alchemy known-recipe
-      filter) or re-dated with their unblock.
+- [ ] **Seven ports, all six marks each:** quest limit; inn guests; grotto
+      draw; battle multipliers; battle targets; zoom indoors; billboard
+      quads.
+- [ ] **The cheats-layer arbitration recorded** — battle multipliers and
+      targets get one entry point shared with the existing cheats mailbox,
+      not two competing ones.
+- [ ] **A corpus case per port's on/off identity**, named in the golden
+      corpus.
 
-## M4 — Extend the layer
+## M4 — Camera and movement wave
 
-**Goal:** one flagship + one small item shipped with all six marks (model
-entry, off by default, matrix cell, corpus case, measured cost, fallback
-proof), and the carried backlog either shipped or dated.
+**Goal:** the camera hooks driving the game's own matrices from our
+controls.
 
-- [ ] **Pick and record** — the flagship and the small item chosen from the
-      carried backlog or the ecosystem, with the not-taken entries' reasons
-      (the boat record above is re-tested first on a ROM machine).
-- [ ] **Ship with all six marks**, acceptance-tested without the game where
-      possible, ROM-gated captures named where not.
+- [ ] **Three ports, all six marks each:** camera zoom; camera rotation;
+      analog movement (`controls.c`: mouse wheel, right stick).
+- [ ] **The golden capture asserted** on a GL machine with a ROM — or
+      blocked with its named unblock, per the standing gate.
+- [ ] **Every address ROM-verified or fail-closed** (off by default with
+      its REVIEW.md row).
 
-## M5 — Consolidate, CI and distribution (always last)
+## M5 — Speed wave
 
-**Goal:** publish right, on evidence; make the next merge routine.
+**Goal:** faster play with 1x unchanged — and the carried M4.3 row closed.
 
+- [ ] **Two ports, all six marks each:** fast forward (x2/x3/x4, during the
+      turn only) and the 60 FPS mode (Fast/Accurate) — re-implemented
+      against this fork's own frame loop, not ndsrecomp's.
+- [ ] **1x replay fingerprints unchanged**; before/after benchmarks added
+      to `docs/PERF.md`.
+- [ ] **M4.3 closed in the backlog** — the automatic victory messages
+      re-dated or closed with their own evidence.
+
+## M6 — Display and language wave, the strike record final
+
+**Goal:** the display ports added to the Enhanced mode, not forking it.
+
+- [ ] **Three ports, all six marks each:** 2nd-screen overlay (arbitrated
+      against Dynamic Widescreen); text box size (arbitrated against HD
+      text); language hot-switch (+ JP where the ROM carries it).
+- [ ] **The strike record final** — every out-of-scope entry dated: mouse
+      menus, touch buttons, virtual stylus (absorbed by M7's own input
+      layer); netplay relay (this fork keeps its own).
+- [ ] **No `?` cell left in the matrix**; the corpus re-captured.
+
+## M7 — Android, with the Enhanced mode
+
+**Goal:** the product on Android, Enhanced 3D on.
+
+- [ ] **The payload on Android** — the aarch64 NDK build of the SDL2
+      frontend, the same runtime, no fork in the game's code.
+- [ ] **A Gradle launcher APK** — DQ9Recompiled's `android/` as the MIT
+      reference (attribution kept); the launcher's install and update flow
+      on Android.
+- [ ] **Enhanced 3D + HD text validated on an Android GPU** — or blocked
+      with its named unblock (device class, driver version).
+- [ ] **Touch through the existing input layer** — no separate control
+      path; the touch buttons and the virtual stylus land here (M6's
+      strike record defers to this).
+- [ ] **The APK joins the product archives** — the two-archive contract
+      grows a platform, it does not change; no ROM in the artifact.
+- [ ] **End-to-end on hardware** — or an emulator, with its limits
+      recorded; saves compatible with the Linux payload's.
+
+## M8 — CI and distribution close
+
+**Goal:** publish right, on evidence; everything green.
+
+- [ ] **The Android job in CI** — green on `dev` and `upstream-dev`.
 - [ ] **The release published** — or the relay gate carrying a dated owner
       task: the fork's worker deployed, `DQIX_RELAY_URL` set, then
-      `git tag vX.Y` (one command; the pipeline does the rest, three
-      assets + checksums).
-- [ ] **Every evidence number linked to a hosted run** — no local-only
-      number closes an item alone.
-- [ ] **Budgets re-measured** after any merge this cycle; macOS CI's
-      first-push-green record stated.
-- [ ] **Recycle:** evidence log complete; tag `milestones/cycle-3`; every
-      box unchecked; each bar raised one step, written as a threshold.
-
-## Recycling
-
-1. Freeze the evidence — numbers, links, checksums — into the log below and
-   the release notes of the promoted version.
-2. Tag `milestones/cycle-N`; this file is reset.
-3. Raise each bar one step, written as a threshold, not an adjective.
-4. A milestone may be shortened, never skipped; skipping needs a recorded
-   reason and a named risk. An open P0 restarts the next cycle at M2.
+      `git tag vX.Y` (one command; the pipeline does the rest, now with
+      the APK).
+- [ ] **Every evidence number linked to a hosted run**; budgets
+      re-measured: artifact size, CI minutes, corpus coverage.
+- [ ] **`docs/PORTS.md` closed** — every entry shipped or struck with a
+      dated reason; no wave left half-landed.
+- [ ] **Upstream current at close** — the last upstream merge absorbed
+      under the standing rules.
 
 ## Feasibility legend
 
@@ -167,17 +232,18 @@ compatible save · `[blocked: visual]` needs GL evidence ·
 `[blocked: device]` needs real hardware or another game's ROM ·
 `[blocked: token]` needs a GitHub API token.
 
-## Cycle header
+## Plan header
 
-- Cycle: **3** — opened 2026-12-08 (cycle 2 closed under the tag
-  `milestones/cycle-2`)
-- Work branch: **`dev`** @ `0ff3909`
-- Target: the first release carrying the upstream v36.5 merge, the cycle-2
-  layer (Journal, Safer saves) and the split release — gated on the fork's
-  relay deployment since cycle 2's M2
-- Owner of the cycle: rakmahefa
+- Plan: **the eight-milestone port plan** — opened 2026-12-08; the
+  repeating-cycle model ended with cycle 2 (tag `milestones/cycle-2`);
+  cycle 3 was replaced by this plan the day it opened, before any work
+  landed
+- Work branch: **`dev`** @ `dc84e37`
+- Target: the first release carrying the port plan's waves and the Android
+  build — gated on the fork's relay deployment since cycle 2's M2
+- Owner of the plan: rakmahefa
 
-## Evidence log (cycle 3)
+## Evidence log (the port plan)
 
 | Milestone | Evidence | Value / link | Date |
 |---|---|---|---|
