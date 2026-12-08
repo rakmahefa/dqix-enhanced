@@ -38,7 +38,8 @@
     "music_pack_volume": "music_pack_volume",
     "discord": "discord",
     "journal": "journal",
-    "safe_saves": "safe_saves"
+    "safe_saves": "safe_saves",
+    "skip_intros": "skip_intros"
   },
   "crc_scope": "One line per frame: frame number and a 64-bit hash of engine A's composed 256x192 picture (runtime/gpu2d.c writes it from g_screen). It contains nothing that is drawn after composition: no GL post-process (DS Lite filter), no HD letter atlas, no window layout. Options in that class must leave it byte-identical; their own effect is checked with DQIX_GL_DUMP on a GL-capable machine.",
   "feature_scope": "The merge's features without a settings key (docs/options.json, features) are covered where a case can reach them: presets by the settings they set (preset_dynamic, classic_preset_showds) and the default migration onto them (v351_migration); cheats, save slots, chat and open rooms change game state or need a second game instance, so no case of this corpus can toggle them - their matrix cells in docs/OPTIONS.md name the code paths instead. The M4 Journal and safer saves arrive as options with corpus cases of their own (journal_closed, safe_saves_crc), asserted on their off-state's reference.",
@@ -384,6 +385,20 @@
       ]
     },
     {
+      "id": "skip_intros_closed",
+      "description": "The Skip intros option on (the port plan's M1), the boot already past: from the title screen on the composed picture is the stock one - the option's two writes are boot-time only, so the corpus's window (which starts past the boot) must be byte-identical (the fallback proof)",
+      "frames": 300,
+      "settings": {
+        "mode": "classic",
+        "skip_intros": 1
+      },
+      "input": "",
+      "tags": [
+        "classic",
+        "interaction"
+      ]
+    },
+    {
       "id": "journal_closed",
       "description": "The Journal option on (M4.1), the journal never opened: the item sits in the Game menu and nothing is drawn differently",
       "frames": 300,
@@ -461,6 +476,13 @@
       "case_b": "classic_preset_showds",
       "assertion": "crc_equal_postprocess",
       "note": "the 'Classic, the DS shown' preset turns the DS Lite screen filter and the console photo on (preset_apply): both are drawn after composition (gl_render.c), so the DS's own picture must stay byte-identical"
+    },
+    {
+      "combo": "skip_intros x Classic",
+      "case_a": "classic_title",
+      "case_b": "skip_intros_closed",
+      "assertion": "crc_equal",
+      "note": "skip intros changes what the boot shows (the logos and the opening movie are skipped - affects_picture is true, and report_display keeps the key so replays reproduce it); from the title screen on nothing differs: runtime/skip_intros.c writes two boot-time bytes and the game itself clears one of them on its own skip path, so the corpus's window, which starts past the boot, must be byte-identical"
     },
     {
       "combo": "journal x Classic",

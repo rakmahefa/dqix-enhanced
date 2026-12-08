@@ -41,6 +41,10 @@ RULES: list[tuple[str, str, str]] = [
 
     # this fork's own files
     ("MILESTONES.md", "fork", "the port plan and evidence log"),
+    ("docs/PORTS.md", "fork", "the DQ9Recompiled feature map: what gets ported, in which wave, what is struck with a dated reason (the port plan's M1)"),
+    ("runtime/skip_intros.c", "fork", "skip intros (the port plan's M1): the wrap around the game's own boot sequence, steering it onto the soft-reset path past the logos and the opening movie"),
+    ("runtime/skip_intros.h", "fork", "skip intros' API (the port plan's M1)"),
+    ("tests/skip_intros/**", "fork", "skip intros' proof harness: what the wrap writes and when, off versus on, and the measured cost (the port plan's M1)"),
     ("runtime/journal.c", "fork", "the Journal: quests, party, alchemy and items read out of the save and the cartridge (M4.1)"),
     ("runtime/journal.h", "fork", "the Journal's API (M4.1)"),
     ("runtime/safe_save.c", "fork", "safer saves: the atomic write, the rolling copies, the autosave's quiet rule (M4.4)"),
@@ -80,6 +84,7 @@ RULES: list[tuple[str, str, str]] = [
      "the cheats mailbox: this fork ports its program-self check to macOS (dladdr + dyld image 0); upstream's own macOS CI is red on its main since the cheats landed (M5)"),
     ("runtime/relay.c", "shared", "relay client; this fork's edits are small and measured: the tests/relay_bench COALESCE_MS sweep knob and the ws_recv 16 MiB cap with realloc checks (REVIEW.md cycle 1) — moved to shared at the v36.5 merge (REVIEW.md cycle 2)"),
     ("runtime/relay_url.h", "shared", "the relay address; upstream sets theirs, this fork sets its own stance here (docs/RELEASE.md, cycle 2 M2): empty until this fork's own relay is deployed"),
+    ("wrap.txt", "shared", "the wrap list; the port plan's hooks land in a delimited fork block at its top (docs/PORTS.md, M1) - upstream's own entries stay untouched, and the conflict surface is the block's markers only"),
 
     # base project, consumed as-is unless a rule above says otherwise
     ("cheats/**", "upstream", "cheat and Action Replay code data, applied at runtime by the cheats engine"),

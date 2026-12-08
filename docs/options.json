@@ -596,6 +596,17 @@
    "note": "Changes game state, not the picture; kept out of the frame CRC on purpose."
   },
   {
+   "id": "skip_intros",
+   "settings_key": "skip_intros",
+   "default": "0",
+   "maturity": "experimental",
+   "interacts_with": [],
+   "rollback": "set to 0: the wrap writes nothing and the boot shows the logos and the opening movie as on the DS",
+   "affects_picture": true,
+   "menu_label": "&Skip intros: past the logos and the opening movie (experimental)",
+   "note": "The port plan's first port (M1, docs/PORTS.md): DQ9Recompiled's skip intros, translated into this fork's wrap mechanism - one wrap around the game's own boot sequence (runtime/skip_intros.c, wrap.txt), steering the branches the game itself takes after a soft reset (the phase byte ctx+0x7F6C and the movie byte ctx+0x7F72, both left to the game's own paths). Changes what the boot screens show; from the title on, nothing: the corpus's on-case asserts the post-boot frames stay byte-identical."
+  },
+  {
    "id": "journal",
    "settings_key": "journal",
    "default": "0",
@@ -812,6 +823,16 @@
     "One walkthrough against a real ROM and a real save: the party, quest states, records, bag counts and recipe list agree with the game's own screens (the anchor frames listed in tests/journal's header).",
     "The known-recipes filter: the save's per-recipe array indexing established on a real save (the R4 code gives the array and its two values), so the book shows only what is known.",
     "A corpus case that opens the Journal with scripted input once the corpus capture runs again on a GL machine with a ROM (the Classic CRCs must stay identical before and after the open)."
+   ]
+  },
+  {
+   "option": "skip_intros",
+   "decision": "ship experimental, off by default (the port plan's M1)",
+   "why": "Every address and offset comes from DQ9Recompiled's documented reverse engineering of the European ROM (its config/hooks TOMLs and src/hooks/skip_intros.cpp), cross-read against this fork's own USA symbol map (config/usa) and region table (tools/region.py): the sites, the ctx offsets and the two bytes are the same in both regions on paper, but none of it has been watched on a real ROM here - a wrong byte would steer the player's own boot.",
+   "exit_criteria": [
+    "One boot watched on a real ROM (either region) with the option on: the logos and the opening movie skipped, the title reached, nothing else changed; and the same boot with the option off, byte for byte the stock one.",
+    "The wrap's cost measured and recorded in docs/PERF.md (the harness prints it; the number must hold on the capture machine too).",
+    "The corpus's on-case captured on the GL machine with a ROM: from the title screen on, byte-identical to the stock boot - the fallback proof in a capture, not only on paper."
    ]
   },
   {

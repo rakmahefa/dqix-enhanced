@@ -111,7 +111,7 @@ commit that carries this file; M1's own work begins at `docs/PORTS.md`.
 **Goal:** the whole port surface classified once, and one port shipped as
 the measured cost of them all.
 
-- [ ] **`docs/PORTS.md` written** — every DQ9Recompiled hook file
+- [x] **`docs/PORTS.md` written** — every DQ9Recompiled hook file
       (`src/hooks/`, ~30 features) and README feature classified: *port*
       (source files, hook sites by module + address, target mechanism
       `wrap` / `hle` / `patch`, options entry, wave, cost class), *already
@@ -119,14 +119,20 @@ the measured cost of them all.
       Enhanced resolution, the options UI — each with the dated reason it
       is not ported), or *out of scope* (dated reason). The file is added
       to the ownership map as fork.
-- [ ] **The address discipline proven** — one real hook site translated
+- [x] **The address discipline proven** — one real hook site translated
       EU (YDQP) → USA, its `tools/region.py` path green; unverified sites
-      fail closed (off by default + a REVIEW.md row).
-- [ ] **Skip intros shipped with all six marks** — the smallest port (two
-      sites, one option); the C++ translated into the C runtime, fork-owned
-      files only.
-- [ ] **The cost recorded** — wrap/patch entries, tests added, CI seconds
-      delta: the per-port number the next five milestones are held to.
+      fail closed (off by default + a REVIEW.md row). Skip intros' two
+      sites are region-stable from the shift table (below the 0x0200F3B8
+      insert, and in an overlay), so one wrap entry serves both ROMs; the
+      first moving site (M5's 020439DC, +0x10) is named in PORTS.md.
+- [x] **Skip intros shipped with all six marks** — the smallest port (two
+      sites, one option); the C++ translated into the C runtime, one wrap
+      entry in `wrap.txt`'s delimited fork block (the file moved to
+      shared, the fourteenth, with its reason — the block's markers are
+      the only conflict surface).
+- [x] **The cost recorded** — wrap/patch entries, tests added, CI seconds
+      delta: the per-port number the next five milestones are held to
+      (docs/PORTS.md, "The cost measured").
 
 ## M2 — Convenience wave
 

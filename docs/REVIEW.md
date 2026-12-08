@@ -393,3 +393,40 @@ What was done in M4:
 
 No P0. The one open item is the GPC2 finding above, recorded with its unblock
 condition; nothing else in the pair depends on unverified behaviour.
+
+## The port plan's first port — skip intros (M1)
+
+The whole port rests on addresses and semantics this environment cannot
+watch (no ROM): every one of them comes from DQ9Recompiled's documented
+reverse engineering (its `config/hooks/*.toml` — the hook sites with the
+instructions they sit on — and `src/hooks/skip_intros.cpp`, birabittoh,
+MIT), cross-read against this fork's own USA symbol map (`config/usa`:
+`main` at 0x02000C9C contains the movie compare, `func_ov020_0218b710` at
+0x0218B710 contains the logo one) and its region table (`tools/region.py`).
+
+What was verified, and how:
+
+- **The addresses are region-stable**: main's movie compare (0x02000FD8)
+  sits below the 16 bytes the European ROM inserts at 0x0200F3B8, the boot
+  sequence is in overlay 20 (overlays never move), and the two ctx bytes
+  (0x020FB344, 0x020FB4AA) are data (data never moves) — so one wrap entry
+  serves both ROMs, and `region.py`'s `map_list` passes it through
+  unchanged. Proven from the shift table, not from a ROM.
+- **The wrap's own behaviour is proven without the game**
+  (`tests/skip_intros`): off reads and writes nothing (the fallback
+  proof); on a cold boot it writes the phase 1 and sets the movie byte; on
+  a soft reset it leaves the phase alone. Anything outside the two bytes
+  fails the harness.
+- **The one wrap is the whole feature**: it steers branches the game
+  itself takes on every soft reset (the post-logo bookkeeping writes
+  phase 5 over the poked 1; the movie skip clears the poked byte). No
+  code path is invented.
+
+What is not verified, and what unblocks it: **none of it has been watched
+on a real ROM.** Unblock = one boot on either region's ROM with the option
+on (logos and movie skipped, title reached, nothing else different) and
+one with it off (byte for byte the stock boot). Until then the option
+ships experimental, off by default, hidden until switched on — the GPC2
+precedent. A wrong byte would steer the player's own boot; that is also
+why the wrap writes only inside the two documented bytes and the harness
+fails on anything else.

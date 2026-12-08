@@ -67,6 +67,20 @@ class GoldenCorpusTests(unittest.TestCase):
             self.assertEqual(by_id[opt]["default"], "0", opt)
             self.assertEqual(by_id[opt]["maturity"], "experimental", opt)
 
+    def test_port_plan_case_present(self) -> None:
+        # the port plan's M1 (skip intros, docs/PORTS.md) enters the corpus
+        # the same way the M4 options did: on and past the boot,
+        # byte-identical (the fallback proof), with its matrix cell against
+        # Classic
+        ids = {c["id"] for c in self.manifest["cases"]}
+        self.assertIn("skip_intros_closed", ids)
+        combos = {cell["combo"] for cell in self.manifest["matrix"]}
+        self.assertIn("skip_intros x Classic", combos)
+        model = json.loads((ROOT / "docs" / "options.json").read_text(encoding="utf-8"))
+        by_id = {o["id"]: o for o in model["options"]}
+        self.assertEqual(by_id["skip_intros"]["default"], "0")
+        self.assertEqual(by_id["skip_intros"]["maturity"], "experimental")
+
     def test_feature_scope_documented(self) -> None:
         # the merge's features without a settings key: what the corpus can and
         # cannot cover is written down, not left implicit

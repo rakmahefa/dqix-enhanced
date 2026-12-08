@@ -74,6 +74,7 @@ now that the relay decisions are recorded — `docs/RELEASE.md`).
 | `player_count` | `player_count` | `1` | beta | — | no | set to 0 (Help > Count me in the daily player count) |
 | `research_mode` | `research_mode` | `0` | beta | — | no | set to 0 (Help > Research mode) |
 | `downloadable_content` | `downloadable_content` | `0` | stable | — | no | set to 0 |
+| `skip_intros` | `skip_intros` | `0` | experimental | — | yes | set to 0: the wrap writes nothing and the boot shows the logos and the opening movie as on the DS |
 | `journal` | `journal` | `0` | experimental | — | no | set to 0: the Journal item leaves the Game menu; nothing else changes, for the Journal only ever read (the save and the cartridge were never touched) |
 | `safe_saves` | `safe_saves` | `0` | experimental | `save_slots` | no | set to 0: the write path is yesterday's again, byte for byte (the option off is the old fopen/fwrite path, unchanged); the copies already made stay in save-backups for Import |
 

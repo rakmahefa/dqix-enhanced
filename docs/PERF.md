@@ -253,3 +253,27 @@ The `fsync` caveat is recorded, not hidden: this container's filesystem makes
 (docs/options.json, `safe_saves`) carry the real-disk measurement as the
 promotion condition; the number that matters for a player is the order of
 magnitude, which is measured.
+
+## The port plan (M1) — Skip intros, measured
+
+The first port of the DQ9Recompiled plan (docs/PORTS.md) lands one wrap
+around the game's boot sequence, so the whole question is what a wrap
+costs. Measured by `tests/skip_intros` (the harness that CI runs, the
+same machine class as the rest of this table):
+
+| Path | Cost | How often |
+|---|---|---|
+| `wrap_skip_intros`, option **off** (the fallback) | 1.74 ns per call: one pass-through, zero reads, zero writes | once per boot |
+| `wrap_skip_intros`, option **on** (worst case, cold boot) | 5.05 ns per call: one read (the phase byte), at most two writes (the phase, the movie byte) | once per boot |
+
+Per-frame cost is zero by construction: the wrap sits on the boot
+sequence, which runs once, not in any frame's path. For scale: one frame
+at 60 FPS is 16.7 ms — the wrap's on-cost is one three-millionth of a
+frame. The wrap chain itself (the generated code calling through
+`wrap_skip_intros` to `wrap_skip_intros_orig`) is the recomp's own
+indirection, the same one `net_leave.c` and `text_hd.c` already run
+under; it is included in the numbers above.
+
+The corpus carries the picture side: `skip_intros_closed` asserts that
+with the option on, the frames after the boot stay byte-identical
+(the option's two writes are boot-time only).

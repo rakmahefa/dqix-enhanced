@@ -181,6 +181,11 @@ the newest work)
   offers back — with what you are playing now copied first, so a roll-back
   can itself be rolled back (`safe_saves = 1` in settings.ini, or the
   Game > Save file switch; the game's own save format is untouched).
+- **Skip intros**: the boot goes straight past the logos and the opening
+  movie to the title, exactly as the game itself does after a soft reset —
+  the game's own boot path is steered onto it, nothing else changes
+  (`skip_intros = 1` in settings.ini, or Game > Skip intros once switched
+  on; the first port of the DQ9Recompiled feature plan, docs/PORTS.md).
 
 **Multiplayer, from anywhere**
 - **Tag mode** (canvassing for guests) and **co-op** (visiting and inviting

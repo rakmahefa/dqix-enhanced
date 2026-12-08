@@ -29,6 +29,7 @@ const MenuItem g_menu_items[] = {
         END,
         SEP,
         IT(MI_JOURNAL, "&Journal (quests, party, alchemy, items)...", NULL),
+        IT(MI_SKIP_INTROS, "&Skip intros: past the logos and the opening movie (experimental)", NULL),
         SUB("Save &file"),
             IT(MI_SAVE_SAFE, "&Safer saves: every save also kept in save-backups (experimental)", NULL),
             IT(MI_SAVE_SLOTS, "Save &slots (up to 10 adventures)...", NULL),

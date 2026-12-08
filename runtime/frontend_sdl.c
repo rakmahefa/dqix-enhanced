@@ -38,6 +38,7 @@
 #include "mod_ui.h"
 #include "journal.h"
 #include "safe_save.h"
+#include "skip_intros.h"
 #include "research.h"
 #include "frontend.h"
 #include "gl_render.h"
@@ -796,6 +797,7 @@ static void settings_load(void) {
         else if (!strcmp(key, "walk_any_direction")) g_analog_walk = atoi(val) != 0;   /* (the older analog_walk, off by default then, is ignored) */
         else if (!strcmp(key, "journal")) g_journal = atoi(val) != 0;   /* Game > Journal (experimental, off while it is) */
         else if (!strcmp(key, "safe_saves")) safe_save_set(atoi(val) != 0);   /* Game > Save file (experimental, off while it is) */
+        else if (!strcmp(key, "skip_intros")) skip_intros_set(atoi(val) != 0);   /* Game > Skip intros (the port plan's M1; experimental, off while it is) */
         else if (!strcmp(key, "fullscreen")) g_fullscreen = atoi(val) != 0;
         else if (!strcmp(key, "dslite_filter")) g_opt.lcd = atoi(val) != 0;
         else if (!strcmp(key, "lcd_colors")) g_opt.lcd_color = atoi(val) != 0;
@@ -909,6 +911,8 @@ static void settings_save(void) {
     fprintf(f, "journal = %d\n", g_journal);
     fprintf(f, "# safer saves: the save file is written atomically, yesterday's image kept in save-backups, snapshots while you play (0 or 1, experimental)\n");
     fprintf(f, "safe_saves = %d\n", safe_save_enabled());
+    fprintf(f, "# skip intros: the boot goes past the logos and the opening movie, as after a soft reset (0 or 1, experimental)\n");
+    fprintf(f, "skip_intros = %d\n", skip_intros_enabled());
     fprintf(f, "# 0 or 1 (F11)\n");
     fprintf(f, "fullscreen = %d\n", g_fullscreen);
     fprintf(f, "# DS Lite screen filter (F6) and its parts: 0 or 1; backlight: low, medium, high, max\n");
@@ -1597,7 +1601,8 @@ static void report_display(const char* dir) {
         "texture_packs", "transmog", "upscale_textures", "widescreen_popout", "widescreen_battle_hud", "window_scale", "layout",
         "single_screen", "small_screen_corner", "small_screen_size", "small_screen_hidden", "small_screen_opacity", "swap_screens",
         "second_window", "second_window_fullscreen", "walk_any_direction", "fullscreen", "dslite_filter", "lcd_colors", "pixel_grid",
-        "motion_blur", "backlight", "screen_gap", "console", "console_color", "integer_scaling", "actual_size", "monitor_width_mm" };
+        "motion_blur", "backlight", "screen_gap", "console", "console_color", "integer_scaling", "actual_size", "monitor_width_mm",
+        "skip_intros" };
     char path[400]; snprintf(path, sizeof path, "%s/display.txt", dir);
     FILE* out = fopen(path, "w");
     if (!out) return;
@@ -2480,6 +2485,8 @@ static void menu_sync(void) {
     for (int i = 0; i < 4; i++) { menu_check(MI_OPACITY1 + i, g_small_opacity == 100 - 25 * i); menu_enable(MI_OPACITY1 + i, g_gl); }
     menu_check(MI_ANALOG, g_analog_walk);
     menu_enable(MI_JOURNAL, g_journal);                          /* experimental: hidden until it is switched on (Game > Journal) */
+    menu_enable(MI_SKIP_INTROS, skip_intros_enabled());          /* experimental, the Journal's rule (the port plan's M1) */
+    menu_check(MI_SKIP_INTROS, skip_intros_enabled());
     menu_check(MI_SAVE_SAFE, safe_save_enabled());              /* experimental, off by default */
     menu_enable(MI_SAVE_ROLLBACK, safe_save_enabled());        /* ...and roll-back needs the copies it makes */
     {   int p = preset_current();                                 /* Presets: the one these settings match (none: changed by hand) */
@@ -4099,6 +4106,12 @@ static void do_action(int id) {
         settings_save();
         notice("Safer saves: %s", safe_save_enabled() ?
               "on - every save is written atomically and kept in save-backups (the newest ten)" : "off (the copies already made stay)");
+        break;
+    case MI_SKIP_INTROS:
+        skip_intros_set(!skip_intros_enabled());
+        settings_save();
+        notice("Skip intros: %s", skip_intros_enabled() ?
+              "on - the boot goes past the logos and the opening movie, as after a soft reset" : "off - the boot shows them as on the DS");
         break;
     case MI_OUTLINE0: case MI_OUTLINE0 + 1: case MI_OUTLINE0 + 2:
         g_gl_outline = id == MI_OUTLINE0 ? 1 : id == MI_OUTLINE0 + 1 ? 2 : 0;

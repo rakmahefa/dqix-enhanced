@@ -3,6 +3,16 @@
 # <module> <address> <name>   (named, so the runtime's hook doesn't depend on
 # the address: tools/region.py moves the addresses for the European ROM)
 
+# --- fork: the port plan's hooks (docs/PORTS.md) ---------------------------
+# M1, skip intros (runtime/skip_intros.c): overlay 20's boot sequence, which
+# the wrap steers onto the game's own soft-reset path - past the logos
+# (ctx+0x7F6C) and the opening movie (ctx+0x7F72), off by default. The USA
+# address equals the European one: main's movie compare (0x02000FD8) sits
+# below the 16 bytes the European ROM inserts at 0x0200F3B8, and overlays
+# never move.
+ov020 0218b710 skip_intros
+# --- end fork ---------------------------------------------------------------
+
 # Draws one glyph of a font into a tiled text canvas (4 bits per pixel):
 # func_0205b36c(canvas, glyph, x, y, [sp] colour, [sp+4] font). Watched by
 # text_hd.c, which notes where each letter went so the GPU renderer can draw

@@ -92,6 +92,7 @@ class UpstreamPolicyTests(unittest.TestCase):
                 "runtime/relay.c",
                 "runtime/relay_url.h",
                 "tools/launcher/package.py",
+                "wrap.txt",
             ],
             "the set of files this fork edits upstream-side changed; update docs/OWNERSHIP.md and the policy",
         )
