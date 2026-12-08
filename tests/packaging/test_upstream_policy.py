@@ -88,6 +88,7 @@ class UpstreamPolicyTests(unittest.TestCase):
                 "runtime/frontend_sdl.c",
                 "runtime/menu.h",
                 "runtime/menu_items.c",
+                "runtime/mod_cheats.c",
                 "runtime/relay.c",
                 "runtime/relay_url.h",
                 "tools/launcher/package.py",

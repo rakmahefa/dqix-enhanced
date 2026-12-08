@@ -46,7 +46,12 @@
 #else
 #include <errno.h>
 #include <fcntl.h>
+#ifdef __APPLE__
+#include <dlfcn.h>
+#include <mach-o/dyld.h>
+#else
 #include <link.h>
+#endif
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -129,6 +134,7 @@ static void mc_start_here(void) {
         mod_cheatwin_boot();
     }
 }
+#ifndef __APPLE__
 /* is this code part of the program itself (the first object the loader lists), not of a copy of dqixcore.so? 2 yes, 1 no */
 static int in_program(struct dl_phdr_info* info, size_t size, void* mine) {
     uintptr_t at = (uintptr_t)mine;
@@ -142,6 +148,18 @@ static int in_program(struct dl_phdr_info* info, size_t size, void* mine) {
 __attribute__((constructor)) static void mc_start(void) {
     if (dl_iterate_phdr(in_program, (void*)(uintptr_t)&mc_start_here) == 2) mc_start_here();
 }
+#else
+/* macOS has no link.h / dl_iterate_phdr. dladdr names the image this code
+ * lives in, and dyld always lists the program itself first, so the check is
+ * the same one Windows makes: only the program, not a copy of the core
+ * library, starts the mailbox. (Fixed here because upstream's own macOS CI
+ * has been red since the cheats landed; see docs/RELEASE.md.) */
+__attribute__((constructor)) static void mc_start(void) {
+    Dl_info me;
+    if (dladdr((void*)&mc_start_here, &me) && me.dli_fbase == _dyld_get_image_header(0))
+        mc_start_here();
+}
+#endif
 #endif
 
 /* The in-emulator Cheats window (mod_cheatwin.c, its own thread) puts messages into the same ring the external cheat

@@ -463,12 +463,20 @@ half-shipped.
       and `dev` as well as `main`/`stable` — the repository is public, so the
       cost is queue time, and the alternative was discovering a macOS break
       at release time; reason recorded in `docs/RELEASE.md` §"The macOS
-      decision". The decision paid for itself on its first run: macOS CI run
-      #1 on `dev` failed — the workflow still syntax-checked
+      decision". The decision paid for itself on its first two runs: run #1
+      on `dev` failed — the workflow still syntax-checked
       `tools/build-game.sh`, deleted in this fork, so it had been broken
       here invisibly since cycle 1 — fixed to `tools/play.sh`, the workflow
       moved to `shared` with the reason in the ownership map and the conflict
-      budget, and the failure is the first macOS evidence row in the log.
+      budget; run #2 then failed on the real one, upstream's own defect:
+      `runtime/mod_cheats.c` includes glibc's `link.h` and
+      `dl_iterate_phdr`, which macOS does not have — upstream's own macOS
+      CI is red on their `main` (verified 2026-12-08, their run on `2a0adffd`
+      failed) since the cheats landed. The fork ports the constructor's
+      program-self check to macOS (`dladdr` + dyld's first image, the same
+      check the Windows side already makes), `mod_cheats.c` moved to `shared`
+      with the reason, and the owner files the fix upstream; both failures
+      are the first macOS evidence rows in the log.
       The release pipeline's own addition this milestone — the source
       archive — costs one 1.7 s packaging step on the build job.)_
 - [x] **Release.** `make release` per architecture, artifact contract green,

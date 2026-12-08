@@ -76,6 +76,8 @@ RULES: list[tuple[str, str, str]] = [
     ("runtime/menu_items.c", "shared", "in-game menu; additive smooth-shading item; M4: the Journal, Roll back and Safer saves items"),
     ("runtime/menu.h", "shared", "menu-item ids; M4: the additive MI_JOURNAL, MI_SAVE_ROLLBACK, MI_SAVE_SAFE"),
     ("runtime/card.c", "shared", "cartridge and save chip; M4: backup_flush's additive atomic branch when safer saves is on (the old write path is kept, option off = unchanged)"),
+    ("runtime/mod_cheats.c", "shared",
+     "the cheats mailbox: this fork ports its program-self check to macOS (dladdr + dyld image 0); upstream's own macOS CI is red on its main since the cheats landed (M5)"),
     ("runtime/relay.c", "shared", "relay client; this fork's edits are small and measured: the tests/relay_bench COALESCE_MS sweep knob and the ws_recv 16 MiB cap with realloc checks (REVIEW.md cycle 1) — moved to shared at the v36.5 merge (REVIEW.md cycle 2)"),
     ("runtime/relay_url.h", "shared", "the relay address; upstream sets theirs, this fork sets its own stance here (docs/RELEASE.md, cycle 2 M2): empty until this fork's own relay is deployed"),
 

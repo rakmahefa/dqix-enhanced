@@ -50,6 +50,10 @@ Only the `shared` paths listed in `docs/OWNERSHIP.md` may conflict:
   runs on `upstream-dev`/`dev` — the macOS decision, `docs/RELEASE.md` — and
   syntax-checks `tools/play.sh` because this fork deleted `tools/build-game.sh`)
 - `runtime/frontend_sdl.c`, `runtime/menu_items.c`
+- `runtime/mod_cheats.c` (moved to `shared` at M5: this fork ports the cheats
+  mailbox's program-self check to macOS — `dladdr` + dyld's first image —
+  because upstream's own macOS CI is red on its `main` since the cheats
+  landed; the owner files the fix upstream)
 - `runtime/relay.c` (moved to `shared` at the v36.5 merge: its fork edits —
   the `tests/relay_bench` `COALESCE_MS` knob and the `ws_recv` hardening —
   cannot live anywhere else)
