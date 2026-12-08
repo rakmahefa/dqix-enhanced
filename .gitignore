@@ -59,3 +59,5 @@ tools/relay/research-key.txt
 /research/
 # your own folder of work that stays on this PC (never uploaded)
 /private/
+# the launcher preview workspace (a local build artifact, never tracked)
+/preview-workspace/
