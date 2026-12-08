@@ -607,6 +607,39 @@
    "note": "The port plan's first port (M1, docs/PORTS.md): DQ9Recompiled's skip intros, translated into this fork's wrap mechanism - one wrap around the game's own boot sequence (runtime/skip_intros.c, wrap.txt), steering the branches the game itself takes after a soft reset (the phase byte ctx+0x7F6C and the movie byte ctx+0x7F72, both left to the game's own paths). Changes what the boot screens show; from the title on, nothing: the corpus's on-case asserts the post-boot frames stay byte-identical."
   },
   {
+   "id": "skip_text",
+   "settings_key": "skip_text",
+   "default": "0",
+   "maturity": "experimental",
+   "interacts_with": [],
+   "rollback": "set to 0: the wrap reads and writes nothing and the text prints as on the DS",
+   "affects_picture": true,
+   "menu_label": "&Skip text: hold B to show the rest of a message at once (experimental)",
+   "note": "The port plan's M2 (docs/PORTS.md): DQ9Recompiled's skip text, translated into a wrap of the message manager's print step (runtime/skip_text.c) - while B is held the wrap advances the character accumulator by 4096 characters, so the box prints up to the game's own next stop (a page break, wait or choice). Known deviation (REVIEW.md): a stop reached with B held can leave one faster page after B is released. The corpus's on-case never presses B at a box: byte-identical."
+  },
+  {
+   "id": "gathering_spots",
+   "settings_key": "gathering_spots",
+   "default": "0",
+   "maturity": "experimental",
+   "interacts_with": [],
+   "rollback": "set to 0: the wrap only passes through and a Continue empties the spots that still have items, as on the DS",
+   "affects_picture": false,
+   "menu_label": "&Keep gathering spots: a Continue no longer empties them (experimental)",
+   "note": "The port plan's M2 (docs/PORTS.md): DQ9Recompiled's gathering spots, translated into a wrap of the emptying call itself (runtime/gathering_spots.c) - the callee has exactly one caller in the map (the field start after a Continue), so skipping it when the option is on is their jump past the call. Changes game state (the spots keep their saved items), not the picture: no byte of the corpus window differs while it is on from the title."
+  },
+  {
+   "id": "canvass_grace",
+   "settings_key": "canvass_grace",
+   "default": "0",
+   "maturity": "experimental",
+   "interacts_with": [],
+   "rollback": "set to 0: the wrap only passes through and the link ends as soon as the game sees all sent",
+   "affects_picture": false,
+   "menu_label": "&Tag-mode exchange grace: the guest card always arrives whole (experimental)",
+   "note": "The port plan's M2 (docs/PORTS.md): DQ9Recompiled's canvass grace, translated into a wrap of the all-sent checker (runtime/canvass_exchange.c), gated on the two canvass call sites so the checker's other callers pass through. The all-sent answer is held for the first five calls (theirs: six frames and two MP frames; the MP half needs a wifi counter the runtime does not expose yet - the port's open item, REVIEW.md). Changes link timing, not the picture."
+  },
+  {
    "id": "journal",
    "settings_key": "journal",
    "default": "0",
@@ -833,6 +866,35 @@
     "One boot watched on a real ROM (either region) with the option on: the logos and the opening movie skipped, the title reached, nothing else changed; and the same boot with the option off, byte for byte the stock one.",
     "The wrap's cost measured and recorded in docs/PERF.md (the harness prints it; the number must hold on the capture machine too).",
     "The corpus's on-case captured on the GL machine with a ROM: from the title screen on, byte-identical to the stock boot - the fallback proof in a capture, not only on paper."
+   ]
+  },
+  {
+   "option": "skip_text",
+   "decision": "ship experimental, off by default (the port plan's M2)",
+   "why": "The wrap pokes the character accumulator through the manager found by DQ9Recompiled's owner literal, and the only-while-printing guard rests on their documented next-character/length offsets - none of it has been watched on a real ROM here, and a wrong offset would touch a player's message state.",
+   "exit_criteria": [
+    "One message box watched on a real ROM with the option on: B held prints the rest to the game's own next stop, and the stop's page break, wait and choice all still stop it; with the option off, the text prints as on the DS.",
+    "The known deviation measured: a stop reached with B held, then B released, then the box advanced - the next page's speed on a real ROM, recorded in REVIEW.md.",
+    "A corpus case with scripted B input at a box once the capture runs on a GL machine with a ROM."
+   ]
+  },
+  {
+   "option": "gathering_spots",
+   "decision": "ship experimental, off by default (the port plan's M2)",
+   "why": "The skip rests on the callee's single-caller proof (this fork's own map) and on DQ9Recompiled's reading of what the call does; the one-caller claim is proven here, the behaviour is not - a real ROM's Continue is the proof that the spots keep their saved items and nothing else changes.",
+   "exit_criteria": [
+    "One Continue from a church save on a real ROM with the option on: the unpicked materials stay, as after a quick save; the countdowns and the re-rolls behave as the quick-save path's.",
+    "The same Continue with the option off: the spots empty and restart at a tenth of the wait, as on the DS."
+   ]
+  },
+  {
+   "option": "canvass_grace",
+   "decision": "ship experimental, off by default (the port plan's M2)",
+   "why": "The wrap's grace (six calls, reset on not-sent) is their frame half; their MP-frame half needs a counter the wifi layer does not expose (static state in an upstream file), and over this fork's lockstep net the two differ - none of it has been watched on two real machines.",
+   "exit_criteria": [
+    "One canvass between two real machines with the option on: the guest card arrives whole every round; the exchange ends within the game's own 3 s timeout.",
+    "The MP-frame half decided: either the wifi layer exposes the sent-frame counter (an owner task with its own review) or the six-call grace is recorded as the whole fix, with the reason.",
+    "The grace measured: the exchange's added latency per canvass, recorded in docs/PERF.md."
    ]
   },
   {

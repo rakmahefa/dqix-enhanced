@@ -9,9 +9,9 @@ exactly one category, declared in `tools/ownership.py` and checked by
 |---|---|---|
 | `upstream` | consumed from the base project; edits must be additive, marked and listed here | 415 |
 | `shared` | base-project file this fork edits on purpose — the only files allowed to conflict in a sync | 14 |
-| `fork` | this fork's own file; upstream has no equivalent | 53 |
+| `fork` | this fork's own file; upstream has no equivalent | 61 |
 | `deleted-upstream` | deliberately removed and must stay removed | 0 tracked (none, by design; see below) |
-| **total** | | **482** |
+| **total** | | **490** |
 
 ## Rules
 
@@ -30,6 +30,13 @@ with no match fails the check, as does a deleted path that returns.
 | `runtime/skip_intros.c` | `fork` | skip intros (the port plan's M1): the wrap around the game's own boot sequence, steering it onto the soft-reset path past the logos and the opening movie |
 | `runtime/skip_intros.h` | `fork` | skip intros' API (the port plan's M1) |
 | `tests/skip_intros/**` | `fork` | skip intros' proof harness: what the wrap writes and when, off versus on, and the measured cost (the port plan's M1) |
+| `runtime/skip_text.c` | `fork` | skip text (M2): the wrap around the message manager's print step, advancing the character accumulator while B is held |
+| `runtime/skip_text.h` | `fork` | skip text's API (M2) |
+| `runtime/gathering_spots.c` | `fork` | keep gathering spots (M2): the wrap around the emptying call after a Continue, skipped when on (the callee's sole caller is the proof) |
+| `runtime/gathering_spots.h` | `fork` | keep gathering spots' API (M2) |
+| `runtime/canvass_exchange.c` | `fork` | tag-mode exchange grace (M2): the wrap around the all-sent checker, holding the answer six calls at the two canvass sites |
+| `runtime/canvass_exchange.h` | `fork` | the exchange grace's API (M2) |
+| `tests/convenience/**` | `fork` | the M2 ports' proof harness: skip text, gathering spots and the exchange grace - behaviour and measured cost |
 | `runtime/journal.c` | `fork` | the Journal: quests, party, alchemy and items read out of the save and the cartridge (M4.1) |
 | `runtime/journal.h` | `fork` | the Journal's API (M4.1) |
 | `runtime/safe_save.c` | `fork` | safer saves: the atomic write, the rolling copies, the autosave's quiet rule (M4.4) |

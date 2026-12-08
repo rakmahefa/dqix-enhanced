@@ -277,3 +277,22 @@ under; it is included in the numbers above.
 The corpus carries the picture side: `skip_intros_closed` asserts that
 with the option on, the frames after the boot stay byte-identical
 (the option's two writes are boot-time only).
+
+## The port plan (M2) — the convenience wave, measured
+
+Three ports, three wraps, measured by `tests/convenience` (the harness CI
+runs; the same machine class as the rest of this table):
+
+| Port | Path | On | Off | How often |
+|---|---|---|---|---|
+| **Skip text** | `wrap_skip_text` (the print step) | 33.4 ns per call: six reads (the key object, the owner literal, the manager, the length, the next character, the accumulator) and one write (the accumulator) | 2.1 ns (nothing read at all: the option gate short-circuits first) | once per frame while a message box is up — 0.0002 % of a 16.7 ms frame |
+| **Keep gathering spots** | `wrap_gathering_spots` (the emptying call) | 0.4 ns (the skip: no pass-through at all) | 2.1 ns (the pass-through) | once per boot - only on a Continue |
+| **Tag-mode exchange grace** | `wrap_canvass_exchange` (the all-sent checker) | 2.3 ns (one register read, at most one compare and one write) | 2.2 ns (the pass-through) | once per frame during a canvass exchange only |
+
+The only per-frame wrap of the three is skip text's, and only while a
+message box is printing text: 33 ns against a 3.0 ms/frame title-screen
+budget (§4) is one hundred-thousandth of it. The grace's added latency
+per canvass is the six held calls it waits - about 100 ms at 60 FPS,
+inside the game's own 3 s exchange timeout; that is the behaviour, not a
+cost to optimise away. The corpus carries each port's fallback proof
+(`skip_text_closed`, `gathering_spots_closed`, `canvass_grace_closed`).

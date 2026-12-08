@@ -75,6 +75,9 @@ now that the relay decisions are recorded — `docs/RELEASE.md`).
 | `research_mode` | `research_mode` | `0` | beta | — | no | set to 0 (Help > Research mode) |
 | `downloadable_content` | `downloadable_content` | `0` | stable | — | no | set to 0 |
 | `skip_intros` | `skip_intros` | `0` | experimental | — | yes | set to 0: the wrap writes nothing and the boot shows the logos and the opening movie as on the DS |
+| `skip_text` | `skip_text` | `0` | experimental | — | yes | set to 0: the wrap reads and writes nothing and the text prints as on the DS |
+| `gathering_spots` | `gathering_spots` | `0` | experimental | — | no | set to 0: the wrap only passes through and a Continue empties the spots that still have items, as on the DS |
+| `canvass_grace` | `canvass_grace` | `0` | experimental | — | no | set to 0: the wrap only passes through and the link ends as soon as the game sees all sent |
 | `journal` | `journal` | `0` | experimental | — | no | set to 0: the Journal item leaves the Game menu; nothing else changes, for the Journal only ever read (the save and the cartridge were never touched) |
 | `safe_saves` | `safe_saves` | `0` | experimental | `save_slots` | no | set to 0: the write path is yesterday's again, byte for byte (the option off is the old fopen/fwrite path, unchanged); the copies already made stay in save-backups for Import |
 

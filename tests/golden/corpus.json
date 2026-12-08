@@ -39,7 +39,10 @@
     "discord": "discord",
     "journal": "journal",
     "safe_saves": "safe_saves",
-    "skip_intros": "skip_intros"
+    "skip_intros": "skip_intros",
+    "skip_text": "skip_text",
+    "gathering_spots": "gathering_spots",
+    "canvass_grace": "canvass_grace"
   },
   "crc_scope": "One line per frame: frame number and a 64-bit hash of engine A's composed 256x192 picture (runtime/gpu2d.c writes it from g_screen). It contains nothing that is drawn after composition: no GL post-process (DS Lite filter), no HD letter atlas, no window layout. Options in that class must leave it byte-identical; their own effect is checked with DQIX_GL_DUMP on a GL-capable machine.",
   "feature_scope": "The merge's features without a settings key (docs/options.json, features) are covered where a case can reach them: presets by the settings they set (preset_dynamic, classic_preset_showds) and the default migration onto them (v351_migration); cheats, save slots, chat and open rooms change game state or need a second game instance, so no case of this corpus can toggle them - their matrix cells in docs/OPTIONS.md name the code paths instead. The M4 Journal and safer saves arrive as options with corpus cases of their own (journal_closed, safe_saves_crc), asserted on their off-state's reference.",
@@ -385,6 +388,48 @@
       ]
     },
     {
+      "id": "skip_text_closed",
+      "description": "The Skip text option on (the port plan's M2), B never held at a box: the wrap's poke is gated on B, so with the option on and B untouched the print step runs unmodified - byte-identical (the fallback proof)",
+      "frames": 300,
+      "settings": {
+        "mode": "classic",
+        "skip_text": 1
+      },
+      "input": "",
+      "tags": [
+        "classic",
+        "interaction"
+      ]
+    },
+    {
+      "id": "gathering_spots_closed",
+      "description": "The Keep gathering spots option on (the port plan's M2), no Continue in the window: the wrap sits on the emptying call after a Continue, so from the title on nothing differs - byte-identical (the fallback proof)",
+      "frames": 300,
+      "settings": {
+        "mode": "classic",
+        "gathering_spots": 1
+      },
+      "input": "",
+      "tags": [
+        "classic",
+        "interaction"
+      ]
+    },
+    {
+      "id": "canvass_grace_closed",
+      "description": "The Tag-mode exchange grace option on (the port plan's M2), no canvass in the window: the wrap only holds the all-sent answer at the two canvass call sites, so with no tag-mode exchange nothing differs - byte-identical (the fallback proof)",
+      "frames": 300,
+      "settings": {
+        "mode": "classic",
+        "canvass_grace": 1
+      },
+      "input": "",
+      "tags": [
+        "classic",
+        "interaction"
+      ]
+    },
+    {
       "id": "skip_intros_closed",
       "description": "The Skip intros option on (the port plan's M1), the boot already past: from the title screen on the composed picture is the stock one - the option's two writes are boot-time only, so the corpus's window (which starts past the boot) must be byte-identical (the fallback proof)",
       "frames": 300,
@@ -476,6 +521,27 @@
       "case_b": "classic_preset_showds",
       "assertion": "crc_equal_postprocess",
       "note": "the 'Classic, the DS shown' preset turns the DS Lite screen filter and the console photo on (preset_apply): both are drawn after composition (gl_render.c), so the DS's own picture must stay byte-identical"
+    },
+    {
+      "combo": "skip_text x Classic",
+      "case_a": "classic_title",
+      "case_b": "skip_text_closed",
+      "assertion": "crc_equal",
+      "note": "skip text changes the text's printing speed while B is held (affects_picture is true, and report_display keeps the key); with B never held the wrap reads and writes nothing - runtime/skip_text.c's poke is gated on the game's own key object - so the frames must be byte-identical"
+    },
+    {
+      "combo": "gathering_spots x Classic",
+      "case_a": "classic_title",
+      "case_b": "gathering_spots_closed",
+      "assertion": "crc_equal",
+      "note": "keep gathering spots changes game state (the spots keep their saved items after a Continue), not the picture: no Continue runs in the window, so the wrap never fires - and when it does (a Continue), it is the world's state that differs, not any byte the composed framebuffer draws differently at the same game state"
+    },
+    {
+      "combo": "canvass_grace x Classic",
+      "case_a": "classic_title",
+      "case_b": "canvass_grace_closed",
+      "assertion": "crc_equal",
+      "note": "the exchange grace changes link timing only (when the link ends after all sent), never any byte of the machine's picture: with no canvass in the window the wrap's caller gate never even matches"
     },
     {
       "combo": "skip_intros x Classic",

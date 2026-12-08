@@ -430,3 +430,51 @@ ships experimental, off by default, hidden until switched on — the GPC2
 precedent. A wrong byte would steer the player's own boot; that is also
 why the wrap writes only inside the two documented bytes and the harness
 fails on anything else.
+
+## The port plan's M2 — the convenience wave
+
+Three ports shipped (skip text, keep gathering spots, tag-mode exchange
+grace), four re-classed with dated reasons (PORTS.md, the M2 record).
+Everything rests, as M1 did, on addresses and semantics this environment
+cannot watch; each port's proof is the seam it rides on, cross-read
+against this fork's own map and relocs, plus DQ9Recompiled's documented
+reverse engineering.
+
+- **Skip text** (runtime/skip_text.c): the wrap cannot reach the
+  characters-per-frame register their hook sets mid-function, so it adds
+  the same 4096 characters to the accumulator that register feeds - the
+  manager found through their owner literal (0x020421BC -> owner+28).
+  Known deviation, recorded: a stop reached with B held can leave one
+  poked frame's fraction in the accumulator, so the page after the box
+  resumes may print faster once with B released. Their register is spent
+  only while printing. Unblock: one message box on a real ROM (the option's
+  exit criteria carry the exact drill).
+- **Keep gathering spots** (runtime/gathering_spots.c): the proof is the
+  callee's single caller in this fork's own relocs (the field start's
+  call at 0x0208EA5C, the European ROM's 0x0208EA6C exactly +0x10, where
+  DQ9Recompiled's site sits) - so skipping the callee is their jump past
+  the call. Unblock: one Continue from a church save on a real ROM.
+- **Tag-mode exchange grace** (runtime/canvass_exchange.c): the wrap gates
+  on the two canvass call sites' return addresses (0x02171840 host,
+  0x02171C98 child, both verified in the relocs; overlays never move, so
+  both regions share them). Their MP-frame half (two more MP frames on
+  the link, against relay bursts) needs a counter the wifi layer keeps
+  static in an upstream file - recorded as the port's open item: either
+  the layer exposes the counter (an owner task with its own review) or
+  the six-call grace is the whole fix, decided on two real machines.
+  Over this fork's lockstep net a call is a frame, so the orders match.
+- **The four re-classed ports** (PORTS.md, 2026-12-08): quit to title is
+  blocked on a `machine_reset()` primitive the runtime does not have
+  (`boot_firmware` and the subsystem re-init live in upstream files; the
+  two wraps' design is recorded in PORTS.md); recent commands and the
+  profile page ride registers mid-function whose enclosing-function
+  arguments are not established in any source this tree holds (both move
+  to M3's data wave, where the save block is shared with quest limit);
+  sound catchup is fast forward's companion and the ARM7 recompiler has
+  no wrap rail (hle only) - it moves to M5 with its runner-side parent.
+
+The harness (tests/convenience) proves each wrap's own behaviour without
+the game: the fallback (off = nothing read, the option gate
+short-circuits), the on-path writes, the grace's counting, reset and
+caller gate - and it fails on any address outside the two documented
+windows. No P0. The open items are the exit criteria in docs/options.json.

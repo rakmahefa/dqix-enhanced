@@ -24,26 +24,39 @@ addresses (the GPC2 rule, docs/REVIEW.md).
 | Feature | Source | Sites | Mechanism | Wave | Cost | Evidence |
 |---|---|---|---|---|---|---|
 | Skip intros | `skip_intros.cpp` + `dq9_arm9.toml`, `dq9_arm9_ov020.toml` | ov020 0218BF38 (logos' compare), main 02000FD8 (movie's compare) — both region-stable | `wrap`: ov020 0218b710 (the boot sequence) — the phase byte ctx+0x7F6C at entry, the movie byte ctx+0x7F72 at exit | M1 | S | `runtime/skip_intros.c`, wrap.txt's fork block, `tests/skip_intros`, corpus `skip_intros_closed` |
+| Skip text | `text_instant.cpp` | main 02065D14 (the speed register feeds the accumulator) | `wrap`: main 02065990 (the print step) — while B is held, the accumulator (mgr+0x80) gains 4096 characters; the manager found via the owner literal 020421BC→+28 | M2 | S | `runtime/skip_text.c`, `tests/convenience`, corpus `skip_text_closed` (their register is spent mid-function; the accumulator is the same feed — REVIEW.md carries the deviation) |
+| Keep gathering spots | `gathering_spots.cpp` | main 0208EA5C (the call; EU 0208EA6C, +0x10) | `wrap`: main 0208ec04 (the emptying function itself — exactly one caller in the map) — skipped when on | M2 | S | `runtime/gathering_spots.c`, `tests/convenience`, corpus `gathering_spots_closed` |
+| Tag-mode exchange grace | `canvass_exchange.cpp` | ov003 02171840 (host), 02171C98 (child) — the sites after the all-sent calls | `wrap`: main 0205e488 (the all-sent checker; EU +0x10), gated on the two return addresses — all-sent held for six calls, resetting on not-sent | M2 | S | `runtime/canvass_exchange.c`, `tests/convenience`, corpus `canvass_grace_closed` (their MP-frame half: the port's open item, REVIEW.md) |
 
 ## The waves
 
-### M2 — Convenience (7 ports, ~15 sites)
+### M2 — Convenience (3 shipped, 4 re-classed with dated reasons, 2026-12-08)
 
-| Feature | Source | Sites | Mechanism | Cost |
-|---|---|---|---|---|
-| Skip text | `text_instant.cpp` | main 02065D14 (chars per frame), 02044168 (the advance key) | wrap the message manager's step; a huge speed prints to the next stop | S |
-| Quit to title | `quit_to_title.cpp` | ov003 0215B1DC (the power-off screen), main 0201232C (the pad update) | wrap the scene; a press on the screen becomes a console reset | S |
-| Recent commands (last used first) | `recent_commands.cpp` | ov000 0217B02C / 0217B15C / 0217B228 (the three lists), 0217B608 / 0217B7E0 / 0217BA68 (the chooses); main 020AA92C / 020AB118 / 020AB4D4 (the save/load) | wrap the lists and the save block | M |
-| Profile page | `profile_page.cpp` | ov008 02189BE0 | wrap the slow-link member profile | S |
-| Sound catchup | `sound_catchup.cpp` | arm7 037FF760 (the SndThread) | wrap the ARM7 catch-up branch | S |
-| Gathering spots | `gathering_spots.cpp` | main 0208EA6C (the field start) | wrap the field start; skip the emptying call after a Continue | S |
-| Canvass exchange | `canvass_exchange.cpp` | ov003 02171840, 02171C98 (host/child exchange) | wrap the two "all sent" waits | S |
+**Shipped** (the Shipped table above): skip text, keep gathering spots,
+tag-mode exchange grace.
 
-### M3 — Data and battle (7 ports, ~45 sites)
+**Re-classed:**
+
+| Feature | Was | Now | Reason (2026-12-08, the M2 record) |
+|---|---|---|---|
+| Quit to title | M2 | blocked on `machine_reset()` (an owner task) | a console reset needs the boot re-run (`boot_firmware` + the subsystem re-inits live in upstream files — `runtime/main.c`); the two wraps' design is recorded below |
+| Recent commands (last used first) | M2 | M3 (the data wave) | the six sites' panel rides r7–r10 mid-function; the enclosing functions' arguments are not established in any source this tree holds, and the save block (main 020a9eb8 / 020aaf84) is M3's quest-limit dive anyway |
+| Profile page | M2 | M3 | the site's "go on" value is not traceable from the maps (no reloc into ov008 for it; the candidate callee has two other callers in main) — needs the ROM dive M3 takes |
+| Sound catchup | M2 | M5 (with fast forward, its parent) | it is fast forward's audio companion, and this fork's ARM7 recompiler has no wrap rail (hle only — `hle7.txt`); M5's runner-side speed work is where it can live |
+
+**Quit to title's recorded design** (ships when `machine_reset()` does):
+wrap `func_ov003_0215b1dc` (the power-off screen scene: note each frame
+it is in step 3, scene+0x580) and `func_0201229c` (the pad update: a new
+press or a new touch, 30 frames after the screen came up, asks the
+runtime for the reset — frame counting, not wall clock, for replays).
+
+### M3 — Data and battle (9 ports now: the wave's 7 + recent commands + profile page from M2)
 
 | Feature | Source | Sites | Mechanism | Cost |
 |---|---|---|---|---|
 | Unlimited quests | `quest_limit.cpp` | main 02096164, 02062CB4, 0209522C, 020961D4, 020617F0, 02096318, 0209646C, 020AA928, 020AB104, 020AB4C0; ov002/ov003 02157540; ov023 021F3234 / 021F3380 / 021F34D4 / 021F360C; ov024 021DF770 | wrap the slot base (their port moves the slots to free ITCM past 8); save compatibility is the risk — the save copies mgr[0, 0xA0) | L |
+| Recent commands (from M2) | `recent_commands.cpp` | ov000 0217B02C / 0217B15C / 0217B228, 0217B608 / 0217B7E0 / 0217BA68; main 020AA92C / 020AB118 / 020AB4D4 | the panel seam must be established first (the sites' r7–r10 vs the enclosing functions' args): the M2 re-class record; then wrap the opens/chooses and the shared save/load block | M |
+| Profile page (from M2) | `profile_page.cpp` | ov008 02189BE0 | the "go on" value's source must be traced first (the M2 re-class record): no reloc into ov008; the candidate callee (main 02094b5c) has two other callers | S |
 | Inn guests (live models) | `inn_guests.cpp` | main 0203D038, 0203D2F8, 0203D30C, 0203D390, 020409A0, 020409B0, 020B49CC, 020B67C8, 02040C3C, 020CA064, 020C9BF0; ov017 0218F0C0 (the build heap) | wrap the spawner; each guest built in its own heap in title RAM | L |
 | Grotto draw (whole floors) | `grotto_draw.cpp` | main 020169B4, 02016B1C, 02016B34, 02016BD0, 02016BE4, 02016C88, 02016C9C | wrap the tile loops' bounds | M |
 | Battle multipliers | `battle_multipliers.cpp` | ov000 0215CE84 (the snapshot); ov023 021EE4F4 (EXP), 021F51EC (gold), 021F4A00 / 021F4AC8 (drops), 021F47E0 (boss items); ov024 021EC7AC (damage) | wrap the scale sites; **one entry point shared with the cheats mailbox** (the arbitration) | M |
@@ -62,11 +75,12 @@ addresses (the GPC2 rule, docs/REVIEW.md).
 The camera hooks' on-screen buttons (their `Dq9TouchStopsEmote` at main
 02053AA4) defer to M7's input layer, as the strike record below holds.
 
-### M5 — Speed (2 ports)
+### M5 — Speed (2 ports + sound catchup, re-classed from M2)
 
 | Feature | Source | Sites | Mechanism | Cost |
 |---|---|---|---|---|
 | Fast forward (x2/x3/x4) | `fast_forward.cpp` | runner-side (no game site) | this fork's own frame loop — closes the carried M4.3 backlog row | M |
+| Sound catchup (from M2) | `sound_catchup.cpp` | arm7 037FF760 (the SndThread) | fast forward's audio companion: the ARM7 recompiler has no wrap rail, so it lands with M5's runner-side speed work, not as an ARM7 hook | M |
 | 60 FPS (Fast/Accurate) | `frame_rate.cpp` | main 020439DC, 02043C2C (the 2D window's halves), 020173F8 / 0203F6F8 / 0207EA14 (the box-test waits); ov000 02160A10 (battle slow motion); ov017 0218C78C (the VBlank wait) | the work-halving sites port as wraps; their native-lookup parts (01FF88C4, 020425F4, 0204E1D8, 020CA440, 020B6ADC — the heap, kerning, blit, GXFIFO, geometry buffer) are **already native in this fork's recomp output**, so the port costs less than upstream's | M |
 
 ### M6 — Display and language (3 ports + the strike record final)
@@ -116,21 +130,26 @@ ITCM, DTCM and the data never move). A port's addresses are therefore
 written USA-first in `wrap.txt` / `patches.txt`, and `region.py` carries
 them to the European build. A site below 0x0200F3B8 in main, or anywhere
 in an overlay or the data, is the same address in both regions — skip
-intros' two sites are of that kind, proven from the shift table. Anything
-in main between 0x0200F3B8 and 0x020EEBE0 moves +8/+0x10 (the first
-port to need that is M5's 020439DC: +0x10). No address is trusted on
-paper alone at ship time: unverified sites fail closed (off by default,
-the REVIEW.md row, the GPC2 rule).
+intros' two sites are of that kind, proven from the shift table. The
+first moving sites shipped are M2's (skip text 02065990, the canvass
+checker 0205e488, the gathering emptier 0208ec04 — all main-module, all
++0x10; the shift was confirmed live: the relocs' USA call 0208EA5C →
+0208EC04 matches DQ9Recompiled's EU site 0208EA6C → 0208EC14 exactly).
+No address is trusted on paper alone at ship time: unverified sites
+fail closed (off by default, the REVIEW.md row, the GPC2 rule).
 
-## The cost measured (M1's number)
+## The cost measured (M1's number, M2's band)
 
 One port of cost class S = 1 wrap entry + one `runtime/<feature>.c`
 (~100 lines) + the option's six marks + 1 harness + 2 packaging tests.
 Skip intros, measured by `tests/skip_intros`: the wrap runs **once per
 boot** — on 5.05 ns, off 1.74 ns per call (one read and two writes at
 most); per-frame cost is zero, for the wrap sits on the boot sequence,
-not in any frame's path. The whole-feature cost against the corpus: the
-on-case `skip_intros_closed` asserts the post-boot frames stay
-byte-identical. CI seconds: the plan-open Checks run was #27; the M1
-close run is recorded in MILESTONES.md's evidence log — the harness adds
-under one second to the suite.
+not in any frame's path. M2's band (measured by `tests/convenience`,
+docs/PERF.md): skip text 33.4 ns on / 2.1 ns off per call (the only
+per-frame wrap, and only while a message prints), gathering spots 0.4 ns
+on (the skip beats the pass-through), canvass grace 2.3 ns on / 2.2 ns
+off. Every M2 port came in at the S class the map predicted: the band
+held. CI seconds: the plan-open Checks run was #27; the M1 close run is
+recorded in MILESTONES.md's evidence log — the harness adds under one
+second to the suite.

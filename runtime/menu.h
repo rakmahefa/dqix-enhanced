@@ -23,7 +23,8 @@ enum {
     MI_CORNER0 = 250,                                                   /* + 0..3: top left, top right, bottom right, bottom left */
     MI_OUTLINE0 = 260,                                                  /* + 0..2: thin, medium, like the DS */
     MI_SCENE_BARS = 263, MI_SAVE_EXPORT, MI_SAVE_IMPORT, MI_SAVE_SLOTS,
-    MI_JOURNAL = 280, MI_SKIP_INTROS, MI_SAVE_ROLLBACK, MI_SAVE_SAFE, /* Game > Journal / Game > Skip intros (the port plan's M1) / Game > Save file (M4) */
+    MI_JOURNAL = 280, MI_SKIP_INTROS, MI_SAVE_ROLLBACK, MI_SAVE_SAFE,     /* Game > Journal / Game > Skip intros (M1) / Game > Save file (M4) */
+    MI_SKIP_TEXT, MI_GATHERING_SPOTS, MI_CANVASS_GRACE,                   /* Game > the port plan's M2 (docs/PORTS.md) */
     MI_SOFT_SHADOWS = 270, MI_SMOOTH_SHADE, MI_HD_TEXT,
     MI_DISCORD = 340, MI_JOIN_DISCORD, MI_COUNT_ME, MI_SES_KICK, MI_SES_BROWSE, MI_RESEARCH, MI_RESEARCH_ABOUT,
     MI_MUSPACK = 350, MI_MUSRELOAD, MI_MUSFOLDER, MI_MUSNAMES, MI_MUSEXPORT,

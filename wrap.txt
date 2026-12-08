@@ -11,6 +11,25 @@
 # below the 16 bytes the European ROM inserts at 0x0200F3B8, and overlays
 # never move.
 ov020 0218b710 skip_intros
+# M2, skip text (runtime/skip_text.c): the message manager's print step
+# (func_02065990, from the state table at 0x020444DC). While B is held the
+# wrap advances the character accumulator (mgr+0x80) by 4096 characters, so
+# the box prints to the game's own next stop. Off by default; main-module
+# address, so region.py moves it (+0x10) for the European ROM.
+main 02065990 skip_text
+# M2, keep gathering spots (runtime/gathering_spots.c): the emptying call
+# after a Continue, which the wrap skips. The callee (func_0208ec04) has
+# exactly one caller in the map (the field start's call at 0x0208EA5C; the
+# European ROM's 0x0208EA6C site, +0x10, matches DQ9Recompiled's). Off by
+# default; main-module, moved for the European ROM.
+main 0208ec04 gathering_spots
+# M2, tag-mode exchange grace (runtime/canvass_exchange.c): the all-sent
+# checker (func_0205e488; the European ROM's 0x0205e498, +0x10), held for
+# six calls at the two canvass sites so the guest card's last frame goes
+# out before the link ends. The wrap gates on the caller (0x02171840 host,
+# 0x02171C98 child - in an overlay, both regions alike), so the checker's
+# other callers pass through. Off by default.
+main 0205e488 canvass_exchange
 # --- end fork ---------------------------------------------------------------
 
 # Draws one glyph of a font into a tiled text canvas (4 bits per pixel):

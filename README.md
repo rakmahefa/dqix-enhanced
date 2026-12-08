@@ -186,6 +186,18 @@ the newest work)
   the game's own boot path is steered onto it, nothing else changes
   (`skip_intros = 1` in settings.ini, or Game > Skip intros once switched
   on; the first port of the DQ9Recompiled feature plan, docs/PORTS.md).
+- **Skip text**: hold B and a message still printing its text shows the
+  rest at once, up to the game's own next stop — a page break, a wait or a
+  choice (`skip_text = 1` in settings.ini, or Game > Skip text once
+  switched on).
+- **Keep gathering spots**: a Continue no longer empties the gathering
+  spots that still hold items — they stay as the save kept them, as after
+  a quick save (`gathering_spots = 1` in settings.ini, or Game > Keep
+  gathering spots once switched on).
+- **Tag-mode exchange grace**: a canvassed guest card always arrives
+  whole — the link waits for the card's last frame to go out before it
+  ends, instead of racing it (`canvass_grace = 1` in settings.ini, or
+  Game > Tag-mode exchange grace once switched on).
 
 **Multiplayer, from anywhere**
 - **Tag mode** (canvassing for guests) and **co-op** (visiting and inviting

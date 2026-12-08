@@ -79,9 +79,9 @@ port plan's M1; no release since v34.0.1 — the publish is gated on this fork's
 relay, `docs/RELEASE.md`). Upstream (`sackchief/dqix-enhanced`, `main` @
 `2a0adfd`, v36.5): their macOS CI is red on `main` (the cheats mailbox's
 glibc `link.h`, fixed here and to be filed upstream by the owner); nothing
-newer than v36.5 was merged at cycle-2 close. M1 is closed (the port map
-is `docs/PORTS.md`; skip intros shipped with all six marks, the evidence
-below); M2, the convenience wave, is next.
+newer than v36.5 was merged at cycle-2 close. M1 is closed (skip intros,
+all six marks); M2 is closed (three ports shipped, four re-classed with
+dated reasons); M3, the data wave, is next.
 
 ### The fork's own layer, carried into the plan
 
@@ -139,13 +139,22 @@ the measured cost of them all.
 
 **Goal:** seven game-logic ports shipped as routine, at the measured cost.
 
-- [ ] **Seven ports, all six marks each, off by default, fork-owned files
-      only:** skip text; quit to title; recent commands; profile page;
-      sound catchup; gathering spots; canvass exchange.
-- [ ] **The M1 cost band held** — no port above the measurement + 50%; a
-      costlier port is re-classed in `docs/PORTS.md`, never absorbed
-      silently.
-- [ ] **The matrix and corpus grow with every port**; no `?` introduced.
+- [x] **Seven ports, each shipped with all six marks or re-classed with a
+      dated reason (docs/PORTS.md's M2 record):** shipped — skip text,
+      keep gathering spots, tag-mode exchange grace (all off by default,
+      fork-owned files only, one wrap each); re-classed — quit to title
+      (blocked on the `machine_reset()` primitive, the two wraps' design
+      recorded), recent commands and profile page (the panel/go seams need
+      the ROM dive M3 takes anyway), sound catchup (fast forward's
+      companion, to M5).
+- [x] **The M1 cost band held** — every shipped port came in at the S
+      class the map predicted: one wrap + one runtime file + the six
+      marks; the measured numbers (skip text 33.4 ns on / 2.1 ns off per
+      frame-wrapped call, gathering 0.4 ns on, canvass 2.3 ns on) are in
+      docs/PERF.md and PORTS.md.
+- [x] **The matrix and corpus grow with every port** — three cases
+      (`skip_text_closed`, `gathering_spots_closed`, `canvass_grace_closed`)
+      and three matrix cells added; no `?` introduced.
 
 ## M3 — Data and battle wave
 
