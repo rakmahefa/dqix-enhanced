@@ -74,9 +74,9 @@ cut from `upstream-dev`, all plan work lands on it, and it merges from
 
 ## Where we stand (assessed 2026-12-08, the plan opening)
 
-This fork (`dev` @ `dc84e37` = upstream v36.5 merged + cycle-2 work; no
-release since v34.0.1 — the publish is gated on this fork's own relay,
-`docs/RELEASE.md`). Upstream (`sackchief/dqix-enhanced`, `main` @
+This fork (`dev` @ `f909328` = upstream v36.5 merged + cycle-2 work + this
+plan; no release since v34.0.1 — the publish is gated on this fork's own
+relay, `docs/RELEASE.md`). Upstream (`sackchief/dqix-enhanced`, `main` @
 `2a0adfd`, v36.5): their macOS CI is red on `main` (the cheats mailbox's
 glibc `link.h`, fixed here and to be filed upstream by the owner); nothing
 newer than v36.5 was merged at cycle-2 close. The port plan starts with the
@@ -238,7 +238,7 @@ compatible save · `[blocked: visual]` needs GL evidence ·
   repeating-cycle model ended with cycle 2 (tag `milestones/cycle-2`);
   cycle 3 was replaced by this plan the day it opened, before any work
   landed
-- Work branch: **`dev`** @ `dc84e37`
+- Work branch: **`dev`** @ `f909328` (the plan-open head)
 - Target: the first release carrying the port plan's waves and the Android
   build — gated on the fork's relay deployment since cycle 2's M2
 - Owner of the plan: rakmahefa
@@ -247,3 +247,4 @@ compatible save · `[blocked: visual]` needs GL evidence ·
 
 | Milestone | Evidence | Value / link | Date |
 |---|---|---|---|
+| M1 (plan opened) | first-push green on the plan-open head, all three workflows | Checks #27, Matrix #23, macOS #5 on `f909328` | 2026-12-08 |
