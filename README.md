@@ -213,6 +213,13 @@ the newest work)
   cheats and codes), so they also work while playing together; the
   Cheats menu's old Experience x2..x8 row moved there
   (`battle_multipliers`, the `multiplier-*` entries).
+- **Camera zoom**: the scene camera pulls back from what it looks at for a
+  wider view of the world — the mouse wheel and the right stick (up/down)
+  set how far, up to four times the game's own distance; battles,
+  cutscenes, full-screen pages and the title keep the game's own framing,
+  and at 100% nothing changes at all (`camera_zoom = 1` in settings.ini,
+  or Game > Camera zoom once switched on; the camera wave of the
+  DQ9Recompiled feature plan, docs/PORTS.md).
 
 **Multiplayer, from anywhere**
 - **Tag mode** (canvassing for guests) and **co-op** (visiting and inviting

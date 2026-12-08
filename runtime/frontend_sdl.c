@@ -44,6 +44,7 @@
 #include "canvass_exchange.h"
 #include "zoom_indoors.h"
 #include "billboard_quads.h"
+#include "camera_zoom.h"
 #include "research.h"
 #include "frontend.h"
 #include "gl_render.h"
@@ -808,6 +809,8 @@ static void settings_load(void) {
         else if (!strcmp(key, "canvass_grace")) canvass_grace_set(atoi(val) != 0);   /* Game > Tag-mode exchange grace (M2; experimental) */
         else if (!strcmp(key, "zoom_indoors")) zoom_indoors_set(atoi(val) != 0);   /* Game > Zoom indoors (M3; experimental) */
         else if (!strcmp(key, "billboard_quads")) billboard_quads_set(atoi(val) != 0);   /* Game > Billboard quads (M3; experimental) */
+        else if (!strcmp(key, "camera_zoom")) camera_zoom_set(atoi(val) != 0);   /* Game > Camera zoom (M4; experimental) */
+        else if (!strcmp(key, "camera_distance")) camera_zoom_set_distance(atoi(val));   /* camera zoom's distance, in thousandths (1000 = the game's own) - the wheel and the right stick set it */
         else if (!strcmp(key, "fullscreen")) g_fullscreen = atoi(val) != 0;
         else if (!strcmp(key, "dslite_filter")) g_opt.lcd = atoi(val) != 0;
         else if (!strcmp(key, "lcd_colors")) g_opt.lcd_color = atoi(val) != 0;
@@ -931,6 +934,9 @@ static void settings_save(void) {
     fprintf(f, "canvass_grace = %d\n", canvass_grace_enabled());
     fprintf(f, "# zoom indoors: Zoom and the chimaera wing work under a roof too (0 or 1, experimental)\n");
     fprintf(f, "zoom_indoors = %d\n", zoom_indoors_enabled());
+    fprintf(f, "# camera zoom: the scene camera farther out for a wider view; the distance in thousandths of the game's own (0 or 1, experimental)\n");
+    fprintf(f, "camera_zoom = %d\n", camera_zoom_enabled());
+    fprintf(f, "camera_distance = %d\n", camera_zoom_target());
     fprintf(f, "# billboard quads: upright sprite models straighten to face the camera (0 or 1, experimental)\n");
     fprintf(f, "billboard_quads = %d\n", billboard_quads_enabled());
     fprintf(f, "# 0 or 1 (F11)\n");
@@ -1291,6 +1297,7 @@ static uint16_t pad_bits(void) {
     if (ly < -16000) s |= 1 << 6; if (ly > 16000) s |= 1 << 7;
     g_fe_stick_x = lx; g_fe_stick_y = ly; g_fe_stick_keys = s;
     g_fe_rstick_x = SDL_GameControllerGetAxis(p, SDL_CONTROLLER_AXIS_RIGHTX);
+    camera_zoom_stick(SDL_GameControllerGetAxis(p, SDL_CONTROLLER_AXIS_RIGHTY));   /* M4: the right stick's Y moves the zoom's distance */
     return k;
 }
 
@@ -1622,7 +1629,7 @@ static void report_display(const char* dir) {
         "single_screen", "small_screen_corner", "small_screen_size", "small_screen_hidden", "small_screen_opacity", "swap_screens",
         "second_window", "second_window_fullscreen", "walk_any_direction", "fullscreen", "dslite_filter", "lcd_colors", "pixel_grid",
         "motion_blur", "backlight", "screen_gap", "console", "console_color", "integer_scaling", "actual_size", "monitor_width_mm",
-        "skip_intros", "skip_text", "billboard_quads" };
+        "skip_intros", "skip_text", "billboard_quads", "camera_zoom" };
     char path[400]; snprintf(path, sizeof path, "%s/display.txt", dir);
     FILE* out = fopen(path, "w");
     if (!out) return;
@@ -2517,6 +2524,8 @@ static void menu_sync(void) {
     menu_check(MI_ZOOM_INDOORS, zoom_indoors_enabled());
     menu_enable(MI_BILLBOARD_QUADS, billboard_quads_enabled());  /* experimental, the Journal's rule (M3) */
     menu_check(MI_BILLBOARD_QUADS, billboard_quads_enabled());
+    menu_enable(MI_CAMERA_ZOOM, camera_zoom_enabled());          /* experimental, the Journal's rule (M4) */
+    menu_check(MI_CAMERA_ZOOM, camera_zoom_enabled());
     menu_check(MI_SAVE_SAFE, safe_save_enabled());              /* experimental, off by default */
     menu_enable(MI_SAVE_ROLLBACK, safe_save_enabled());        /* ...and roll-back needs the copies it makes */
     {   int p = preset_current();                                 /* Presets: the one these settings match (none: changed by hand) */
@@ -4173,6 +4182,12 @@ static void do_action(int id) {
         notice("Billboard quads: %s", billboard_quads_enabled() ?
               "on - upright sprite models face the camera, not slanted" : "off - the sprites stand as on the DS");
         break;
+    case MI_CAMERA_ZOOM:
+        camera_zoom_set(!camera_zoom_enabled());
+        settings_save();
+        notice("Camera zoom: %s", camera_zoom_enabled() ?
+              "on - the wheel and the right stick pull the camera back for a wider view" : "off - the game's own camera, as on the DS");
+        break;
     case MI_OUTLINE0: case MI_OUTLINE0 + 1: case MI_OUTLINE0 + 2:
         g_gl_outline = id == MI_OUTLINE0 ? 1 : id == MI_OUTLINE0 + 1 ? 2 : 0;
         notice("Outlines: %s", g_gl_outline == 1 ? "thin" : g_gl_outline == 2 ? "medium" : "like the DS");
@@ -4563,6 +4578,11 @@ static void handle_events(void) {
         case SDL_CONTROLLERAXISMOTION:
             if (g_cap_action >= 0 && e.caxis.value > 16000 && (e.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT || e.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT))
                 capture_pad(e.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT ? CTL_PAD_LT : CTL_PAD_RT);
+            break;
+        case SDL_MOUSEWHEEL:
+            /* camera zoom (Game > Camera zoom, M4): the wheel moves the
+             * distance - up is in (clamped at the game's own), down out */
+            if (camera_zoom_enabled()) camera_zoom_wheel(e.wheel.y > 0);
             break;
         case SDL_MOUSEBUTTONDOWN:
             /* fullscreen: a double click outside the touch screen (the top screen, the

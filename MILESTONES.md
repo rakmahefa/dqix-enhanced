@@ -185,12 +185,43 @@ the measured cost of them all.
 **Goal:** the camera hooks driving the game's own matrices from our
 controls.
 
-- [ ] **Three ports, all six marks each:** camera zoom; camera rotation;
-      analog movement (`controls.c`: mouse wheel, right stick).
-- [ ] **The golden capture asserted** on a GL machine with a ROM — or
-      blocked with its named unblock, per the standing gate.
-- [ ] **Every address ROM-verified or fail-closed** (off by default with
-      its REVIEW.md row).
+- [x] **The wave's dive first:** all five camera-zoom sites and the two
+      rotation compares are mid-function (their own tomls say so: register
+      hooks and branch jumps), and the analog-movement site is a branch
+      jump — so the wave went as the M3 one did: one port shipped on this
+      fork's own seams (camera zoom, all six marks), one re-classed with
+      its blocker (camera rotation: the clamp runs before the position is
+      computed, so no wrap-side seam exists; the setter 0x0202e6a8 named
+      by their own jump target, the unblock recorded), one struck as
+      already covered (analog movement: `walk_any_direction`'s stylus walk
+      is the fork's own, older, session-safe; docs/PORTS.md's M4 record,
+      each with the dated reason).
+- [x] **Camera zoom shipped with all six marks:** three wraps on this
+      fork's own map (the projection builder's sole caller is the apply;
+      the fog helper's per-frame caller is the lighting recompute; the
+      region shifts land exactly on their EU addresses), the wheel and
+      the right stick as the controls, the scene gates (battle, cutscene,
+      full-screen page, title keep the game's own framing), the eased
+      distance, the near plane moved out with the camera, and the fog
+      resample (the harness proves the invariant: each pixel keeps the
+      fog it had at 100%). The deviations recorded (REVIEW.md): the dolly
+      lands before the apply's own adds (the shake keeps its amplitude),
+      the fog reads the wrap state, Auto is struck (this fork's
+      widescreen layouts own the window question), and fixed-fog maps
+      keep the map's own fog (their redirect is a mid-function branch
+      jump no wrap can take).
+- [x] **The golden capture asserted** — or blocked with its named
+      unblock, per the standing gate: blocked, no ROM here. The corpus
+      case `camera_zoom_closed` is declared (the option on, the title
+      window, byte-identical — the fallback proof); the zoomed-out
+      walk's `crc_differs` case needs a GL machine with a ROM
+      (REVIEW.md's unblock row).
+- [x] **Every address ROM-verified or fail-closed:** the three wrap
+      entries sit on function entries proven in this fork's own map
+      (sole-caller and two-caller edges), the register and offset
+      meanings are DQ9Recompiled's documented reverse engineering, the
+      option ships off by default experimental (the GPC2 rule), and the
+      region shifts land exactly (+0x10 on all three).
 
 ## M5 — Speed wave
 

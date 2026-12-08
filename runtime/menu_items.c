@@ -35,6 +35,7 @@ const MenuItem g_menu_items[] = {
         IT(MI_CANVASS_GRACE, "&Tag-mode exchange grace: the guest card always arrives whole (experimental)", NULL),
         IT(MI_ZOOM_INDOORS, "&Zoom indoors: Zoom and the chimaera wing work under a roof too (experimental)", NULL),
         IT(MI_BILLBOARD_QUADS, "&Billboard quads: upright sprites face the camera, not slanted (experimental)", NULL),
+        IT(MI_CAMERA_ZOOM, "&Camera zoom: the wheel and the right stick pull the camera back for a wider view (experimental)", NULL),
         SUB("Save &file"),
             IT(MI_SAVE_SAFE, "&Safer saves: every save also kept in save-backups (experimental)", NULL),
             IT(MI_SAVE_SLOTS, "Save &slots (up to 10 adventures)...", NULL),

@@ -60,6 +60,27 @@ ov017 021acd30 zoom_indoors
 # DQ9Recompiled's documented sites. Off by default.
 main 020b53f4 billboard_node
 main 020b4bec billboard_shape
+# M4, camera zoom (runtime/camera_zoom.c): the scene camera pulled back for
+# a wider view, off by default, driven by the wheel and the right stick.
+# Three seams, all this fork's own map: the projection builder
+# (Mat4x4_MaybeWriteFrustum, 0x020c28a0) has exactly one caller - the
+# scene camera's apply (func_0202e0a4, the wrap below) - so its wrap runs
+# once per camera build, where r3 carries the near plane and r4 the
+# camera, whose position (+0x120) and target (+0x12C) are final; it
+# dollies the position out along its own line and moves the near plane
+# out with it (DQ9Recompiled's documented reverse engineering, fail-closed
+# until a ROM verifies - docs/REVIEW.md). The apply wrap puts the camera's
+# own state back once its copies are done, and the fog helper
+# (G3X_SetFog, 0x020c54a4: r0 enable, r1 mode, r2 shift, r3 offset, r7 the
+# block) reshapes the map's fog curve at its per-frame call (the caller
+# LightingManager::RecomputeAdvancedLighting, 0x02051d28) so each pixel
+# keeps the fog it had at 100%. Main-module addresses, moved +0x10 for the
+# European ROM (DQ9Recompiled's EU sites: 0x020C28B0, 0x020C54B4, and the
+# apply inside 0x0202E0B4's function at its 0x0202E138 call). At the
+# untouched distance 1000 the three wraps read and write nothing.
+main 020c28a0 camera_zoom_near
+main 020c54a4 camera_zoom_fog
+main 0202e0a4 camera_zoom_apply
 # --- end fork ---------------------------------------------------------------
 
 # Draws one glyph of a font into a tiled text canvas (4 bits per pixel):

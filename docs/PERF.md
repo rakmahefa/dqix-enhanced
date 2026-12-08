@@ -321,3 +321,27 @@ the real memory is a direct array. The corpus carries the fallback
 proofs (`zoom_indoors_closed`, `billboard_quads_closed`; the battle
 multipliers, a live cheat, are proven by the harness's caller gates
 instead - no corpus case can toggle a cheat).
+
+## The port plan (M4) — the camera wave, measured
+
+One port shipped (camera zoom, the M-class), three wraps, measured by
+`tests/camerawave` (the harness CI runs; the same machine class as the
+rest of this table):
+
+| Port | Path | On | Off | How often |
+|---|---|---|---|---|
+| **Camera zoom: near** | `wrap_camera_zoom_near` (the projection builder's call, inside every scene camera's apply) | 172.4 ns per camera build - the scene gates (~20 bus reads: the mode byte, POWCNT1, the overlay slots, the BG registers), the dolly (six reads, three writes) and the near plane, with the apply's three-word restore in the pass | 2.1 ns (the option check) | once per frame - the only per-frame wrap of the wave |
+| **Camera zoom: apply** | `wrap_camera_zoom_apply` (the scene camera's apply) | 2.2 ns per apply (the restore rides inside the near pass's number above) | 2.2 ns (the restore flag is clear) | once per frame (the apply has nine callers; the wrap is the same for each) |
+| **Camera zoom: fog** | `wrap_camera_zoom_fog` (G3X_SetFog, gated on the per-frame lighting caller) | 522.8 ns (four projection reads, the old map rebuilt, the 32-entry table resampled in doubles, the block's shift, offset and table written, the call's two arguments fixed) | 2.1 ns (the option and caller gates) | once per frame while a fog map is up - and never on fixed-fog maps (the tail does not run there) |
+
+At the untouched distance 1000 the three wraps read and write nothing at
+all - the harness proves that pass too (the fast path skips even the
+scene gates). The on-costs are per frame: 172 + 2 + 523 ns worst case is
+0.7 microseconds against the 5.2 ms/frame battle budget (§2) - one
+seven-thousandth of one percent of it. Both on-numbers are the harness's
+bounds-checked RAM windows; the real bus is a direct array, so they are
+ceilings, not floors. The corpus carries the fallback proof
+(`camera_zoom_closed`: the option on, the title window, byte-identical -
+the scene gates keep the camera at the game's own distance outside the
+walk; the zoomed-out walk's own capture needs a GL machine with a ROM,
+the standing gate's unblock row in REVIEW.md).

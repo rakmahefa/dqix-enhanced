@@ -543,3 +543,80 @@ code.
   switch — a recorded stance, not a deviation of behaviour. Unblock: one
   church torch on a real ROM with the option on, and the GL golden
   capture before and after.
+
+## The port plan's M4 — the camera wave
+
+One port shipped (camera zoom, the M-class), camera rotation re-classed
+with its blocker and analog movement struck as already covered
+(docs/PORTS.md, the M4 record). The same rule as M1-M3: nothing here has
+been watched on a real ROM; the port's proof is its seams, which are
+this fork's own map's strongest kind — the projection builder
+(Mat4x4_MaybeWriteFrustum, 0x020c28a0) has exactly one caller in the
+whole map (the scene camera's apply, func_0202e0a4, whose 0x0202E0B4 EU
+address is DQ9Recompiled's own documented apply), and the fog helper
+(0x020c54a4, their G3X_SetFog 0x020C54B4 exactly +0x10) has exactly two
+callers, the per-frame lighting recompute (LightingManager::
+RecomputeAdvancedLighting, 0x02051d28) and the zone change — so the wrap
+gate (the return address inside the recompute) picks the per-frame fog
+and nothing else, with no address arithmetic beyond the function entries
+themselves. The region shifts land as the discipline predicts: all three
+wraps are main-module, +0x10 for the European ROM (0x0202e0a4 → their
+0x0202E0B4, 0x020c28a0 → their 0x020C28B0, 0x020c54a4 → their
+0x020C54B4).
+
+What is not verified, and what unblocks it:
+
+- **The register and offset meanings** — r3 the near plane and r4 the
+  camera at the projection call, the camera's position +0x120 and target
+  +0x12C, the fog block's shift +0x54 / offset +0x58 / 32 densities
+  +0x64 with r7 the block at the call — are DQ9Recompiled's documented
+  reverse engineering (their `config/hooks/dq9_arm9.toml` carries the
+  instructions each site sits on). The camera zoom's exit criteria (the
+  option's decision in docs/options.json) carry the drill: a 150% walk,
+  the fog pair, the scene gates.
+- **The dolly's landing** deviates on purpose and is recorded: theirs
+  modifies the apply's sp copy after the shake, sway and orbit adds; this
+  fork's dollies the camera object before them, so the adds keep their
+  own amplitude (at 2x their version doubles the shake; this keeps it as
+  the game authored it) and the orbit rotation commutes with the scaling
+  (a rotation about the target is linear, so the scaled radius stays
+  scaled). The apply wrap restores the object at the apply's end, which
+  is their sp-copy invariant one step later: the game's own camera
+  control never sees a moved camera.
+- **Fixed-fog maps** keep the map's own fog when zoomed (thicker, their
+  own comment's trade-off): their redirect (the mid-function beq at
+  0x02051D64 EU jumping to the tail at 0x02052208) is a branch jump no
+  wrap can take, so the per-frame tail never runs there and the fog wrap
+  never fires. The restore is still automatic: at 100% nothing is
+  written anywhere. Unblock, if the deviation ever bothers anyone: the
+  renderer-side derived fog (a Classic-mode renderer change, not a port)
+  or the ROM's encodings at the beq.
+- **The golden capture** (the standing gate: M4, M5 and M6 touch
+  graphics, so the capture is asserted on a GL machine with a ROM) is
+  blocked with this named unblock: no ROM in this environment. The
+  corpus case `camera_zoom_closed` (the option on, the title window,
+  byte-identical) is declared and asserts identity once captured; the
+  zoomed-out walk's `crc_differs` case needs the GL machine's capture
+  added to the corpus, with the same fixed RTC and input script the
+  other field cases use.
+- **A session with one zoomed PC**: the zoom is presentation-only (it
+  scales the camera object's position and the near plane around the
+  apply, and the object is restored), but the published camera and the
+  geometry buffer do diverge per PC while it is on. The input lockstep
+  does not hash them; upstream's netplay runs the same design (each
+  client's camera_distance is a local setting) and nothing in this
+  fork's session net reads the published camera back. Unblock: one
+  two-machine session with one PC zoomed, played a while.
+
+The harness (tests/camerawave) proves what it can without the game: off
+and at 1000 nothing is read or written at all (the fallback proof), the
+dolly is exact (integer scaling on the object's own line), the near
+plane follows their MovedNear cap (half the dolly at most), the eased
+distance and the scene gates behave (battles and pages switch at once,
+cutscenes glide, the title keeps its own), and the fog resample's
+invariant holds against the harness's own copy of the depth math: the
+fog a pixel at world distance d got at 100% is the fog the pixel at
+d + dolly gets now, to within one density unit (the old curve's very
+end, one entry-step — the clamp smoothing). Camera rotation's blocker
+and analog movement's strike are recorded in PORTS.md with their dated
+reasons.

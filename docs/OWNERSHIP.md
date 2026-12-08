@@ -9,9 +9,9 @@ exactly one category, declared in `tools/ownership.py` and checked by
 |---|---|---|
 | `upstream` | consumed from the base project; edits must be additive, marked and listed here | 415 |
 | `shared` | base-project file this fork edits on purpose — the only files allowed to conflict in a sync | 14 |
-| `fork` | this fork's own file; upstream has no equivalent | 79 |
+| `fork` | this fork's own file; upstream has no equivalent | 83 |
 | `deleted-upstream` | deliberately removed and must stay removed | 0 tracked (none, by design; see below) |
-| **total** | | **508** |
+| **total** | | **512** |
 
 ## Rules
 
@@ -44,6 +44,9 @@ with no match fails the check, as does a deleted path that returns.
 | `runtime/billboard_quads.c` | `fork` | billboard quads (M3): the wraps around the BBY node and shape commands, straightening the one slanted quad a billboard shape draws |
 | `runtime/billboard_quads.h` | `fork` | billboard quads' API (M3) |
 | `tests/datawave/**` | `fork` | the M3 ports' proof harness: the battle multipliers, zoom indoors and billboard quads - behaviour and measured cost |
+| `runtime/camera_zoom.c` | `fork` | camera zoom (M4): the wraps around the projection builder's call (the dolly and the near plane), the scene camera's apply (the restore) and the per-frame fog call (the resample), with the scene gates and the wheel/stick distance |
+| `runtime/camera_zoom.h` | `fork` | camera zoom's API (M4) |
+| `tests/camerawave/**` | `fork` | the M4 port's proof harness: the dolly, the near plane, the fog resample invariant, the scene gates and the measured cost |
 | `cheats/codes/multiplier-*.txt` | `fork` | the battle multipliers' live cheats (M3): the mailbox switch writes, one entry point - the arbitration record is docs/PORTS.md's |
 | `runtime/journal.c` | `fork` | the Journal: quests, party, alchemy and items read out of the save and the cartridge (M4.1) |
 | `runtime/journal.h` | `fork` | the Journal's API (M4.1) |

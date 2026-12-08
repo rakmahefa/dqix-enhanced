@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 HARNESS = ROOT / "tests" / "skip_intros" / "run.sh"
 HARNESS_M2 = ROOT / "tests" / "convenience" / "run.sh"
 HARNESS_M3 = ROOT / "tests" / "datawave" / "run.sh"
+HARNESS_M4 = ROOT / "tests" / "camerawave" / "run.sh"
 
 # the port plan's shipped ports: option id -> (runtime files, wrap entry,
 # corpus case, matrix combo). Every one ships with all six marks.
@@ -58,6 +59,12 @@ PORTS = {
         "main 020b53f4 billboard_node",
         "billboard_quads_closed",
         "billboard_quads x Classic",
+    ),
+    "camera_zoom": (
+        ("runtime/camera_zoom.c", "runtime/camera_zoom.h"),
+        "main 020c28a0 camera_zoom_near",
+        "camera_zoom_closed",
+        "camera_zoom x Classic",
     ),
 }
 
@@ -167,12 +174,39 @@ class SkipIntrosHarnessTests(unittest.TestCase):
         ):
             self.assertRegex(result.stdout, regex)
 
+    def test_m4_harness_runs_green(self) -> None:
+        # the camera wave's harness: the M4 port's behaviour and its
+        # measured costs
+        if not shutil.which("cc") and not shutil.which("gcc") and not shutil.which("clang"):
+            self.skipTest("no C compiler")
+        self.assertTrue(HARNESS_M4.is_file(), "tests/camerawave/run.sh")
+        result = subprocess.run(
+            ["sh", str(HARNESS_M4)],
+            capture_output=True,
+            text=True,
+            timeout=300,
+            cwd=ROOT,
+        )
+        self.assertEqual(
+            result.returncode,
+            0,
+            f"M4 port harness failed:\n{result.stdout}\n{result.stderr}",
+        )
+        self.assertIn("all checks passed", result.stdout)
+        self.assertNotIn("warning:", result.stderr)
+        for regex in (
+            r"camera zoom near wrap: off [0-9.]+ ns, on [0-9.]+ ns per camera build",
+            r"camera zoom apply wrap: off [0-9.]+ ns, on [0-9.]+ ns per apply",
+            r"camera zoom fog wrap: off [0-9.]+ ns, on [0-9.]+ ns per fog call",
+        ):
+            self.assertRegex(result.stdout, regex)
+
     def test_measured_cost_is_recorded_in_perf(self) -> None:
         # the numbers the harnesses print must be carried in docs/PERF.md,
         # never left to rot in a test log
         perf = (ROOT / "docs" / "PERF.md").read_text(encoding="utf-8")
         for name in ("Skip intros", "Skip text", "Keep gathering spots", "exchange grace",
-                     "Zoom indoors", "billboard quads", "battle multipliers"):
+                     "Zoom indoors", "billboard quads", "battle multipliers", "camera zoom"):
             self.assertIn(name.lower(), perf.lower(), name)
 
 
@@ -267,6 +301,37 @@ class PortMarksTests(unittest.TestCase):
         with self.subTest(mark="cost and fail-closed record"):
             self.assertIn("battle multipliers", perf.lower())
             self.assertIn("M3", review)
+
+    def test_camera_zoom_the_camera_wave(self) -> None:
+        # the M4 bar: the camera hooks drive the game's own matrices from
+        # this fork's own controls - three wraps (the dolly at the
+        # projection builder's call, the restore at the apply's end, the
+        # fog reshape at the per-frame fog call), the wheel and the right
+        # stick as the controls, and the wave's re-classes in the map
+        wrap = (ROOT / "wrap.txt").read_text(encoding="utf-8")
+        fork_block = wrap.split("# --- fork: the port plan's hooks", 1)[1].split("# --- end fork", 1)[0]
+        frontend = (ROOT / "runtime" / "frontend_sdl.c").read_text(encoding="utf-8")
+        harness = (ROOT / "tests" / "camerawave" / "harness.c").read_text(encoding="utf-8")
+        runtime = (ROOT / "runtime" / "camera_zoom.c").read_text(encoding="utf-8")
+        ports_doc = (ROOT / "docs" / "PORTS.md").read_text(encoding="utf-8")
+
+        with self.subTest(mark="the three wraps, on this fork's own seams"):
+            for entry in ("main 020c28a0 camera_zoom_near",
+                          "main 020c54a4 camera_zoom_fog",
+                          "main 0202e0a4 camera_zoom_apply"):
+                self.assertIn(entry, fork_block, entry)
+        with self.subTest(mark="the controls: the wheel and the right stick"):
+            self.assertIn("camera_zoom_wheel", frontend)          # the mouse wheel
+            self.assertIn("camera_zoom_stick", frontend)           # the right stick's Y axis
+            self.assertIn("camera_distance", frontend)            # the saved distance (a hidden key)
+        with self.subTest(mark="the scene gates and the fog invariant, proven without the game"):
+            for token in ("in_battle", "full_screen_page", "field_cutscene"):   # the gates, in the runtime
+                self.assertIn(token, runtime, token)
+            for token in ("fog_at", "new_table"):                                # the invariant, in the harness
+                self.assertIn(token, harness, token)
+        with self.subTest(mark="the wave's re-classes recorded with dated reasons"):
+            self.assertIn("Camera rotation", ports_doc)           # blocked on the branch sites
+            self.assertIn("walk_any_direction", ports_doc)        # analog movement: already covered
 
     def test_ports_map_classifies_and_dates(self) -> None:
         # the map every wave works from: the shipped ports recorded, the

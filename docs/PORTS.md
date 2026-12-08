@@ -30,6 +30,7 @@ addresses (the GPC2 rule, docs/REVIEW.md).
 | Battle multipliers | `battle_multipliers.cpp` | ov000 0215CE84 (the battle init); ov023 021EE4F4 (EXP), 021F51EC (gold), 021F4A00 / 021F4AC8 (drops), 021F47E0 (boss items); ov024 021EC7AC (damage) | `wrap`: the fork's own five seams — the damage chain's outermost (021e6a90, the executor's return 021EC7AC carrying the ids), the rewards function (021f5150, r2 the experience array), the gold share (021f44d0), and the RNG (main 02032370) and percentage roller (main 020742fc) gated on the drop function's call sites (021F4A08, 021F4AD0, 021F47EC — this fork's relocs) | M3 | M | `runtime/battle_mult.c`, `tests/datawave`, the `multiplier-*` live cheats (the M3 arbitration: one entry point, the cheats mailbox) |
 | Zoom indoors | `zoom_indoors.cpp` | ov002 02165CDC (the Zoom-kind compare) | `wrap`: ov017 021acd30 (the flight starter), gated on the under-a-roof call's return address (02165FE8, this fork's relocs) — the ceiling flag cleared, which is the outdoor branch's own call | M3 | S | `runtime/zoom_indoors.c`, `tests/datawave`, corpus `zoom_indoors_closed` |
 | Billboard quads | `billboard_quads.cpp` | main 020B5404 (the BBY node command), 020B4BFC (the shape command) — both command-table entries | `wrap`: the two SDK command functions (RenderCommand_8 at 020b53f4, RenderCommand_5 at 020b4bec — the USA shift lands exactly on their EU sites): the node marks, the shape straightens the one quad it draws, in place, before it is sent | M3 | S | `runtime/billboard_quads.c`, `tests/datawave`, corpus `billboard_quads_closed` |
+| Camera zoom (distance) | `camera_zoom.cpp` | main 0202E4F8 (the view), 0202E138 (the projection's near plane), 02052208 (the fog), 02051B78 / 02051D64 (fixed-fog maps) — all five mid-function, EU | `wrap`: this fork's own three seams — the projection builder (020c28a0, its only caller the apply: r3 the near plane, r4 the camera, position +0x120 and target +0x12C final) dollies the camera's own position and moves the near plane out; the apply (0202e0a4) restores the camera's state after its copies; the fog helper (020c54a4, G3X_SetFog: r0 enable, r1 mode, r2 shift, r3 offset, r7 the block) reshapes the curve, gated on the per-frame caller (RecomputeAdvancedLighting 02051d28). The wheel and the right stick drive the distance | M4 | M | `runtime/camera_zoom.c`, `tests/camerawave`, corpus `camera_zoom_closed` |
 
 ## The waves
 
@@ -90,16 +91,40 @@ this fork's own row.
 | Recent commands | M3 (from M2) | blocked on the panel seam (a ROM-dive owner task) | the M2 re-class pushed it here for this wave's dive; the dive confirms the blocker: all six sites ride r7–r10 mid-function (func_ov000_0217ae90 +0x19c/+0x2cc/+0x398, func_ov000_0217b518 +0xf0, func_ov000_0217b6d0 +0x110, func_ov000_0217b8a4 +0x1c4), and the panels are records the ov000 menu fills per battle — no argument of any enclosing function carries one in any source this tree holds. Unblock: the ROM's argument setup at those six functions' entries |
 | Profile page | M3 (from M2) | blocked on the page pointer (a ROM-dive owner task) | the M2 re-class pushed it here for the dive; the dive found the fork's own seam (the last load step func_ov008_0218aa24 is a function entry, wrappable) but the receive-flags byte the wrap must read rides the page in r10 at the caller's mid-function site (func_ov008_021895a8 +0x638), and the step's own arguments are not established in any source this tree holds. Unblock: the ROM's argument setup at func_ov008_0218aa24's entry |
 
-### M4 — Camera and movement (3 ports, ~8 sites)
+### M4 — Camera and movement (1 shipped, 1 re-classed with its blocker, 1 struck as already covered, 2026-12-08)
 
-| Feature | Source | Sites | Mechanism | Cost |
-|---|---|---|---|---|
-| Camera zoom (distance) | `camera_zoom.cpp` | main 0202E4F8 (the view), 0202E138 (the projection's near plane), 02052208 (the fog), 02051B78 / 02051D64 (fixed-fog maps) | wrap the camera apply; everything derived from the camera sees the moved one | M |
-| Camera rotation (unlocked) | `camera_rotation.cpp` | main 020A2364, 020A23C8 (the yaw clamps) | skip the clamp after each step | S |
-| Analog movement | `analog_movement.cpp` | main 020383F0 (the D-pad's angle) | swap the code's angle for the stick's, past the path snap | S |
+**Shipped** (the Shipped table above): camera zoom (distance) — the wave's
+M-class port, three wraps where their five hooks sit mid-function (the
+arbitration of this wave's dive: all five of their sites are
+mid-function, so the fork found its own seams in its own map — the
+projection builder's sole caller is the apply, the fog helper's
+per-frame caller is the lighting recompute).
 
-The camera hooks' on-screen buttons (their `Dq9TouchStopsEmote` at main
-02053AA4) defer to M7's input layer, as the strike record below holds.
+**The deviations from their port, recorded (docs/REVIEW.md):** the dolly
+lands on the camera object before the apply's own adds, so the shake
+keeps its own amplitude instead of scaling with the distance; the fog
+reads the distance from this frame's wrap state, not the published
+camera; their Auto mode (follow the window size) is not ported — this
+fork's widescreen layouts own the window question; and maps with fixed
+fog (their mid-function branch redirect 0x02051D64 → 0x02052208, EU, is
+not a wrap's to take) keep the map's own fog — zoomed out, the fog is
+thicker there, the exact trade-off their comment names. The on-screen
+camera buttons and the right-stick-as-L/R half of their runner controls
+defer to M7's input layer as the strike record holds; this fork's input
+layer already presses L and R from the right stick (runtime/input.c's
+stick_camera), which is the half that works without one.
+
+**Re-classed:**
+
+| Feature | Was | Now | Reason (2026-12-08, the M4 dive) |
+|---|---|---|---|
+| Camera rotation (unlocked) | M4 | blocked on the clamp branches (a ROM-dive owner task) | their unlock is two mid-function compares (main 020A2364/020A23C8 EU, `cmp r6, r1` with r1 the band edge 0xC91): true jumps past the clamp to the call that sets the yaw (0202E6A8 USA, `mov r0, r10; bl` — their own jump target names it). A wrap cannot take that branch: the setter is only called when the clamp passes, and the clamp runs before the position is computed, so no wrap-side seam exists — a post-step yaw write is re-clamped by the next step. Unblock: the ROM's instruction encodings at the two sites (a patches.txt word study, fail-closed on the ROM verification), or the setter-call seam once the call's arguments are established from the ROM |
+
+**Struck: already covered here (not ported):**
+
+| Feature | There | Here | Reason (2026-12-08, M4) |
+|---|---|---|---|
+| Analog movement | `analog_movement.cpp`: the left stick walks at any angle, past the path snap — itself a mid-function branch jump (main 020383F0 EU, on_true jumps to the walk) | `walk_any_direction` (stable, runtime/input.c's stick_walk): the left stick does the DS's own any-angle walk — a stylus drag at the field's middle, through the game's own follow, "to the game (and to friends in a session) it is just the stylus" — session-safe by construction, with the stylus arrow already hidden while it walks (tags.txt) | the fork's own mechanism is older, shipped and stable; the port would be a second, weaker mechanism for the same outcome (theirs rides guest state the input stream does not carry) |
 
 ### M5 — Speed (2 ports + sound catchup, re-classed from M2)
 
@@ -182,7 +207,12 @@ option ports came in at the S class the map predicted (zoom indoors
 command in the 3D pass); the multipliers — the M-class arbitration
 port — cost 12.0/6.9 ns per hit, 52.7/2.3 ns once per battle and
 2.4 ns per RNG roll (the caller gate), all inside the M1 S-class band
-except the once-per-battle rewards write, which is the feature. CI
-seconds: the plan-open Checks run was #27; the M1 and M2 close runs are
+except the once-per-battle rewards write, which is the feature. M4's band
+(measured by tests/camerawave, docs/PERF.md): the near wrap — the wave's
+only per-frame wrap — 2.1 ns off, ~172 ns on per camera build with the
+scene gates (~20 bus reads, the harness's bounds-checked window; the real
+bus is a direct array) and the apply's restore in the pass; the fog wrap
+~523 ns on, once per frame. CI seconds: the plan-open Checks run was
+#27; the M1 and M2 close runs are
 recorded in MILESTONES.md's evidence log — the harness adds under one
 second to the suite.
