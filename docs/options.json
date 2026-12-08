@@ -695,6 +695,17 @@
    "affects_picture": true,
    "menu_label": "&Camera zoom: the wheel and the right stick pull the camera back for a wider view (experimental)",
    "note": "The port plan's M4 (docs/PORTS.md): DQ9Recompiled's camera distance, on this fork's own seams (runtime/camera_zoom.c) - the projection builder's call dollies the scene camera's own position out from its target and moves the near plane out with it, the apply wrap restores the camera's own state after its copies, and the per-frame fog call reshapes the map's fog curve so each pixel keeps the fog it had at 100%. The distance (1000 = the game's own, 4000 = four times as far; camera_distance in settings.ini) is set by the mouse wheel and the right stick. Battles, cutscenes, full-screen pages and the title keep the game's own distance; maps with fixed fog keep the map's own fog (REVIEW.md's deviation)."
+  },
+  {
+   "id": "fps60",
+   "settings_key": "fps60",
+   "default": "0",
+   "maturity": "experimental",
+   "interacts_with": [],
+   "rollback": "set to 0: the wraps only pass through and the game draws every second VBlank, as on the DS",
+   "affects_picture": true,
+   "menu_label": "&60 FPS: the game draws on every VBlank instead of every second one (experimental)",
+   "note": "The port plan's M5 (docs/PORTS.md): DQ9Recompiled's 60 FPS mode, Accurate, re-implemented against this fork's own frame loop (runtime/frame_rate.c) - the guest's clock is frame-locked, so a pass per VBlank is 16.7 ms of the game's own time by construction and no overclock is needed: one wrap counts the game's VBlank twice, so its main loop's wait for the second one is gone and it draws 60 instead of 30 at its own speed, and one more answers the battle's slow motion, which would otherwise never end at 60. Twice the images is about twice the host work; the 2D message window is redrawn on every pass while its text prints (their half-rate sits on mid-function branches - the recorded deviation)."
   }
  ],
  "features": [
@@ -1000,6 +1011,16 @@
     "One zoomed-out walk over a map with time-of-day fog: each pixel keeps the fog it had at 100% (a DQIX_GL_DUMP frame pair); one walk over a fixed-fog dungeon: the fog keeps the map's own curve - the recorded deviation, no wrong values.",
     "A battle, a cutscene, a full-screen page and the title with the zoom on: the game's own distance in each (the scene gates), and the corpus case camera_zoom_closed byte-identical from the title on."
    ]
+  },
+  {
+   "option": "fps60",
+   "decision": "ship experimental, off by default (the port plan's M5)",
+   "why": "The two seams are this fork's own map (the game's VBlank IRQ handler func_02012bd8, and _ffix 0x0200c5fc with its one caller's return address naming the battle's slow-motion step), but the loop shape - the wait for two VBlanks - and the offsets (ctx+0x3C8 the VBlanks since the last pass, +0x3B8 the pass's milliseconds) are DQ9Recompiled's documented reverse engineering, none of it watched on a real ROM here.",
+   "exit_criteria": [
+    "One field walk with the option on, on a real ROM: 60 images a second, the game at its own speed (the party walks the same distance per second), no double-speed world.",
+    "One battle with a reflected spell (Bounce, Mirror Armour): the slow motion runs and ends as at 30.",
+    "The title and the boot with the option on: unchanged (the main loop that waits is the field's own); the corpus case fps60_closed byte-identical, and a 1x replay with the option off fingerprint-identical."
+   ]
   }
  ],
  "non_enhancement_keys": {
@@ -1025,6 +1046,7 @@
   "player_count_day": "Bookkeeping: the day the relay last counted this game.",
   "player_count_number": "Bookkeeping: the relay's per-game number, so each game counts once.",
   "research_asked": "Bookkeeping: whether the research-mode question was already asked.",
-  "camera_distance": "Camera zoom's distance in thousandths of the game's own (1000 = untouched), set by the mouse wheel and the right stick; the zoom itself is the camera_zoom option."
+  "camera_distance": "Camera zoom's distance in thousandths of the game's own (1000 = untouched), set by the mouse wheel and the right stick; the zoom itself is the camera_zoom option.",
+  "fast_forward_speed": "Fast forward's most speed in 3D scenes, in times real time (0 = no limit, the default; 2, 3 or 4) - the port plan's M5; menus and movies stay uncapped either way."
  }
 }

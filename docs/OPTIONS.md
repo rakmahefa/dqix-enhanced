@@ -83,6 +83,7 @@ now that the relay decisions are recorded — `docs/RELEASE.md`).
 | `zoom_indoors` | `zoom_indoors` | `0` | experimental | — | no | set to 0: the wrap only passes through and a roof still blocks Zoom and the chimaera wing, as on the DS |
 | `billboard_quads` | `billboard_quads` | `0` | experimental | — | yes | set to 0: the wraps only pass through and the upright sprites stand slanted, as on the DS |
 | `camera_zoom` | `camera_zoom` | `0` | experimental | — | yes | set to 0: the wraps only pass through and the camera sits exactly where the game puts it, as on the DS |
+| `fps60` | `fps60` | `0` | experimental | — | yes | set to 0: the wraps only pass through and the game draws every second VBlank, as on the DS |
 
 <!-- options:end -->
 

@@ -345,3 +345,28 @@ ceilings, not floors. The corpus carries the fallback proof
 the scene gates keep the camera at the game's own distance outside the
 walk; the zoomed-out walk's own capture needs a GL machine with a ROM,
 the standing gate's unblock row in REVIEW.md).
+
+## The port plan (M5) — the speed wave, measured
+
+Two ports shipped (fast forward's cap, 60 FPS Accurate), three wraps,
+measured by `tests/speedwave` (the harness CI runs; the same machine class
+as the rest of this table):
+
+| Port | Path | On | Off | How often |
+|---|---|---|---|---|
+| **Fast forward: pace** | `wrap_ff_pace` (the game's VBlank IRQ handler) | 17.9 ns per VBlank (the scene sampled: POWCNT1, the mode byte, the overlay slots - about five bus reads) | 2.1 ns (the cap check) - and nothing at all with no cap set, the default | once per VBlank, only while a cap is set |
+| **60 FPS: VBlank** | `wrap_fps60_vblank` (the same handler, chained) | 10.3 ns per VBlank (one word read, one written) | 2.1 ns (the option check) | once per VBlank while on |
+| **60 FPS: float-to-int** | `wrap_fps60_ffix` (`_ffix`, every float-to-int in the game) | 2.2 ns (one compare past the option gate, the address compare only at the one caller) | 2.2 ns (the option check) | every float-to-int call the game makes - the hottest wrap in the tree, so its on-cost is one compare |
+
+The pacing itself is frontend-side and outside the harness's reach: the
+capped beat waits out one frame period over the cap (frontend_sdl.c,
+`period / cap`), and with no cap set (the default) the old no-wait branch
+runs byte for byte. The 60 FPS port doubles the guest's passes per second
+- about twice the host work per second of game time, their own Accurate
+measurement (a town 16 ms of a 16.7 ms frame on an i7), which this fork's
+hosts carry by the same margin; the 2D message window's redraw on every
+pass while its text prints is the recorded deviation (their half-rate
+sits on mid-function branches - docs/PORTS.md's M5 record). The corpus
+carries the fallback proofs (`ff_speed_closed`, `fps60_closed`: both on,
+the title window, byte-identical - and with both off, the 1x replay
+fingerprint, the harness proves the three wraps read and write nothing).

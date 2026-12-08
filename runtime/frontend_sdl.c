@@ -45,6 +45,8 @@
 #include "zoom_indoors.h"
 #include "billboard_quads.h"
 #include "camera_zoom.h"
+#include "fast_forward.h"
+#include "frame_rate.h"
 #include "research.h"
 #include "frontend.h"
 #include "gl_render.h"
@@ -811,6 +813,8 @@ static void settings_load(void) {
         else if (!strcmp(key, "billboard_quads")) billboard_quads_set(atoi(val) != 0);   /* Game > Billboard quads (M3; experimental) */
         else if (!strcmp(key, "camera_zoom")) camera_zoom_set(atoi(val) != 0);   /* Game > Camera zoom (M4; experimental) */
         else if (!strcmp(key, "camera_distance")) camera_zoom_set_distance(atoi(val));   /* camera zoom's distance, in thousandths (1000 = the game's own) - the wheel and the right stick set it */
+        else if (!strcmp(key, "fast_forward_speed")) fast_forward_speed_set(atoi(val));   /* fast forward's cap in 3D scenes (0 = no limit, 2, 3, 4; M5) */
+        else if (!strcmp(key, "fps60")) fps60_set(atoi(val) != 0);   /* Game > 60 FPS (M5; experimental) */
         else if (!strcmp(key, "fullscreen")) g_fullscreen = atoi(val) != 0;
         else if (!strcmp(key, "dslite_filter")) g_opt.lcd = atoi(val) != 0;
         else if (!strcmp(key, "lcd_colors")) g_opt.lcd_color = atoi(val) != 0;
@@ -937,6 +941,10 @@ static void settings_save(void) {
     fprintf(f, "# camera zoom: the scene camera farther out for a wider view; the distance in thousandths of the game's own (0 or 1, experimental)\n");
     fprintf(f, "camera_zoom = %d\n", camera_zoom_enabled());
     fprintf(f, "camera_distance = %d\n", camera_zoom_target());
+    fprintf(f, "# fast forward: the most it speeds up in 3D scenes, in times real time (0 = no limit)\n");
+    fprintf(f, "fast_forward_speed = %d\n", fast_forward_speed());
+    fprintf(f, "# 60 FPS: the game draws on every VBlank instead of every second one (0 or 1, experimental)\n");
+    fprintf(f, "fps60 = %d\n", fps60_enabled());
     fprintf(f, "# billboard quads: upright sprite models straighten to face the camera (0 or 1, experimental)\n");
     fprintf(f, "billboard_quads = %d\n", billboard_quads_enabled());
     fprintf(f, "# 0 or 1 (F11)\n");
@@ -1629,7 +1637,7 @@ static void report_display(const char* dir) {
         "single_screen", "small_screen_corner", "small_screen_size", "small_screen_hidden", "small_screen_opacity", "swap_screens",
         "second_window", "second_window_fullscreen", "walk_any_direction", "fullscreen", "dslite_filter", "lcd_colors", "pixel_grid",
         "motion_blur", "backlight", "screen_gap", "console", "console_color", "integer_scaling", "actual_size", "monitor_width_mm",
-        "skip_intros", "skip_text", "billboard_quads", "camera_zoom" };
+        "skip_intros", "skip_text", "billboard_quads", "camera_zoom", "fps60" };
     char path[400]; snprintf(path, sizeof path, "%s/display.txt", dir);
     FILE* out = fopen(path, "w");
     if (!out) return;
@@ -2526,6 +2534,11 @@ static void menu_sync(void) {
     menu_check(MI_BILLBOARD_QUADS, billboard_quads_enabled());
     menu_enable(MI_CAMERA_ZOOM, camera_zoom_enabled());          /* experimental, the Journal's rule (M4) */
     menu_check(MI_CAMERA_ZOOM, camera_zoom_enabled());
+    menu_enable(MI_FPS60, fps60_enabled());                      /* experimental, the Journal's rule (M5) */
+    menu_check(MI_FPS60, fps60_enabled());
+    {   const int sp = fast_forward_speed();                     /* Game > Fast forward speed (M5) */
+        for (int i = 0; i < 4; i++) menu_check(MI_FFSPD_MAX + i, sp == (i == 0 ? 0 : i + 1));
+    }
     menu_check(MI_SAVE_SAFE, safe_save_enabled());              /* experimental, off by default */
     menu_enable(MI_SAVE_ROLLBACK, safe_save_enabled());        /* ...and roll-back needs the copies it makes */
     {   int p = preset_current();                                 /* Presets: the one these settings match (none: changed by hand) */
@@ -4188,6 +4201,18 @@ static void do_action(int id) {
         notice("Camera zoom: %s", camera_zoom_enabled() ?
               "on - the wheel and the right stick pull the camera back for a wider view" : "off - the game's own camera, as on the DS");
         break;
+    case MI_FPS60:
+        fps60_set(!fps60_enabled());
+        settings_save();
+        notice("60 FPS: %s", fps60_enabled() ?
+              "on - the game draws on every VBlank, twice as smooth" : "off - 30 images a second, as on the DS");
+        break;
+    case MI_FFSPD_MAX: case MI_FFSPD_MAX + 1: case MI_FFSPD_MAX + 2: case MI_FFSPD_MAX + 3:
+        fast_forward_speed_set(id == MI_FFSPD_MAX ? 0 : id - MI_FFSPD_MAX + 1);
+        settings_save();
+        notice("Fast forward speed: %s", fast_forward_speed() ?
+              "held to at most %dx real time in 3D scenes (menus uncapped)" : "no limit, as fast as your PC can");
+        break;
     case MI_OUTLINE0: case MI_OUTLINE0 + 1: case MI_OUTLINE0 + 2:
         g_gl_outline = id == MI_OUTLINE0 ? 1 : id == MI_OUTLINE0 + 1 ? 2 : 0;
         notice("Outlines: %s", g_gl_outline == 1 ? "thin" : g_gl_outline == 2 ? "medium" : "like the DS");
@@ -4796,10 +4821,22 @@ void frontend_frame(void) {
     /* pacing */
     uint64_t now = SDL_GetPerformanceCounter();
     uint64_t period = (uint64_t)(g_perf_freq / DS_FPS);
-    if (g_fast) {
-        sound_discard();
-        g_next_frame = now;
-    } else {
+    {   /* fast forward's cap (M5): in a 3D scene the game runs at most this
+         * many times real time (0 = no limit, the old pacing exactly); the
+         * scene was sampled at the last VBlank on the guest's own thread */
+        const int cap = g_fast ? fast_forward_cap() : 0;
+        if (g_fast && cap <= 1) {
+            sound_discard();
+            g_next_frame = now;
+        } else if (g_fast) {
+            sound_discard();
+            g_next_frame += period / (uint64_t)cap;
+            if (now > g_next_frame + period * 6) g_next_frame = now;   /* fell far behind: don't try to catch up */
+            else while ((now = SDL_GetPerformanceCounter()) < g_next_frame) {
+                uint64_t left_us = (g_next_frame - now) * 1000000 / g_perf_freq;
+                if (left_us > 2500) SDL_Delay((Uint32)(left_us / 1000 - 2));   /* sleep, then wait out the last ~2 ms precisely */
+            }
+        } else {
         /* An even beat of one frame per 1/59.83 s from the PC's precise clock.
          * The sound card's clock drifts slightly from it, so the amount of sound
          * queued (averaged, since the card takes it in ~31 ms chunks) nudges the
@@ -4820,6 +4857,7 @@ void frontend_frame(void) {
                 uint64_t left_us = (g_next_frame - now) * 1000000 / g_perf_freq;
                 if (left_us > 2500) SDL_Delay((Uint32)(left_us / 1000 - 2));   /* sleep, then wait out the last ~2 ms precisely */
             }
+        }
         }
     }
     if (!g_audio) sound_discard();

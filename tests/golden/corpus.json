@@ -45,7 +45,8 @@
     "canvass_grace": "canvass_grace",
     "zoom_indoors": "zoom_indoors",
     "billboard_quads": "billboard_quads",
-    "camera_zoom": "camera_zoom"
+    "camera_zoom": "camera_zoom",
+    "fps60": "fps60"
   },
   "crc_scope": "One line per frame: frame number and a 64-bit hash of engine A's composed 256x192 picture (runtime/gpu2d.c writes it from g_screen). It contains nothing that is drawn after composition: no GL post-process (DS Lite filter), no HD letter atlas, no window layout. Options in that class must leave it byte-identical; their own effect is checked with DQIX_GL_DUMP on a GL-capable machine.",
   "feature_scope": "The merge's features without a settings key (docs/options.json, features) are covered where a case can reach them: presets by the settings they set (preset_dynamic, classic_preset_showds) and the default migration onto them (v351_migration); cheats, save slots, chat and open rooms change game state or need a second game instance, so no case of this corpus can toggle them - their matrix cells in docs/OPTIONS.md name the code paths instead. The M4 Journal and safer saves arrive as options with corpus cases of their own (journal_closed, safe_saves_crc), asserted on their off-state's reference.",
@@ -515,6 +516,34 @@
         "classic",
         "interaction"
       ]
+    },
+    {
+      "id": "ff_speed_closed",
+      "description": "The Fast forward speed cap at 4x (the port plan's M5) with no fast forward held: the cap only shapes the pacing while fast forward runs, and this window holds none - nothing differs, byte-identical (the fallback proof)",
+      "frames": 300,
+      "settings": {
+        "mode": "classic",
+        "fast_forward_speed": 4
+      },
+      "input": "",
+      "tags": [
+        "classic",
+        "interaction"
+      ]
+    },
+    {
+      "id": "fps60_closed",
+      "description": "The 60 FPS option on (the port plan's M5), from the title on: the wrap counts VBlanks into the field's own loop state, which the title never reads and never shows - nothing differs, byte-identical (the fallback proof; the 60-images walk itself needs a GL machine with a ROM, REVIEW.md's unblock row)",
+      "frames": 300,
+      "settings": {
+        "mode": "classic",
+        "fps60": 1
+      },
+      "input": "",
+      "tags": [
+        "classic",
+        "interaction"
+      ]
     }
   ],
   "matrix": [
@@ -629,6 +658,20 @@
       "case_b": "camera_zoom_closed",
       "assertion": "crc_equal",
       "note": "camera zoom moves the 3D camera only inside the field walk (the scene gates: battle, cutscene, full-screen page and title keep the game's own distance), and this window stays outside it - the closed identity. The zoomed-out walk's crc_differs case is the GL/ROM machine's to capture (REVIEW.md)."
+    },
+    {
+      "combo": "fast forward speed x Classic",
+      "case_a": "classic_title",
+      "case_b": "ff_speed_closed",
+      "assertion": "crc_equal",
+      "note": "the speed cap only shapes the frame pacing while fast forward runs; with none held this window is the old pacing exactly - the closed identity"
+    },
+    {
+      "combo": "fps60 x Classic",
+      "case_a": "classic_title",
+      "case_b": "fps60_closed",
+      "assertion": "crc_equal",
+      "note": "60 FPS changes only the field's own main loop (its wait for the second VBlank); the title runs its own loops and the VBlank count it accumulates is never shown - the closed identity. The 60-images field walk's crc_differs case needs a GL machine with a ROM (REVIEW.md)"
     }
   ],
   "assertions": {

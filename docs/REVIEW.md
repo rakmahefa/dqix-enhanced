@@ -620,3 +620,56 @@ d + dolly gets now, to within one density unit (the old curve's very
 end, one entry-step — the clamp smoothing). Camera rotation's blocker
 and analog movement's strike are recorded in PORTS.md with their dated
 reasons.
+
+## The port plan's M5 — the speed wave
+
+Two ports shipped (fast forward's cap, 60 FPS Accurate), three struck
+with dated reasons (docs/PORTS.md's M5 record: the Fast mode is their
+renderer's interpolation, the sound catchup is answered by this fork's
+lockstep by construction, the 2D window's half-rate sits on mid-function
+branches). The wave's own finding, recorded for the future: this fork's
+frame-locked guest clock (`runtime/io.c`: `time_cycles` derives from the
+frame and the line, not the host) makes the whole runner half of their
+60 FPS port unnecessary — a pass per VBlank is 16.7 ms of the game's own
+time by construction, so the game times itself correctly at 60 without
+the overclock, the card speedup and the scheduler windows their
+cycle-based runner needs.
+
+What is not verified, and what unblocks it (the GPC2 rule, as M1-M4):
+
+- **The loop shape and the offsets** — the main loop's wait for two
+  VBlanks (ov17 0x0218B710's `2 - ctx->vblanks`), ctx+0x3C8 the count the
+  VBlank handler (main 0x02012BD8, their 0x02012BE8, +0x10 EU) adds one
+  to, and the battle slow motion's scaled milliseconds (ov000 0x02160620,
+  the float-to-int returning to 0x02160A10, an overlay address, both
+  regions alike) — are DQ9Recompiled's documented reverse engineering.
+  The fork's map confirms the functions themselves (the handler, `_ffix`
+  below the European insert, the slow-motion step in ov000). The option's
+  exit criteria carry the drill: a field walk at 60 at the game's own
+  speed, a reflected spell ending its slow motion, the title unchanged.
+- **The counting-twice design** deviates on purpose and is recorded:
+  theirs lowers the loop's bound mid-function (the 2 becomes 1); this
+  fork cannot reach it, so it counts faster instead — the loop reads 2
+  after the first VBlank and the arithmetic lands where theirs does (a
+  pass of k VBlanks reads 2k, and 2 - 2k <= 0 never waits, as their
+  1 - k never does). The title and boot accumulate the doubled count
+  into a field their loops never read, and the first field pass sees a
+  count past any bound exactly as without the option.
+- **The 1x identity** (the wave's own bar): with both options off the
+  three wraps read and write nothing and only pass through — proven in
+  the harness and asserted by the corpus cases once captured; the
+  replay-fingerprint check on a real ROM is the exit criteria's third
+  item.
+- **The M4 follow-up this wave carries, named**: the camera zoom fog
+  gate was the tree's first main-module caller-range gate, and the
+  European build's +0x10 shift must ride inside the range — widened from
+  0x514 to 0x52C so both regions' whole lighting function bodies match
+  (runtime/camera_zoom.c, the comment names it; the next function is 8
+  bytes and calls nothing).
+- **The capped pacing** is frontend-side and outside the harness: the
+  beat waits out one frame period over the cap, and with no cap set the
+  old no-wait branch runs byte for byte. The scene the cap rests on is
+  sampled at the VBlank on the guest's own thread — the overlay loader's
+  slot table must not be read from the frontend thread, where it turns
+  to 0 on some frames (their own warning; the wrap keeps the read where
+  it is safe).

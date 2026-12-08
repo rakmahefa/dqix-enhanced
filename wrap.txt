@@ -81,6 +81,26 @@ main 020b4bec billboard_shape
 main 020c28a0 camera_zoom_near
 main 020c54a4 camera_zoom_fog
 main 0202e0a4 camera_zoom_apply
+# M5, fast forward speed (runtime/fast_forward.c): the game's VBlank IRQ
+# handler (func_02012bd8; DQ9Recompiled's 0x02012BE8, +0x10), where the wrap
+# samples the scene once per VBlank on the guest's own thread - the cap (x2/
+# x3/x4, Game > Fast forward speed, default no limit) holds in 3D scenes
+# only, and the overlay loader's slot table must not be read from the
+# frontend thread. With no cap set the wrap reads nothing at all.
+main 02012bd8 ff_pace
+# M5, 60 FPS (runtime/frame_rate.c): the same VBlank handler counts one
+# VBlank into ctx+0x3C8 each time; the wrap adds a second while on, so the
+# game's main loop - which waits for two before its next pass - takes a
+# pass per VBlank and draws 60 instead of 30, its own time (this fork's
+# guest clock is frame-locked, so no overclock is needed; docs/PORTS.md's
+# M5 record). And _ffix (0x0200c5fc, below the European insert, so the same
+# in both regions), the float-to-int every caller shares: at the battle
+# slow-motion step's one call (the return to ov000 0x02160A10, an overlay
+# address, both regions alike) the scaled milliseconds come to 0 at 60 and
+# the slow motion would never end - the wrap answers with the pass's real
+# milliseconds. Off by default: both wraps only pass through.
+main 02012bd8 fps60_vblank
+main 0200c5fc fps60_ffix
 # --- end fork ---------------------------------------------------------------
 
 # Draws one glyph of a font into a tiled text canvas (4 bits per pixel):

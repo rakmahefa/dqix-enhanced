@@ -73,7 +73,12 @@
 
 #define APPLY_FUNC        0x0202e0a4u /* func_0202e0a4: the scene camera's apply */
 #define LIGHTING_FRAME    0x02051d28u /* LightingManager::RecomputeAdvancedLighting */
-#define LIGHTING_FRAME_SZ 0x514u
+/* the gate covers the whole function body on both regions: the European
+ * ROM shifts main-module code +0x10 above 0x0200FB20 (tools/region.py),
+ * so the EU body rides at [0x02051d38, 0x02051d38+0x514); the size below
+ * spans both from the USA start, the M5 dive's named follow-up fix (the
+ * next main-module function is 8 bytes and makes no calls) */
+#define LIGHTING_FRAME_SZ 0x52Cu
 
 #define CAM_POSITION 0x120u  /* the camera's own position, three fx32 */
 #define CAM_TARGET   0x12Cu  /* and what it looks at */

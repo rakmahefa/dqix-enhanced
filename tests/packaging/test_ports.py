@@ -20,6 +20,7 @@ HARNESS = ROOT / "tests" / "skip_intros" / "run.sh"
 HARNESS_M2 = ROOT / "tests" / "convenience" / "run.sh"
 HARNESS_M3 = ROOT / "tests" / "datawave" / "run.sh"
 HARNESS_M4 = ROOT / "tests" / "camerawave" / "run.sh"
+HARNESS_M5 = ROOT / "tests" / "speedwave" / "run.sh"
 
 # the port plan's shipped ports: option id -> (runtime files, wrap entry,
 # corpus case, matrix combo). Every one ships with all six marks.
@@ -201,12 +202,40 @@ class SkipIntrosHarnessTests(unittest.TestCase):
         ):
             self.assertRegex(result.stdout, regex)
 
+    def test_m5_harness_runs_green(self) -> None:
+        # the speed wave's harness: the two M5 ports' behaviour and their
+        # measured costs
+        if not shutil.which("cc") and not shutil.which("gcc") and not shutil.which("clang"):
+            self.skipTest("no C compiler")
+        self.assertTrue(HARNESS_M5.is_file(), "tests/speedwave/run.sh")
+        result = subprocess.run(
+            ["sh", str(HARNESS_M5)],
+            capture_output=True,
+            text=True,
+            timeout=300,
+            cwd=ROOT,
+        )
+        self.assertEqual(
+            result.returncode,
+            0,
+            f"M5 ports harness failed:\n{result.stdout}\n{result.stderr}",
+        )
+        self.assertIn("all checks passed", result.stdout)
+        self.assertNotIn("warning:", result.stderr)
+        for regex in (
+            r"fast forward pace wrap: off [0-9.]+ ns, on [0-9.]+ ns per VBlank",
+            r"60 fps vblank wrap: off [0-9.]+ ns, on [0-9.]+ ns per VBlank",
+            r"60 fps float-to-int wrap: off [0-9.]+ ns, on [0-9.]+ ns per call",
+        ):
+            self.assertRegex(result.stdout, regex)
+
     def test_measured_cost_is_recorded_in_perf(self) -> None:
         # the numbers the harnesses print must be carried in docs/PERF.md,
         # never left to rot in a test log
         perf = (ROOT / "docs" / "PERF.md").read_text(encoding="utf-8")
         for name in ("Skip intros", "Skip text", "Keep gathering spots", "exchange grace",
-                     "Zoom indoors", "billboard quads", "battle multipliers", "camera zoom"):
+                     "Zoom indoors", "billboard quads", "battle multipliers", "camera zoom",
+                     "fast forward", "60 fps"):
             self.assertIn(name.lower(), perf.lower(), name)
 
 
@@ -332,6 +361,54 @@ class PortMarksTests(unittest.TestCase):
         with self.subTest(mark="the wave's re-classes recorded with dated reasons"):
             self.assertIn("Camera rotation", ports_doc)           # blocked on the branch sites
             self.assertIn("walk_any_direction", ports_doc)        # analog movement: already covered
+
+    def test_speed_wave_the_two_ports(self) -> None:
+        # the M5 bar: fast forward (x2/x3/x4 in 3D scenes) and the 60 FPS
+        # mode, re-implemented against this fork's own frame loop - the
+        # wraps, the pacing, the settings and the wave's records
+        wrap = (ROOT / "wrap.txt").read_text(encoding="utf-8")
+        fork_block = wrap.split("# --- fork: the port plan's hooks", 1)[1].split("# --- end fork", 1)[0]
+        frontend = (ROOT / "runtime" / "frontend_sdl.c").read_text(encoding="utf-8")
+        header = (ROOT / "runtime" / "menu.h").read_text(encoding="utf-8")
+        model = _model()
+        by_id = {o["id"]: o for o in model["options"]}
+        decisions = {d["option"] for d in model["experimental_decisions"]}
+        corpus = _corpus()
+        combos = {cell["combo"] for cell in corpus["matrix"]}
+        perf = (ROOT / "docs" / "PERF.md").read_text(encoding="utf-8")
+        ports_doc = (ROOT / "docs" / "PORTS.md").read_text(encoding="utf-8")
+
+        with self.subTest(port="fast forward, the cap in 3D scenes"):
+            for path in ("runtime/fast_forward.c", "runtime/fast_forward.h"):
+                self.assertTrue((ROOT / path).is_file(), path)
+            self.assertIn("main 02012bd8 ff_pace", fork_block)
+            self.assertIn('strcmp(key, "fast_forward_speed")', frontend)     # the settings key read
+            self.assertIn('"fast_forward_speed = %d\\n"', frontend)         # and written
+            self.assertIn("fast_forward_cap()", frontend)                    # the pacing asks the cap
+            self.assertIn("fast forward speed x Classic", combos)
+            self.assertIn("fast forward", perf.lower())
+        with self.subTest(port="60 FPS, Accurate"):
+            for path in ("runtime/frame_rate.c", "runtime/frame_rate.h"):
+                self.assertTrue((ROOT / path).is_file(), path)
+            for entry in ("main 02012bd8 fps60_vblank", "main 0200c5fc fps60_ffix"):
+                self.assertIn(entry, fork_block, entry)
+            opt = by_id.get("fps60")
+            self.assertIsNotNone(opt)
+            self.assertEqual(opt["default"], "0")
+            self.assertEqual(opt["maturity"], "experimental")
+            self.assertIn("fps60", decisions)
+            self.assertIn('strcmp(key, "fps60")', frontend)
+            self.assertIn('"fps60 = %d\\n"', frontend)
+            self.assertIn("fps60 x Classic", combos)
+            self.assertEqual(corpus["option_to_key"].get("fps60"), "fps60")
+            self.assertIn("60 fps", perf.lower())
+        with self.subTest(mark="the frame loop, not ndsrecomp's"):
+            self.assertIn("MI_FFSPD_MAX", header)                          # the speed rows
+            self.assertIn("MI_FPS60", header)
+            self.assertIn("period / (uint64_t)cap", frontend)              # the capped beat
+        with self.subTest(mark="the wave's records"):
+            for token in ("Sound catchup", "faster battles", "60 FPS"):    # the strike, the M4.3 close
+                self.assertIn(token, ports_doc, token)
 
     def test_ports_map_classifies_and_dates(self) -> None:
         # the map every wave works from: the shipped ports recorded, the

@@ -31,6 +31,8 @@ addresses (the GPC2 rule, docs/REVIEW.md).
 | Zoom indoors | `zoom_indoors.cpp` | ov002 02165CDC (the Zoom-kind compare) | `wrap`: ov017 021acd30 (the flight starter), gated on the under-a-roof call's return address (02165FE8, this fork's relocs) — the ceiling flag cleared, which is the outdoor branch's own call | M3 | S | `runtime/zoom_indoors.c`, `tests/datawave`, corpus `zoom_indoors_closed` |
 | Billboard quads | `billboard_quads.cpp` | main 020B5404 (the BBY node command), 020B4BFC (the shape command) — both command-table entries | `wrap`: the two SDK command functions (RenderCommand_8 at 020b53f4, RenderCommand_5 at 020b4bec — the USA shift lands exactly on their EU sites): the node marks, the shape straightens the one quad it draws, in place, before it is sent | M3 | S | `runtime/billboard_quads.c`, `tests/datawave`, corpus `billboard_quads_closed` |
 | Camera zoom (distance) | `camera_zoom.cpp` | main 0202E4F8 (the view), 0202E138 (the projection's near plane), 02052208 (the fog), 02051B78 / 02051D64 (fixed-fog maps) — all five mid-function, EU | `wrap`: this fork's own three seams — the projection builder (020c28a0, its only caller the apply: r3 the near plane, r4 the camera, position +0x120 and target +0x12C final) dollies the camera's own position and moves the near plane out; the apply (0202e0a4) restores the camera's state after its copies; the fog helper (020c54a4, G3X_SetFog: r0 enable, r1 mode, r2 shift, r3 offset, r7 the block) reshapes the curve, gated on the per-frame caller (RecomputeAdvancedLighting 02051d28). The wheel and the right stick drive the distance | M4 | M | `runtime/camera_zoom.c`, `tests/camerawave`, corpus `camera_zoom_closed` |
+| Fast forward speed | `fast_forward.cpp` | runner-side (no game site) — their queries shape their runner's turbo | this fork's own frame loop: the pacing waits out one period over the cap (x2/x3/x4) in 3D scenes only, the scene sampled once per VBlank on the guest's own thread by a wrap on the VBlank IRQ handler (02012bd8) — no limit (the default) is the old pacing exactly | M5 | S | `runtime/fast_forward.c`, `tests/speedwave`, corpus `ff_speed_closed` (the M4.3 "faster battles" row closes here: the cap holds through a battle's turns) |
+| 60 FPS (Accurate) | `frame_rate.cpp` | ov17 0218C78C (the loop's VBlank wait bound), main 020439DC / 02043C2C (the 2D window's halves), ov000 02160A10 (the battle's slow motion), 01FF88C4 / 020425F4 / 0204E1D8 / 020CA440 / 020B6ADC / the three box-test waits (their native helpers) | `wrap`: the VBlank handler (02012bd8) counts the game's VBlank twice (ctx+0x3C8), so the loop's wait for the second one is gone and it draws 60 at its own speed — this fork's guest clock is frame-locked, so no overclock, card speedup or scheduler windows are needed, their whole runner half; the float-to-int (0200c5fc) answers the battle's slow motion at its one call (the return to ov000 02160A10, region-stable). Their native helpers are already native in this fork's recomp output (recompiled C, no interpreter); their 2D half-rate and Fast mode are struck below | M5 | M | `runtime/frame_rate.c`, `tests/speedwave`, corpus `fps60_closed` |
 
 ## The waves
 
@@ -126,13 +128,45 @@ stick_camera), which is the half that works without one.
 |---|---|---|---|
 | Analog movement | `analog_movement.cpp`: the left stick walks at any angle, past the path snap — itself a mid-function branch jump (main 020383F0 EU, on_true jumps to the walk) | `walk_any_direction` (stable, runtime/input.c's stick_walk): the left stick does the DS's own any-angle walk — a stylus drag at the field's middle, through the game's own follow, "to the game (and to friends in a session) it is just the stylus" — session-safe by construction, with the stylus arrow already hidden while it walks (tags.txt) | the fork's own mechanism is older, shipped and stable; the port would be a second, weaker mechanism for the same outcome (theirs rides guest state the input stream does not carry) |
 
-### M5 — Speed (2 ports + sound catchup, re-classed from M2)
+### M5 — Speed (2 shipped, 2 struck with dated reasons, 2026-12-08)
 
-| Feature | Source | Sites | Mechanism | Cost |
-|---|---|---|---|---|
-| Fast forward (x2/x3/x4) | `fast_forward.cpp` | runner-side (no game site) | this fork's own frame loop — closes the carried M4.3 backlog row | M |
-| Sound catchup (from M2) | `sound_catchup.cpp` | arm7 037FF760 (the SndThread) | fast forward's audio companion: the ARM7 recompiler has no wrap rail, so it lands with M5's runner-side speed work, not as an ARM7 hook | M |
-| 60 FPS (Fast/Accurate) | `frame_rate.cpp` | main 020439DC, 02043C2C (the 2D window's halves), 020173F8 / 0203F6F8 / 0207EA14 (the box-test waits); ov000 02160A10 (battle slow motion); ov017 0218C78C (the VBlank wait) | the work-halving sites port as wraps; their native-lookup parts (01FF88C4, 020425F4, 0204E1D8, 020CA440, 020B6ADC — the heap, kerning, blit, GXFIFO, geometry buffer) are **already native in this fork's recomp output**, so the port costs less than upstream's | M |
+**Shipped** (the Shipped table above): fast forward speed (the cap in 3D
+scenes — and with it the carried M4.3 "faster battles" row closes: a cap
+of x2/x3/x4 holds through a battle's turns, the slow enemy turn
+animations run at the cap, the menus around them uncapped) and the 60 FPS
+mode, Accurate — re-implemented against this fork's own frame loop, not
+ndsrecomp's, which answered most of their port by itself: their runner is
+cycle-based, so a pass that fits in one VBlank needs the ARM9 overclocked
+to 2x, the cartridge 16x and longer scheduler event windows; this fork's
+guest clock is frame-locked (`runtime/io.c`: `time_cycles` derives from the
+frame and the line), so a pass per VBlank is 16.7 ms of the game's own
+time by construction and the game, which times itself from the pass,
+runs at its own speed at 60 just as it did at 30 and at 20 — their whole
+runner half is not this fork's to port. What remains is the guest's own
+wait, and that the fork's wraps CAN take: their bound change
+(ov17 0218C78C, the 2 becomes 1) is mid-function, but the count it rests
+on (ctx+0x3C8, the VBlanks since the last pass) is the game's own VBlank
+handler's — the wrap counts it twice and the loop's arithmetic lands
+exactly where theirs does. The battle's slow motion (their part at ov000
+02160A10, right after the float-to-int call) reaches the fork as a wrap
+on the float-to-int itself, gated on that one return address (an overlay
+address, both regions alike).
+
+**Struck: deliberately not ported (dated reasons):**
+
+| Feature | Reason (2026-12-08, the M5 dive) |
+|---|---|
+| 60 FPS, Fast (their gpu3d_interp: the halfway image on each free frame) | their renderer's interpolation between the last and the in-progress 3D image — a change to this fork's gpu3d.c / gl_render.c (upstream files), a renderer feature, not a port; this fork's Enhanced mode answers smoothness by resolution instead. Re-decided at M6's display wave, where the renderers are arbitrated |
+| Sound catchup (from M2, with fast forward) | already covered by construction: their ARM7 sound driver ticks on a real-time timer while their runner fast-forwards the ARM9, so the driver falls behind and their hook adds ticks; this fork runs the ARM7 in lockstep with every guest frame, so at any fast-forward speed the driver advances with the game by itself, and the audio output is discarded while fast — the fork's standing choice (DQ9R's extra ticks would answer a runner problem this fork does not have) |
+| The 2D message window's half-rate (their parts 2-3, main 020439DC / 02043C2C) | both sit on mid-function branches no wrap can take (the same blocker class as the camera clamps): at 60 the window is redrawn on every pass while its text prints, about twice the original's work per second — their measurement was ~2 ms a frame on an i7, carried by the host; the option's note records it. Unblock: the ROM's instruction encodings at the two sites (a patches.txt word study, fail-closed), or the upload-skip wrap once the block's call sites are verified from the ROM |
+
+Their native helpers (the heap lookup, the kerning scan, the 4bpp
+blitter, the GXFIFO send, the geometry command buffer, the box-test
+waits) were struck at plan-open, and the dive confirms: they are already
+native in this fork's recomp output — recompiled C loops with the fork's
+own bus, no interpreter and no per-instruction dispatch; their "run the
+guest loop natively" hooks answer ndsrecomp's own overhead, which this
+fork never had.
 
 ### M6 — Display and language (3 ports + the strike record final)
 
@@ -212,7 +246,11 @@ except the once-per-battle rewards write, which is the feature. M4's band
 only per-frame wrap — 2.1 ns off, ~172 ns on per camera build with the
 scene gates (~20 bus reads, the harness's bounds-checked window; the real
 bus is a direct array) and the apply's restore in the pass; the fog wrap
-~523 ns on, once per frame. CI seconds: the plan-open Checks run was
+~523 ns on, once per frame. M5's band (measured by tests/speedwave,
+docs/PERF.md): the pace wrap 2.1 ns off (and nothing read at all with no
+cap set) / 17.9 ns on per VBlank (the scene sampled); the 60 FPS VBlank
+wrap 2.1 / 10.3 ns; the float-to-int wrap 2.2 ns both ways (one compare
+past the gate). CI seconds: the plan-open Checks run was
 #27; the M1 and M2 close runs are
 recorded in MILESTONES.md's evidence log — the harness adds under one
 second to the suite.

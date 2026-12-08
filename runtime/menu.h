@@ -27,6 +27,8 @@ enum {
     MI_SKIP_TEXT, MI_GATHERING_SPOTS, MI_CANVASS_GRACE,                   /* Game > the port plan's M2 (docs/PORTS.md) */
     MI_ZOOM_INDOORS, MI_BILLBOARD_QUADS,                                  /* Game > the port plan's M3 (docs/PORTS.md) */
     MI_CAMERA_ZOOM,                                                       /* Game > Camera zoom (the port plan's M4) */
+    MI_FPS60,                                                             /* Game > 60 FPS (the port plan's M5) */
+    MI_FFSPD_MAX = 291,                                                   /* Game > Fast forward speed + 0..3 (the port plan's M5) */
     MI_SOFT_SHADOWS = 270, MI_SMOOTH_SHADE, MI_HD_TEXT,
     MI_DISCORD = 340, MI_JOIN_DISCORD, MI_COUNT_ME, MI_SES_KICK, MI_SES_BROWSE, MI_RESEARCH, MI_RESEARCH_ABOUT,
     MI_MUSPACK = 350, MI_MUSRELOAD, MI_MUSFOLDER, MI_MUSNAMES, MI_MUSEXPORT,

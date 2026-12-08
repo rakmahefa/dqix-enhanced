@@ -101,9 +101,9 @@ wave's dive found, docs/PORTS.md); M4 is closed (camera zoom shipped with all si
 
 - `M4.2` `[local]` **Minimap markers** — chests, pots, quest givers, grotto
   chest ranks; interior maps drawn from collisions.
-- `M4.3` `[local]` **Faster battles** — **closes in M5** (the fast-forward
-  port, x2/x3/x4 during the turn only); the automatic victory messages
-  stay open.
+- `M4.3` **closed in M5** — faster battles: the capped fast forward
+  (x2/x3/x4 in 3D scenes) holds through a battle's turns; the automatic
+  victory messages stay open, re-dated (a fork-native idea, no port).
 - `M4.5` `[local]` **Modern windows / battle HUD style** — spike first: one
   window style on one menu, cost measured, Classic untouched.
 - **Boat steering with the stick** — upstream's own open row; the cycle-2
@@ -227,13 +227,34 @@ controls.
 
 **Goal:** faster play with 1x unchanged — and the carried M4.3 row closed.
 
-- [ ] **Two ports, all six marks each:** fast forward (x2/x3/x4, during the
-      turn only) and the 60 FPS mode (Fast/Accurate) — re-implemented
-      against this fork's own frame loop, not ndsrecomp's.
-- [ ] **1x replay fingerprints unchanged**; before/after benchmarks added
-      to `docs/PERF.md`.
-- [ ] **M4.3 closed in the backlog** — the automatic victory messages
-      re-dated or closed with their own evidence.
+- [x] **Two ports shipped, all six marks each:** fast forward speed (the
+      cap x2/x3/x4 in 3D scenes, sampled at the VBlank on the guest's own
+      thread, no limit the default = the old pacing exactly) and the 60
+      FPS mode, Accurate — re-implemented against this fork's own frame
+      loop, not ndsrecomp's: the fork's frame-locked guest clock makes
+      their whole runner half (the ARM9 overclock, the card speedup, the
+      scheduler windows) unnecessary, so the port is the guest's own
+      wait — the VBlank handler's count doubled — plus the battle
+      slow-motion's float-to-int answered at its one call. Their Fast
+      mode (the renderer's interpolation), the sound catchup (answered by
+      this fork's lockstep by construction) and the 2D window's
+      half-rate (mid-function branches) are struck with dated reasons
+      (docs/PORTS.md's M5 record).
+- [x] **1x replay fingerprints unchanged** — with both options off the
+      three wraps read and write nothing and only pass through (proven
+      by tests/speedwave); the corpus carries the fallback proofs
+      (`ff_speed_closed`, `fps60_closed` — both on, the title window,
+      byte-identical), and the real-ROM replay fingerprint is the exit
+      criteria's item (the standing unblock: no ROM here). Before/after
+      benchmarks added to docs/PERF.md (the wave's table, plus the
+      carried host cost noted: 60 FPS is about twice the game's work
+      per second of game time, their own Accurate measurement).
+- [x] **M4.3 closed in the backlog** — the capped fast forward answers
+      "faster battles": a cap of x2/x3/x4 holds through a battle's
+      turns, the slow enemy turn animations run at the cap, the menus
+      around them uncapped (docs/PORTS.md's M5 record); the automatic
+      victory messages are re-dated, still open, a fork-native idea no
+      port carries.
 
 ## M6 — Display and language wave, the strike record final
 

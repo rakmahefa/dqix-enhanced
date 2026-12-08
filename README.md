@@ -220,6 +220,14 @@ the newest work)
   and at 100% nothing changes at all (`camera_zoom = 1` in settings.ini,
   or Game > Camera zoom once switched on; the camera wave of the
   DQ9Recompiled feature plan, docs/PORTS.md).
+- **60 FPS**: the game draws on every VBlank instead of every second one,
+  twice as smooth, running at its own speed — the field, towns and
+  battles only, the title and the boot as on the DS (`fps60 = 1` in
+  settings.ini, or Game > 60 FPS once switched on; needs a PC fast enough
+  for twice the game's work, and a battle's slow motion still ends as it
+  should). The Fast forward speed row (Game > Fast forward speed) can
+  hold the fast forward to 2x/3x/4x in 3D scenes — slower menus and
+  movies stay uncapped.
 
 **Multiplayer, from anywhere**
 - **Tag mode** (canvassing for guests) and **co-op** (visiting and inviting
