@@ -198,6 +198,21 @@ the newest work)
   whole — the link waits for the card's last frame to go out before it
   ends, instead of racing it (`canvass_grace = 1` in settings.ini, or
   Game > Tag-mode exchange grace once switched on).
+- **Zoom indoors**: Zoom and the chimaera wing take the party to the
+  chosen place from under a roof too, instead of the party banging its
+  head on the ceiling — places where the game does not let them work at
+  all stay as they are (`zoom_indoors = 1` in settings.ini, or Game >
+  Zoom indoors once switched on).
+- **Billboard quads**: the upright sprites that stand slanted on a DS
+  (the church torches) straighten to face the camera, like the other
+  sprites (`billboard_quads = 1` in settings.ini, or Game > Billboard
+  quads once switched on).
+- **Battle multipliers**: scale the damage the party deals and takes,
+  the experience and gold a battle gives and the chance of item drops
+  (x2/x4 each) — one entry point, the live-cheat lists (Cheats > All
+  cheats and codes), so they also work while playing together; the
+  Cheats menu's old Experience x2..x8 row moved there
+  (`battle_multipliers`, the `multiplier-*` entries).
 
 **Multiplayer, from anywhere**
 - **Tag mode** (canvassing for guests) and **co-op** (visiting and inviting

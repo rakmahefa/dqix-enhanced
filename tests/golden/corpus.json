@@ -42,7 +42,9 @@
     "skip_intros": "skip_intros",
     "skip_text": "skip_text",
     "gathering_spots": "gathering_spots",
-    "canvass_grace": "canvass_grace"
+    "canvass_grace": "canvass_grace",
+    "zoom_indoors": "zoom_indoors",
+    "billboard_quads": "billboard_quads"
   },
   "crc_scope": "One line per frame: frame number and a 64-bit hash of engine A's composed 256x192 picture (runtime/gpu2d.c writes it from g_screen). It contains nothing that is drawn after composition: no GL post-process (DS Lite filter), no HD letter atlas, no window layout. Options in that class must leave it byte-identical; their own effect is checked with DQIX_GL_DUMP on a GL-capable machine.",
   "feature_scope": "The merge's features without a settings key (docs/options.json, features) are covered where a case can reach them: presets by the settings they set (preset_dynamic, classic_preset_showds) and the default migration onto them (v351_migration); cheats, save slots, chat and open rooms change game state or need a second game instance, so no case of this corpus can toggle them - their matrix cells in docs/OPTIONS.md name the code paths instead. The M4 Journal and safer saves arrive as options with corpus cases of their own (journal_closed, safe_saves_crc), asserted on their off-state's reference.",
@@ -470,6 +472,34 @@
         "classic",
         "interaction"
       ]
+    },
+    {
+      "id": "zoom_indoors_closed",
+      "description": "The Zoom indoors option on (the port plan's M3), no Zoom cast in the window: the wrap sits on the flight starter and only clears the ceiling flag at the under-a-roof call, so from the title on nothing differs - byte-identical (the fallback proof)",
+      "frames": 300,
+      "settings": {
+        "mode": "classic",
+        "zoom_indoors": 1
+      },
+      "input": "",
+      "tags": [
+        "classic",
+        "interaction"
+      ]
+    },
+    {
+      "id": "billboard_quads_closed",
+      "description": "The Billboard quads option on (the port plan's M3), no BBY sprite in the window: the node wrap's mark is not set and the shape wrap reads nothing, so the frames are byte-identical (the fallback proof; the straightening itself is the option's GL-machine exit criterion)",
+      "frames": 300,
+      "settings": {
+        "mode": "classic",
+        "billboard_quads": 1
+      },
+      "input": "",
+      "tags": [
+        "classic",
+        "interaction"
+      ]
     }
   ],
   "matrix": [
@@ -563,6 +593,20 @@
       "case_b": "safe_saves_crc",
       "assertion": "crc_equal",
       "note": "safer saves touches one path only: how the save file is written (runtime/safe_save.c, called from card.c's backup_flush and frontend_sdl.c's write_save_file). No byte of the emulated machines differs, so the frame CRCs are identical"
+    },
+    {
+      "combo": "zoom_indoors x Classic",
+      "case_a": "classic_title",
+      "case_b": "zoom_indoors_closed",
+      "assertion": "crc_equal",
+      "note": "zoom indoors changes where a Zoom or a chimaera wing can take the party from (game state), never any byte of the machine's picture: no flight starts in the window, so the wrap's caller gate never even matches"
+    },
+    {
+      "combo": "billboard_quads x Classic",
+      "case_a": "classic_title",
+      "case_b": "billboard_quads_closed",
+      "assertion": "crc_equal",
+      "note": "billboard quads changes the picture only where a BBY billboard sprite is on screen (the standing torches inside churches); none is in the window, so the wraps' marks are never set and the frames are byte-identical - the straightening itself is the option's GL exit criterion, not a corpus case"
     }
   ],
   "assertions": {

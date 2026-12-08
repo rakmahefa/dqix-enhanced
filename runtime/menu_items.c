@@ -33,6 +33,8 @@ const MenuItem g_menu_items[] = {
         IT(MI_SKIP_TEXT, "&Skip text: hold B to show the rest of a message at once (experimental)", NULL),
         IT(MI_GATHERING_SPOTS, "&Keep gathering spots: a Continue no longer empties them (experimental)", NULL),
         IT(MI_CANVASS_GRACE, "&Tag-mode exchange grace: the guest card always arrives whole (experimental)", NULL),
+        IT(MI_ZOOM_INDOORS, "&Zoom indoors: Zoom and the chimaera wing work under a roof too (experimental)", NULL),
+        IT(MI_BILLBOARD_QUADS, "&Billboard quads: upright sprites face the camera, not slanted (experimental)", NULL),
         SUB("Save &file"),
             IT(MI_SAVE_SAFE, "&Safer saves: every save also kept in save-backups (experimental)", NULL),
             IT(MI_SAVE_SLOTS, "Save &slots (up to 10 adventures)...", NULL),
@@ -209,13 +211,9 @@ const MenuItem g_menu_items[] = {
             IT(MI_CH_INF_MP, "Infinite &MP (in battles)", NULL),
             IT(MI_CH_MAXSTATS, "&Keep every stat at 999 (max HP and MP, attack, defence, agility, deftness, charm, magic)", NULL),
             IT(MI_CH_HEAL, "&Fully heal the party now (in a battle)", NULL),
-            SUB("&Experience from battles"),
-                IT(MI_CH_XP0, "&As usual", NULL),
-                IT(MI_CH_XP0 + 1, "x&2", NULL),
-                IT(MI_CH_XP0 + 2, "x&3", NULL),
-                IT(MI_CH_XP0 + 3, "x&4", NULL),
-                IT(MI_CH_XP0 + 4, "x&8", NULL),
-            END,
+            /* The old "Experience from battles x2..x8" row is retired into the port plan's M3 battle
+               multipliers (runtime/battle_mult.c): one entry point, the cheats mailbox — Cheats > All
+               cheats and codes, the "multiplier-exp-*" entries (docs/PORTS.md, the arbitration). */
         END,
         SUB("&Battle"),
             SUB("&First strike"),

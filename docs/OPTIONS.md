@@ -80,6 +80,8 @@ now that the relay decisions are recorded — `docs/RELEASE.md`).
 | `canvass_grace` | `canvass_grace` | `0` | experimental | — | no | set to 0: the wrap only passes through and the link ends as soon as the game sees all sent |
 | `journal` | `journal` | `0` | experimental | — | no | set to 0: the Journal item leaves the Game menu; nothing else changes, for the Journal only ever read (the save and the cartridge were never touched) |
 | `safe_saves` | `safe_saves` | `0` | experimental | `save_slots` | no | set to 0: the write path is yesterday's again, byte for byte (the option off is the old fopen/fwrite path, unchanged); the copies already made stay in save-backups for Import |
+| `zoom_indoors` | `zoom_indoors` | `0` | experimental | — | no | set to 0: the wrap only passes through and a roof still blocks Zoom and the chimaera wing, as on the DS |
+| `billboard_quads` | `billboard_quads` | `0` | experimental | — | yes | set to 0: the wraps only pass through and the upright sprites stand slanted, as on the DS |
 
 <!-- options:end -->
 
@@ -113,6 +115,7 @@ a replay of the inputs replays the cheats, so a report needs nothing kept).
 | `open_rooms` | off (the host chooses Open to anyone; the room is listed until the session starts) | beta | `chat` | no | host without Open to anyone (the room leaves the list when the session starts or hosting stops) |
 | `screenshots` | not a switch (F12 / Game > Save screenshot writes screenshots/dqix-<date-time>.png) | beta | — | no | nothing to undo (do not press F12; old PNGs stay in the screenshots folder) |
 | `rom_hacks` | the game's own ROM (the build refuses a different game: more than 0.5% of the symbol map's direct calls mismatched stops the build; a hack's few rewritten calls are allowed and listed) | beta | — | yes | build again from the unmodified ROM (the hack is the player's own file; nothing of it enters the repository) |
+| `battle_multipliers` | off (Cheats > All cheats and codes, the multiplier-* entries; 100 percent = the game's own number) | experimental | `rom_hacks` | no | switch the multiplier cheat off (the live-cheat list keeps it off at the next start; upstream's own exp-x*/gold-x* code mods are separate files and untouched) |
 
 <!-- features:end -->
 

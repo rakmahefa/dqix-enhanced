@@ -1,8 +1,9 @@
 """The port plan's shipped ports (docs/PORTS.md), held to all six marks -
 options-model entry, off by default, matrix cell, corpus case, measured
-cost, fallback proof. The harnesses (tests/skip_intros, tests/convenience)
-prove the wraps' behaviour and measure the costs; this test drives them and
-keeps every mark in the tree, so `make test` and CI keep the ports honest.
+cost, fallback proof. The harnesses (tests/skip_intros, tests/convenience,
+tests/datawave) prove the wraps' behaviour and measure the costs; this test
+drives them and keeps every mark in the tree, so `make test` and CI keep
+the ports honest.
 
 Skipped when no C compiler is present (a contributor's minimal image).
 """
@@ -17,6 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 HARNESS = ROOT / "tests" / "skip_intros" / "run.sh"
 HARNESS_M2 = ROOT / "tests" / "convenience" / "run.sh"
+HARNESS_M3 = ROOT / "tests" / "datawave" / "run.sh"
 
 # the port plan's shipped ports: option id -> (runtime files, wrap entry,
 # corpus case, matrix combo). Every one ships with all six marks.
@@ -45,7 +47,34 @@ PORTS = {
         "canvass_grace_closed",
         "canvass_grace x Classic",
     ),
+    "zoom_indoors": (
+        ("runtime/zoom_indoors.c", "runtime/zoom_indoors.h"),
+        "ov017 021acd30 zoom_indoors",
+        "zoom_indoors_closed",
+        "zoom_indoors x Classic",
+    ),
+    "billboard_quads": (
+        ("runtime/billboard_quads.c", "runtime/billboard_quads.h"),
+        "main 020b53f4 billboard_node",
+        "billboard_quads_closed",
+        "billboard_quads x Classic",
+    ),
 }
+
+# the M3 arbitration port: a feature, not a settings option - its six
+# marks take the cheats' form (the mailbox carries the switch, the live-
+# cheat files are the player path, no corpus case can toggle a cheat)
+BATTLE_MULT = (
+    ("runtime/battle_mult.c", "runtime/battle_mult.h", "runtime/mod_cheats.c",
+     "cheats/codes/multiplier-exp-x2.txt", "cheats/codes/multiplier-exp-x4.txt",
+     "cheats/codes/multiplier-gold-x2.txt", "cheats/codes/multiplier-gold-x4.txt",
+     "cheats/codes/multiplier-damage-dealt-x2.txt", "cheats/codes/multiplier-damage-dealt-x4.txt",
+     "cheats/codes/multiplier-damage-taken-x2.txt", "cheats/codes/multiplier-damage-taken-x4.txt",
+     "cheats/codes/multiplier-drops-x2.txt", "cheats/codes/multiplier-drops-x4.txt"),
+    ("ov024 021e6a90 battle_mult_damage", "ov023 021f5150 battle_mult_rewards",
+     "ov023 021f44d0 battle_mult_gold", "main 02032370 battle_mult_odds",
+     "main 020742fc battle_mult_chance"),
+)
 
 
 def _model() -> dict:
@@ -109,12 +138,42 @@ class SkipIntrosHarnessTests(unittest.TestCase):
         ):
             self.assertRegex(result.stdout, regex)
 
+    def test_m3_harness_runs_green(self) -> None:
+        # the data wave's harness: the three M3 ports' behaviour and their
+        # measured costs
+        if not shutil.which("cc") and not shutil.which("gcc") and not shutil.which("clang"):
+            self.skipTest("no C compiler")
+        self.assertTrue(HARNESS_M3.is_file(), "tests/datawave/run.sh")
+        result = subprocess.run(
+            ["sh", str(HARNESS_M3)],
+            capture_output=True,
+            text=True,
+            timeout=300,
+            cwd=ROOT,
+        )
+        self.assertEqual(
+            result.returncode,
+            0,
+            f"M3 ports harness failed:\n{result.stdout}\n{result.stderr}",
+        )
+        self.assertIn("all checks passed", result.stdout)
+        self.assertNotIn("warning:", result.stderr)
+        for regex in (
+            r"battle multipliers damage wrap: off [0-9.]+ ns, on [0-9.]+ ns per call",
+            r"battle multipliers rewards wrap: off [0-9.]+ ns, on [0-9.]+ ns per call",
+            r"battle multipliers odds wrap: off [0-9.]+ ns, on [0-9.]+ ns per call",
+            r"zoom indoors wrap: off [0-9.]+ ns, on [0-9.]+ ns per call",
+            r"billboard node wrap: off [0-9.]+ ns; shape wrap: on [0-9.]+ ns per call",
+        ):
+            self.assertRegex(result.stdout, regex)
+
     def test_measured_cost_is_recorded_in_perf(self) -> None:
         # the numbers the harnesses print must be carried in docs/PERF.md,
         # never left to rot in a test log
         perf = (ROOT / "docs" / "PERF.md").read_text(encoding="utf-8")
-        for name in ("Skip intros", "Skip text", "Keep gathering spots", "exchange grace"):
-            self.assertIn(name, perf, name)
+        for name in ("Skip intros", "Skip text", "Keep gathering spots", "exchange grace",
+                     "Zoom indoors", "billboard quads", "battle multipliers"):
+            self.assertIn(name.lower(), perf.lower(), name)
 
 
 class PortMarksTests(unittest.TestCase):
@@ -172,6 +231,42 @@ class PortMarksTests(unittest.TestCase):
                 self.assertIn(option_id, ports_doc)
                 # and the fail-closed rule: the REVIEW carries the unblock
                 self.assertIn("port plan", review)
+
+    def test_battle_multipliers_the_arbitration_port(self) -> None:
+        # the M3 bar: the multipliers get ONE entry point, shared with the
+        # existing cheats mailbox - the wraps, the switch, the cheat files,
+        # the feature's marks, and the retired competing row
+        files, wrap_entries = BATTLE_MULT
+        wrap = (ROOT / "wrap.txt").read_text(encoding="utf-8")
+        fork_block = wrap.split("# --- fork: the port plan's hooks", 1)[1].split("# --- end fork", 1)[0]
+        model = _model()
+        feature = next((f for f in model["features"] if f["id"] == "battle_multipliers"), None)
+        cheats = (ROOT / "runtime" / "cheats.c").read_text(encoding="utf-8")
+        mod_cheats = (ROOT / "runtime" / "mod_cheats.c").read_text(encoding="utf-8")
+        review = (ROOT / "docs" / "REVIEW.md").read_text(encoding="utf-8")
+        perf = (ROOT / "docs" / "PERF.md").read_text(encoding="utf-8")
+
+        with self.subTest(mark="runtime + wrap entries"):
+            for path in files:
+                self.assertTrue((ROOT / path).is_file(), path)
+            for entry in wrap_entries:
+                self.assertIn(entry, fork_block, entry)
+        with self.subTest(mark="the mailbox carries the switch"):
+            self.assertIn("MC_SWITCH_MULT 0x02F5A62C", mod_cheats)
+            self.assertIn("g_mod_mult", mod_cheats)
+            self.assertIn("g_mod_mult", (ROOT / "runtime" / "battle_mult.c").read_text(encoding="utf-8"))
+        with self.subTest(mark="the options model's feature, off by default"):
+            self.assertIsNotNone(feature)
+            self.assertEqual(feature["maturity"], "experimental")
+            self.assertIn("runtime/battle_mult.c", feature["code_files"])
+            self.assertTrue(any(d["option"] == "battle_multipliers" for d in model["experimental_decisions"]))
+        with self.subTest(mark="the retired competing row"):
+            self.assertNotIn("XP_MULT", cheats)          # the old multiplier is gone
+            self.assertNotIn("wrap_battle_rewards", wrap)  # and its wrap entry with it
+            self.assertIn("battle_mult_set(BM_EXP", cheats)  # cheats.ini's old key loads the local default
+        with self.subTest(mark="cost and fail-closed record"):
+            self.assertIn("battle multipliers", perf.lower())
+            self.assertIn("M3", review)
 
     def test_ports_map_classifies_and_dates(self) -> None:
         # the map every wave works from: the shipped ports recorded, the

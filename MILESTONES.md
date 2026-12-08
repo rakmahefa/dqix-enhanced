@@ -82,7 +82,9 @@ relay, `docs/RELEASE.md`). Upstream (`sackchief/dqix-enhanced`, `main` @
 glibc `link.h`, fixed here and to be filed upstream by the owner); nothing
 newer than v36.5 was merged at cycle-2 close. M1 is closed (skip intros,
 all six marks); M2 is closed (three ports shipped, four re-classed with
-dated reasons); M3, the data wave, is next.
+dated reasons); M3 is closed (three ports shipped — battle multipliers,
+zoom indoors, billboard quads — six re-classed with the blockers the
+wave's dive found, docs/PORTS.md); M4, the camera wave, is next.
 
 ### The fork's own layer, carried into the plan
 
@@ -161,14 +163,22 @@ the measured cost of them all.
 
 **Goal:** the data-layer ports in, without colliding with the cheats layer.
 
-- [ ] **Seven ports, all six marks each:** quest limit; inn guests; grotto
-      draw; battle multipliers; battle targets; zoom indoors; billboard
-      quads.
-- [ ] **The cheats-layer arbitration recorded** — battle multipliers and
-      targets get one entry point shared with the existing cheats mailbox,
-      not two competing ones.
-- [ ] **A corpus case per port's on/off identity**, named in the golden
-      corpus.
+- [x] **Three ports shipped, all six marks each:** battle multipliers
+      (the arbitration port), zoom indoors, billboard quads — four
+      re-classed with the blocker the wave's own dive found, and the two
+      M2 carryovers (recent commands, profile page) re-classed with the
+      dive's evidence: the mid-function seams this fork's wraps cannot
+      reach (docs/PORTS.md, the M3 record, each with its unblock).
+- [x] **The cheats-layer arbitration recorded** — the battle multipliers
+      get one entry point, shared with the existing cheats mailbox (the
+      live-cheat lists; the values travel in the session's input
+      stream), and the Cheats menu's old Experience x2..x8 row is
+      retired into them; upstream's own exp/gold code mods stay
+      upstream's, the pair recorded in the model's interaction.
+- [x] **A corpus case per option port's on/off identity**, named in the
+      golden corpus (`zoom_indoors_closed`, `billboard_quads_closed`;
+      the multipliers, a live cheat, are proven by the harness's caller
+      gates instead — no corpus case can toggle a cheat).
 
 ## M4 — Camera and movement wave
 
@@ -255,7 +265,7 @@ compatible save · `[blocked: visual]` needs GL evidence ·
   repeating-cycle model ended with cycle 2 (tag `milestones/cycle-2`);
   cycle 3 was replaced by this plan the day it opened, before any work
   landed
-- Work branch: **`dev`** @ `1b53990` (the M2 head)
+- Work branch: **`dev`** (M3's head; the wave's record above)
 - Target: the first release carrying the port plan's waves and the Android
   build — gated on the fork's relay deployment since cycle 2's M2
 - Owner of the plan: rakmahefa

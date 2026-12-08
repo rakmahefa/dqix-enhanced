@@ -11,7 +11,7 @@ enum {
     MI_CH_FS0 = 410,                          /* first strike: + 0 as usual, 1 the party, 2 the enemies */
     MI_CH_INFO = 413, MI_CH_COUP, MI_CH_TENSION, MI_CH_PERM_BUFFS, MI_CH_CRIT, MI_CH_COMBO, MI_CH_PKJ, MI_CH_GEM, MI_CH_NO_FLEE,
     MI_CH_ALLOFF, MI_CH_HELP,
-    MI_CH_XP0 = 424,                          /* experience: + 0 as usual, 1 x2, 2 x3, 3 x4, 4 x8 */
+    MI_CH_XP0 = 424,                          /* retired into the M3 battle multipliers (runtime/battle_mult.c, the cheats mailbox): the ids stay, answer with a pointer, never in a menu again */
     MI_CH_LAST = MI_CH_XP0 + 4,
     /* the lists of cheats and codes from DQIX-Enhanced-AR (mod_cheatmenu.c): both versions, and while playing together */
     MI_AR_ALL = 460, MI_AR_BATTLE,

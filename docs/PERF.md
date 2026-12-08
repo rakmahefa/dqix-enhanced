@@ -296,3 +296,28 @@ per canvass is the six held calls it waits - about 100 ms at 60 FPS,
 inside the game's own 3 s exchange timeout; that is the behaviour, not a
 cost to optimise away. The corpus carries each port's fallback proof
 (`skip_text_closed`, `gathering_spots_closed`, `canvass_grace_closed`).
+
+## The port plan (M3) — the data wave, measured
+
+Three ports, eight wraps, measured by `tests/datawave` (the harness CI
+runs; the same machine class as the rest of this table):
+
+| Port | Path | On | Off | How often |
+|---|---|---|---|---|
+| **Battle multipliers: damage** | `wrap_battle_mult_damage` (the damage of one hit) | 12.0 ns per call (two register reads, the sides check, the scale) | 6.9 ns (the percent check, then pass-through) | once per hit in a battle - never in any other frame |
+| **Battle multipliers: rewards** | `wrap_battle_mult_rewards` (the battle's rewards) | 52.7 ns (eight reads and four writes of the four members' experience) | 2.3 ns (the pass-through) | once per battle |
+| **Battle multipliers: gold** | `wrap_battle_mult_gold` (the gold share) | one register scale, inside the rewards pass (not separately timed) | the same | once per battle |
+| **Battle multipliers: drops** | `wrap_battle_mult_odds` (the RNG, caller-gated) | 2.4 ns per call (two compares, the scale) | 2.4 ns (the caller gate) | every 1/N roll the game makes - the gate opens only at the drop function's two call sites |
+| **Zoom indoors** | `wrap_zoom_indoors` (the flight starter) | 1.8 ns (two register reads, one write) | 2.3 ns (the pass-through) | once per flight - only when the party Zooms |
+| **Billboard quads: node** | `wrap_billboard_node` (the BBY node command) | one flag write, inside the same pass (2.1 ns with the gate) | 2.1 ns (the option gate) | once per billboard node in a frame's 3D pass |
+| **Billboard quads: shape** | `wrap_billboard_shape` (the shape command) | 2.0 ns per shape sent (the straighten itself runs once per shape, only while a billboard follows a BBY node; the harness's display-list walk is included in its own checks, not in this pass-through number) | the pending flag stays clear - nothing read | once per shape in a frame's 3D pass |
+
+Every on-cost is a per-battle or per-hit cost except the two billboard
+wraps, which ride the 3D pass; at 26 shapes a frame (a busy church) the
+pair costs 52 ns against the 5.2 ms/frame battle budget (§2) - one
+hundred-thousandth of it. The multipliers' rewards wrap writes sixteen
+words once per battle; its 53 ns is the harness's bounds-checked window,
+the real memory is a direct array. The corpus carries the fallback
+proofs (`zoom_indoors_closed`, `billboard_quads_closed`; the battle
+multipliers, a live cheat, are proven by the harness's caller gates
+instead - no corpus case can toggle a cheat).

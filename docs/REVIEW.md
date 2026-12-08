@@ -478,3 +478,68 @@ the game: the fallback (off = nothing read, the option gate
 short-circuits), the on-path writes, the grace's counting, reset and
 caller gate - and it fails on any address outside the two documented
 windows. No P0. The open items are the exit criteria in docs/options.json.
+
+## The port plan's M3 — the data wave
+
+Three ports shipped (battle multipliers, zoom indoors, billboard quads),
+six re-classed with the blocker the wave's own dive found (docs/PORTS.md,
+the M3 record). Everything rests, as M1 and M2 did, on addresses and
+semantics this environment cannot watch; each port's proof is the seam
+it rides on, cross-read against this fork's own map and relocs, plus
+DQ9Recompiled's documented reverse engineering — and this wave's
+strongest evidence is the address discipline: the region shift of all
+five ported main-module sites (the RNG 02032370→02032380, the percentage
+roller 020742fc→0207430c, the BBY node 020b53f4→020b5404, the shape
+command 020b4bec→020b4bfc, and the executor's call site 021EC7A8, which
+overlays never move) lands exactly on DQ9Recompiled's documented EU
+addresses — five independent confirmations that the sites are the same
+code.
+
+- **Battle multipliers** (runtime/battle_mult.c): the five seams are the
+  fork's own — the damage function's chain (the wrap is the outermost of
+  the three: the executor's call at 0x021EC7A8 returns to 0x021EC7AC,
+  proven in this fork's relocs, and the adjacent store means the same
+  sp holds the attacker/target ids their hook reads); the rewards
+  function's r2 (this fork's own documented seam from the retired XP
+  cheat); the gold share (one caller, the call at 0x021F51E8 in the
+  relocs); the RNG and the percentage roller, gated on the drop
+  function's call sites (0x021F4A08, 0x021F4AD0, 0x021F47EC — all
+  three in the relocs), so every other caller of the game's RNG passes
+  through. Known deviations, recorded: the EXP scale lands at the
+  rewards function's entry (the amounts are scaled in place before the
+  game hands them out, this fork's retired cheat's proven seam, cap
+  9,999,999) instead of at the battle control block, so the exp-after
+  snapshot inside the battle-end function is not rescaled — the results
+  message and the applied experience are; the boss-item chance is
+  answered as 0 (hit) or the chance (miss) rather than scaled in place,
+  which their compare cannot tell apart (the harness proves the
+  floor-rule exactly). The arbitration is the M3 bar itself: one entry
+  point, the cheats mailbox — the values travel in the session's input
+  stream, and the Cheats menu's old Experience x2..x8 row is retired
+  into them (its cheats.ini key loads as the single-player local
+  default, never while a session is on). Unblock: one battle with each
+  multiplier on, on a real ROM, and one battle in a two-machine
+  session.
+- **Zoom indoors** (runtime/zoom_indoors.c): their hook makes the
+  chooser's compare see 2 for 1, mid-function — the fork's wrap clears
+  the ceiling flag at the flight starter's call instead, which is the
+  outdoor branch's own call with its own argument values: the game's
+  own code either way. The two call sites (0x02165F24 outdoors,
+  0x02165FE4 under a roof) are in this fork's relocs; which argument
+  carries the ceiling is their documented reverse engineering. The
+  flight starter's other two callers (0x0215853C, 0x0209360C) pass
+  through — if the chimaera wing rides one of those with the flag set,
+  it stays as it is (a possible gap, recorded). Unblock: one Zoom from
+  under a roof on a real ROM, one chimaera wing, one place that refuses
+  Zoom at all.
+- **Billboard quads** (runtime/billboard_quads.c): the two entries are
+  this fork's own SDK-named map (RenderCommand_8, RenderCommand_5) at
+  exactly the addresses the region shift gives their EU sites; the
+  render-state walk, the shape dictionary and the display-list parse
+  are their code, ported line for line, and the harness proves the
+  rotation (centre and edge length kept, z flattened) and the refusals
+  (matrices, relative vertices, more than one quad, no node first).
+  Their port runs unconditionally; this fork's options model wants the
+  switch — a recorded stance, not a deviation of behaviour. Unblock: one
+  church torch on a real ROM with the option on, and the GL golden
+  capture before and after.

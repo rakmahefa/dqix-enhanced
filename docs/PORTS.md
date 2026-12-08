@@ -27,6 +27,9 @@ addresses (the GPC2 rule, docs/REVIEW.md).
 | Skip text | `text_instant.cpp` | main 02065D14 (the speed register feeds the accumulator) | `wrap`: main 02065990 (the print step) — while B is held, the accumulator (mgr+0x80) gains 4096 characters; the manager found via the owner literal 020421BC→+28 | M2 | S | `runtime/skip_text.c`, `tests/convenience`, corpus `skip_text_closed` (their register is spent mid-function; the accumulator is the same feed — REVIEW.md carries the deviation) |
 | Keep gathering spots | `gathering_spots.cpp` | main 0208EA5C (the call; EU 0208EA6C, +0x10) | `wrap`: main 0208ec04 (the emptying function itself — exactly one caller in the map) — skipped when on | M2 | S | `runtime/gathering_spots.c`, `tests/convenience`, corpus `gathering_spots_closed` |
 | Tag-mode exchange grace | `canvass_exchange.cpp` | ov003 02171840 (host), 02171C98 (child) — the sites after the all-sent calls | `wrap`: main 0205e488 (the all-sent checker; EU +0x10), gated on the two return addresses — all-sent held for six calls, resetting on not-sent | M2 | S | `runtime/canvass_exchange.c`, `tests/convenience`, corpus `canvass_grace_closed` (their MP-frame half: the port's open item, REVIEW.md) |
+| Battle multipliers | `battle_multipliers.cpp` | ov000 0215CE84 (the battle init); ov023 021EE4F4 (EXP), 021F51EC (gold), 021F4A00 / 021F4AC8 (drops), 021F47E0 (boss items); ov024 021EC7AC (damage) | `wrap`: the fork's own five seams — the damage chain's outermost (021e6a90, the executor's return 021EC7AC carrying the ids), the rewards function (021f5150, r2 the experience array), the gold share (021f44d0), and the RNG (main 02032370) and percentage roller (main 020742fc) gated on the drop function's call sites (021F4A08, 021F4AD0, 021F47EC — this fork's relocs) | M3 | M | `runtime/battle_mult.c`, `tests/datawave`, the `multiplier-*` live cheats (the M3 arbitration: one entry point, the cheats mailbox) |
+| Zoom indoors | `zoom_indoors.cpp` | ov002 02165CDC (the Zoom-kind compare) | `wrap`: ov017 021acd30 (the flight starter), gated on the under-a-roof call's return address (02165FE8, this fork's relocs) — the ceiling flag cleared, which is the outdoor branch's own call | M3 | S | `runtime/zoom_indoors.c`, `tests/datawave`, corpus `zoom_indoors_closed` |
+| Billboard quads | `billboard_quads.cpp` | main 020B5404 (the BBY node command), 020B4BFC (the shape command) — both command-table entries | `wrap`: the two SDK command functions (RenderCommand_8 at 020b53f4, RenderCommand_5 at 020b4bec — the USA shift lands exactly on their EU sites): the node marks, the shape straightens the one quad it draws, in place, before it is sent | M3 | S | `runtime/billboard_quads.c`, `tests/datawave`, corpus `billboard_quads_closed` |
 
 ## The waves
 
@@ -50,19 +53,42 @@ it is in step 3, scene+0x580) and `func_0201229c` (the pad update: a new
 press or a new touch, 30 frames after the screen came up, asks the
 runtime for the reset — frame counting, not wall clock, for replays).
 
-### M3 — Data and battle (9 ports now: the wave's 7 + recent commands + profile page from M2)
+### M3 — Data and battle (3 shipped, 6 re-classed with dated reasons, 2026-12-08)
 
-| Feature | Source | Sites | Mechanism | Cost |
-|---|---|---|---|---|
-| Unlimited quests | `quest_limit.cpp` | main 02096164, 02062CB4, 0209522C, 020961D4, 020617F0, 02096318, 0209646C, 020AA928, 020AB104, 020AB4C0; ov002/ov003 02157540; ov023 021F3234 / 021F3380 / 021F34D4 / 021F360C; ov024 021DF770 | wrap the slot base (their port moves the slots to free ITCM past 8); save compatibility is the risk — the save copies mgr[0, 0xA0) | L |
-| Recent commands (from M2) | `recent_commands.cpp` | ov000 0217B02C / 0217B15C / 0217B228, 0217B608 / 0217B7E0 / 0217BA68; main 020AA92C / 020AB118 / 020AB4D4 | the panel seam must be established first (the sites' r7–r10 vs the enclosing functions' args): the M2 re-class record; then wrap the opens/chooses and the shared save/load block | M |
-| Profile page (from M2) | `profile_page.cpp` | ov008 02189BE0 | the "go on" value's source must be traced first (the M2 re-class record): no reloc into ov008; the candidate callee (main 02094b5c) has two other callers | S |
-| Inn guests (live models) | `inn_guests.cpp` | main 0203D038, 0203D2F8, 0203D30C, 0203D390, 020409A0, 020409B0, 020B49CC, 020B67C8, 02040C3C, 020CA064, 020C9BF0; ov017 0218F0C0 (the build heap) | wrap the spawner; each guest built in its own heap in title RAM | L |
-| Grotto draw (whole floors) | `grotto_draw.cpp` | main 020169B4, 02016B1C, 02016B34, 02016BD0, 02016BE4, 02016C88, 02016C9C | wrap the tile loops' bounds | M |
-| Battle multipliers | `battle_multipliers.cpp` | ov000 0215CE84 (the snapshot); ov023 021EE4F4 (EXP), 021F51EC (gold), 021F4A00 / 021F4AC8 (drops), 021F47E0 (boss items); ov024 021EC7AC (damage) | wrap the scale sites; **one entry point shared with the cheats mailbox** (the arbitration) | M |
-| Battle targets (top screen) | `battle_targets.cpp` | ov000 0217B3B4, 0217B3C8 | wrap the target slot and choose | S |
-| Zoom indoors | `zoom_indoors.cpp` | ov002 02165CDC (the Zoom-kind compare) | make the compare see 2 (warp) for 1 (under a roof) | S |
-| Billboard quads | `billboard_quads.cpp` | main 020B5404 (the BBY node), 020B4BFC (the shape) | mark the node, straighten the quad before it is sent | S |
+**Shipped** (the Shipped table above): battle multipliers (the
+arbitration port), zoom indoors, billboard quads.
+
+**The arbitration record (the M3 bar).** Battle multipliers get one entry
+point, shared with the existing cheats mailbox (`runtime/mod_cheats.c`):
+the values live in the frame state the mailbox's switches set
+(`g_mod_mult`, cleared every frame, set again by the `multiplier-*` live
+cheats — `cheats/codes/multiplier-{exp,gold,damage-dealt,damage-taken,
+drops}-{x2,x4}.txt`), so they also work while playing together: the values
+travel in the session's input stream and every PC applies the same one
+at the same frame — stronger than their host-message design, which this
+fork's own net does not need (no battle-init snapshot: a mailbox switch
+lands on every machine in the same frame by construction). The Cheats
+menu's old "Experience x2..x8" row — the second, competing mechanism —
+is retired into them: its `cheats.ini` key still loads (as the
+single-player local default, `battle_mult_percent`'s rule), its wrap is
+gone, its menu rows point at the live cheats. Upstream's own
+`exp-x2/x4/x8` and `gold-x2/x4/x8` code mods (`cheats/codes`, upstream's
+files, left untouched) still patch the multiply in the battle setup
+itself; with one of those on, the two multiply on top of each other — the
+pair is recorded in the model's `interacts_with` and the options model's
+feature note. Upstream files are upstream's: the retirement touched only
+this fork's own row.
+
+**Re-classed (each with the blocker the wave's own dive found):**
+
+| Feature | Was | Now | Reason (2026-12-08, the M3 dive) |
+|---|---|---|---|
+| Unlimited quests | M3 | blocked on the walker repoints (a ROM-dive owner task) | their port moves the slots to ITCM and repoints a register at nine mid-function sites (main 02062CB4, 0209522C, 02096164; ov002/ov003 02157540; ov023 x4; ov024 021DF770 — each inside a different walker in this fork's map); a wrap cannot reach a register computed mid-function, and an HLE rewrite of nine walkers is not a port but a reimplementation. The save-tail half needs the cartridge-save patch API besides. Unblock: the ROM's instruction encodings at the nine sites (a `patches.txt` study) or one HLE'd walker proven per walker |
+| Inn guests | M3 | blocked on title RAM (a runner owner task) | their port maps 4 MB of host RAM at 0x08000000 (`nds_bus_map_title_ram`), builds each guest's character in its own frame heap there, and rides four mid-function spawner sites (main 0203D2F8/0203D30C/0203D390 inside func_0203d028, ov017 0218F0C0 inside func_ov017_0218f064) plus texture pages the renderer does not have. This fork has no title RAM and no 32 texture pages: the port is a runner extension first, then a hook port. Unblock: the title-RAM mapping decision (M7's Android work decides the memory map anyway) |
+| Grotto draw | M3 | blocked on the bounds patch (a ROM-dive owner task) | all seven sites sit mid-body of one function (main 020169B4..02016C9C, all inside func_02016874, size 0x518): their hooks overwrite the tile loops' bounds registers after the function computes them — a wrap sees only the entry. Unblock: the ROM's bound-computation instructions (a `patches.txt` word-level study, fail-closed), or the fork's own tile-array draw from the runner side (a Classic-mode renderer change, not a port) |
+| Battle targets | M3 | blocked on the pointer plumbing (an input-layer owner task) | the feature is a click on a monster on the top screen: it needs a top-screen pointer in the runner's input layer (this fork's mouse stops at the touchscreen and the in-game menu), and its two sites are mid-function of the target step (ov000 0217B3B4/0217B3C8 inside func_ov000_0217b380 — the widget's entry at +0x34, the A at +0x48); the wrap-around alternative needs the cmd object, whose pointer rides r10 mid-function. Unblock: M7's input layer (the same one the strike record's mouse-menus row defers to), then the seam re-dive |
+| Recent commands | M3 (from M2) | blocked on the panel seam (a ROM-dive owner task) | the M2 re-class pushed it here for this wave's dive; the dive confirms the blocker: all six sites ride r7–r10 mid-function (func_ov000_0217ae90 +0x19c/+0x2cc/+0x398, func_ov000_0217b518 +0xf0, func_ov000_0217b6d0 +0x110, func_ov000_0217b8a4 +0x1c4), and the panels are records the ov000 menu fills per battle — no argument of any enclosing function carries one in any source this tree holds. Unblock: the ROM's argument setup at those six functions' entries |
+| Profile page | M3 (from M2) | blocked on the page pointer (a ROM-dive owner task) | the M2 re-class pushed it here for the dive; the dive found the fork's own seam (the last load step func_ov008_0218aa24 is a function entry, wrappable) but the receive-flags byte the wrap must read rides the page in r10 at the caller's mid-function site (func_ov008_021895a8 +0x638), and the step's own arguments are not established in any source this tree holds. Unblock: the ROM's argument setup at func_ov008_0218aa24's entry |
 
 ### M4 — Camera and movement (3 ports, ~8 sites)
 
@@ -150,6 +176,13 @@ docs/PERF.md): skip text 33.4 ns on / 2.1 ns off per call (the only
 per-frame wrap, and only while a message prints), gathering spots 0.4 ns
 on (the skip beats the pass-through), canvass grace 2.3 ns on / 2.2 ns
 off. Every M2 port came in at the S class the map predicted: the band
-held. CI seconds: the plan-open Checks run was #27; the M1 close run is
+held. M3's band (measured by tests/datawave, docs/PERF.md): the two
+option ports came in at the S class the map predicted (zoom indoors
+1.8 ns on / 2.3 ns off per flight call, billboard quads 2.0-2.1 ns per
+command in the 3D pass); the multipliers — the M-class arbitration
+port — cost 12.0/6.9 ns per hit, 52.7/2.3 ns once per battle and
+2.4 ns per RNG roll (the caller gate), all inside the M1 S-class band
+except the once-per-battle rewards write, which is the feature. CI
+seconds: the plan-open Checks run was #27; the M1 and M2 close runs are
 recorded in MILESTONES.md's evidence log — the harness adds under one
 second to the suite.

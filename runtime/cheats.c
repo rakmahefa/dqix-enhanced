@@ -11,6 +11,7 @@
  * (the wrap_* below). Nothing happens unless a cheat is on. The USA version
  * only (these addresses are the USA one's); never while playing together. */
 #include "cheats.h"
+#include "battle_mult.h"
 #include "cpu.h"
 #include "nds.h"
 #include <stdio.h>
@@ -88,9 +89,9 @@ static void stat_set(uint32_t p, int s, int v) {
 #define GEM_ID 185                            /* ...gem slime */
 static struct {
     int inf_hp, inf_mp, max_stats, first, info;
-    int coup, tension, perm_buffs, crit, combo, pkj, no_flee, xp;
+    int coup, tension, perm_buffs, crit, combo, pkj, no_flee;
 } S;
-static const int XP_MULT[5] = { 1, 2, 3, 4, 8 };
+static const int XP_OLD[5] = { 100, 200, 300, 400, 800 };   /* cheats.ini's old experience key, as the M3 multiplier percents it now loads into */
 static char g_path[512] = "cheats.ini";
 static int g_blocked;
 
@@ -103,7 +104,7 @@ static void save(void) {
     fprintf(f, "# DQIX cheats (the Cheats menu): 1 on, 0 off\n");
     fprintf(f, "infinite_hp=%d\ninfinite_mp=%d\nmax_stats=%d\n", S.inf_hp, S.inf_mp, S.max_stats);
     fprintf(f, "# 0 as usual, 1 the party first, 2 the enemies first\nfirst_strike=%d\n", S.first);
-    fprintf(f, "# experience from battles: 0 as usual, 1 x2, 2 x3, 3 x4, 4 x8\nexperience=%d\n", S.xp);
+    fprintf(f, "# the old experience row is retired into the M3 battle multipliers (cheats/codes/multiplier-exp-*.txt)\n");
     fprintf(f, "battle_info=%d\nalways_coup_de_grace=%d\nalways_max_tension=%d\npermanent_buffs=%d\n", S.info, S.coup, S.tension, S.perm_buffs);
     fprintf(f, "always_critical=%d\nalways_max_combo=%d\nenemies_cant_flee=%d\n", S.crit, S.combo, S.no_flee);
     fprintf(f, "# 242 platinum king jewels, 185 gem slimes, 0 as usual\nreplace_monsters_with=%d\n", S.pkj);
@@ -122,7 +123,7 @@ void cheats_load(const char* path) {
         else if (!strcmp(key, "infinite_mp")) S.inf_mp = v != 0;
         else if (!strcmp(key, "max_stats")) S.max_stats = v != 0;
         else if (!strcmp(key, "first_strike")) S.first = v >= 0 && v <= 2 ? v : 0;
-        else if (!strcmp(key, "experience")) S.xp = v >= 0 && v <= 4 ? v : 0;
+        else if (!strcmp(key, "experience")) battle_mult_set(BM_EXP, v >= 0 && v <= 4 ? XP_OLD[v] : 100);   /* the retired row's key: the local default of the M3 multiplier */
         else if (!strcmp(key, "battle_info")) S.info = v != 0;
         else if (!strcmp(key, "always_coup_de_grace")) S.coup = v != 0;
         else if (!strcmp(key, "always_max_tension")) S.tension = v != 0;
@@ -178,7 +179,6 @@ int cheats_checked(int id) {
     case MI_CH_INF_MP: return S.inf_mp;
     case MI_CH_MAXSTATS: return S.max_stats;
     case MI_CH_FS0: case MI_CH_FS0 + 1: case MI_CH_FS0 + 2: return S.first == id - MI_CH_FS0;
-    case MI_CH_XP0: case MI_CH_XP0 + 1: case MI_CH_XP0 + 2: case MI_CH_XP0 + 3: case MI_CH_XP0 + 4: return S.xp == id - MI_CH_XP0;
     case MI_CH_INFO: return S.info;
     case MI_CH_COUP: return S.coup;
     case MI_CH_TENSION: return S.tension;
@@ -208,13 +208,9 @@ int cheats_action(int id, const char** msg) {
     case MI_CH_BANK: w32(0x020F6D44, 9999999); *msg = "Gold in the bank: 9,999,999"; return 1;
     case MI_CH_MEDALS: w32(0x020F6D50, 999); *msg = "Mini medals: 999"; return 1;
     case MI_CH_ITEMS99: *msg = items99(); return 1;
-    case MI_CH_XP0: case MI_CH_XP0 + 1: case MI_CH_XP0 + 2: case MI_CH_XP0 + 3: case MI_CH_XP0 + 4: {
-        static char m[80];
-        S.xp = id - MI_CH_XP0;
-        if (S.xp) snprintf(m, sizeof m, "Experience from battles x%d", XP_MULT[S.xp]); else snprintf(m, sizeof m, "Experience as usual");
-        *msg = m;
-        break;
-    }
+    case MI_CH_XP0: case MI_CH_XP0 + 1: case MI_CH_XP0 + 2: case MI_CH_XP0 + 3: case MI_CH_XP0 + 4:
+        *msg = "Experience multipliers moved: Cheats > All cheats and codes, the multiplier-exp entries (also while playing together)";
+        return 1;   /* the old row, retired into the M3 multipliers: the ids stay, never in a menu again */
     case MI_CH_FS0: case MI_CH_FS0 + 1: case MI_CH_FS0 + 2:
         S.first = id - MI_CH_FS0;
         *msg = S.first == 1 ? "The party always strikes first" : S.first == 2 ? "The enemies always strike first" : "First strikes as usual";
@@ -358,23 +354,10 @@ void wrap_battle_setup(Cpu* c) {
     wrap_battle_setup_orig(c);
 }
 
-/* Experience x2..x8 (#70, #75): func_ov023_021f5150 (r0 the results ctx, r2 = ctx + 0x5758, the
- * experience each of the 4 members gets, words) hands out a battle's rewards: each member's
- * amount goes onto the experience of the vocation played (char + 0x138 + 4 * [char + 0x950]),
- * then the gold. The amounts are multiplied in place before it runs, so the levels gained come
- * in this battle (they're worked out from the experience right after), and the results message,
- * which reads the same amounts, says what was really gained. Up to 9,999,999 each. */
-void wrap_battle_rewards_orig(Cpu* c);
-void wrap_battle_rewards(Cpu* c) {
-    if (on() && S.xp) {
-        uint32_t a = c->r[2];
-        for (int i = 0; i < 4; i++, a += 4) {
-            uint64_t v = (uint64_t)mem_read32(a) * (uint64_t)XP_MULT[S.xp];
-            mem_write32(a, v > 9999999u ? 9999999u : (uint32_t)v);
-        }
-    }
-    wrap_battle_rewards_orig(c);
-}
+/* Experience x2..x8 (#70, #75) - retired into the port plan's M3 battle
+ * multipliers (runtime/battle_mult.c, wrap_battle_mult_rewards on the same
+ * function): one entry point, the cheats mailbox (docs/PORTS.md, the M3
+ * arbitration record). */
 
 /* Monsters running away: func_ov024_021da670 (r0 ctx, r1 actor, r2 target, r3 action) carries out
  * a few self-targeted actions, Flee among them (action 225, the monsters' 917). A monster

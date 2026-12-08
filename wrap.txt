@@ -30,6 +30,36 @@ main 0208ec04 gathering_spots
 # 0x02171C98 child - in an overlay, both regions alike), so the checker's
 # other callers pass through. Off by default.
 main 0205e488 canvass_exchange
+# M3, battle multipliers (runtime/battle_mult.c): five percents (damage
+# dealt and taken, EXP, gold, drops) carried by the cheats mailbox, one
+# entry point shared with it (the M3 arbitration). The damage line is the
+# outermost of this function's chain (cheats' damage, challenges' toughdmg
+# below): the executor's call returns to 0x021EC7AC, where the wrap reads
+# the action's attacker and target from the executor's frame; the rewards
+# and gold lines scale what the battle hands out; the RNG and percentage
+# roller lines are gated on the drop function's call sites (0x021F4A08,
+# 0x021F4AD0, 0x021F47EC), so every other caller of the game's own RNG
+# passes through. At 100 (the default) each wraps only passes through.
+ov024 021e6a90 battle_mult_damage
+ov023 021f5150 battle_mult_rewards
+ov023 021f44d0 battle_mult_gold
+main 02032370 battle_mult_odds
+main 020742fc battle_mult_chance
+# M3, zoom indoors (runtime/zoom_indoors.c): the Zoom flight starter
+# (func_ov017_021acd30). The destination chooser's under-a-roof branch
+# calls it with the ceiling flag (return address 0x02165FE8, this fork's
+# own relocs); the wrap clears the flag there, which is the outdoor
+# branch's own call. Overlays never move, so one entry serves both
+# regions. Off by default.
+ov017 021acd30 zoom_indoors
+# M3, billboard quads (runtime/billboard_quads.c): NNS G3D's BBY node
+# command (RenderCommand_8, the European ROM's 0x020B5404) marks the
+# shape command that follows (RenderCommand_5, the European 0x020B4BFC),
+# which straightens the one slanted quad its shape draws. Main-module
+# entries, moved for the European ROM; both shifts land exactly on
+# DQ9Recompiled's documented sites. Off by default.
+main 020b53f4 billboard_node
+main 020b4bec billboard_shape
 # --- end fork ---------------------------------------------------------------
 
 # Draws one glyph of a font into a tiled text canvas (4 bits per pixel):
@@ -101,9 +131,9 @@ ov024 021e6a90 damage
 ov000 02165490 battle_setup
 # func_ov024_021da670: self-targeted actions, the monsters' Flee among them.
 ov024 021da670 self_action
-# func_ov023_021f5150: hands out a battle's rewards (r2: the experience each
-# member gets); the experience cheat multiplies the amounts first.
-ov023 021f5150 battle_rewards
+# func_ov023_021f5150: hands out a battle's rewards - the port plan's M3
+# multipliers wrap it now (battle_mult_rewards, the fork block at the
+# top): the Cheats menu's old Experience x2..x8 row is retired into it.
 
 # The cheats from DQIX-Enhanced-AR (by mogelpeter; runtime/lowexp.c, vanish.c, noflee.c, firststrike.c,
 # forcebtl.c, challenges.c): each does nothing unless its cheat is on. Two of these functions have

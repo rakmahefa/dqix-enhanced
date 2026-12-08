@@ -353,6 +353,15 @@ static uint32_t g_mod_nospell;
 #define MC_SWITCH_RANDBOSS 0x02F5A61Cu
 #define MC_SWITCH_NOABIL 0x02F5A628u
 uint32_t g_mod_noabil;
+/* Battle multipliers (the port plan's M3, runtime/battle_mult.c): 02F5A62C + 4 * row is one row's percent
+ * (100 = the game's own number; rows: damage dealt, damage taken, EXP, gold, drops), written by the
+ * "multiplier-*" live cheats (cheats/codes/multiplier-*.txt) - one entry point, this mailbox: the Cheats menu's old
+ * Experience x2..x8 row is retired into these (docs/PORTS.md, the M3 arbitration record). g_mod_mult is the frame half,
+ * set again every frame while a cheat is on, like the switches above; g_mult_local is the local default the old row's
+ * cheats.ini key loads (single player only, battle_mult_percent's rule). */
+uint32_t g_mod_mult[5];
+uint32_t g_mult_local[5];
+#define MC_SWITCH_MULT 0x02F5A62Cu
 static uint32_t g_tough_st[24]; static uint16_t g_tough_max[24], g_tough_mon[24];   /* the monsters done: battle stats, the maximum HP they got, which monster */
 static uint32_t mc_r32(uint32_t a) { uint32_t v; memcpy(&v, &g_main_ram[a & (MAIN_RAM_SIZE - 1)], 4); return v; }
 static uint16_t mc_r16(uint32_t a) { uint16_t v; memcpy(&v, &g_main_ram[a & (MAIN_RAM_SIZE - 1)], 2); return v; }
@@ -471,6 +480,11 @@ static int mc_write(void* u, uint32_t a, const void* in, size_t n) {
         if ((a & 0x0FFFFFFFu) == MC_SWITCH_TENSION) mc_lock_members(w & 0xF, 0); else mc_lock_members(0, w & 0xF);
         return 1;
     }
+    if ((a & 0x0FFFFFFFu) >= MC_SWITCH_MULT && (a & 0x0FFFFFFFu) < MC_SWITCH_MULT + 20u) {
+        uint32_t w = 0; if (n >= 4) memcpy(&w, in, 4); else if (n == 2) { uint16_t h; memcpy(&h, in, 2); w = h; }
+        g_mod_mult[((a & 0x0FFFFFFFu) - MC_SWITCH_MULT) >> 2] = w;   /* 100 = untouched */
+        return 1;
+    }
     if ((a & 0x0FFFFFFFu) == MC_SWITCH_REVIVE) { uint32_t w = 0; if (n >= 4) memcpy(&w, in, 4); mc_revive(w); return 1; }
     if (n == 4 && (a & 0x0FFFFFFFu) >= MC_LP_BASE && (a & 0x0FFFFFFFu) < MC_LP_BASE + 0x10000u) { uint32_t w; memcpy(&w, in, 4);
         if (w == 0xE3A00FFFu) w = (g_frame & 1) ? 0xE3A00003u : 0xE3A00002u;     /* movement speed x1.25: the game's speed is a whole number of half steps (x1 = 2, x1.5 = 3), so it alternates 2 and 3 every frame: 2.5 on average = x1.25 */
@@ -507,6 +521,7 @@ static void mc_forget_undo(int undo) {
     g_mod_vanish = 0;
     g_mod_tension = g_mod_coup = g_mod_combo = 0;
     g_mod_tough = g_mod_nospell = g_mod_randenc = g_mod_randboss = g_mod_noabil = 0;
+    memset(g_mod_mult, 0, sizeof g_mod_mult);
     lp_clear();
     g_vanish_armed = g_vanish_prev = 0;
 }
@@ -683,6 +698,7 @@ uint32_t mod_cheats_in(uint32_t v) {
     memset(g_mod_legstat, 0, sizeof g_mod_legstat);      /* and its legacy boss levels these */
     g_mod_tension = g_mod_coup = g_mod_combo = 0;        /* "Always high tension", "Always 4-hit combo" / "Coup de Grace always ready" set their members again below */
     g_mod_tough = g_mod_nospell = g_mod_randenc = g_mod_randboss = g_mod_noabil = 0;     /* the Challenges page's switches too */
+    memset(g_mod_mult, 0, sizeof g_mod_mult);            /* the multipliers' live cheats set them again while on */
     lp_clear();                                          /* the live code mods below set their sites again while they are on */
     g_vanish_armed = 0;
     int keys = (int)(v & 0xFFF);                         /* this console's buttons this frame: the same on every PC */

@@ -1,0 +1,7 @@
+# name: Battle multiplier: gold x2
+# mode: always
+# category: Battle
+# about: Battles give 2x the gold. Turn on only one gold multiplier. Works with friends too: it travels in the input stream, so every PC applies the same one at the same frame.
+# The address is not memory: mods (runtime/mod_cheats.c) takes it as the battle multipliers' switch
+# (the port plan's M3, runtime/battle_mult.c; the value is a percent, 100 = the game's own number).
+02F5A638 000000C8

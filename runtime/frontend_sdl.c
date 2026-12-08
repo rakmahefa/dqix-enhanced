@@ -42,6 +42,8 @@
 #include "skip_text.h"
 #include "gathering_spots.h"
 #include "canvass_exchange.h"
+#include "zoom_indoors.h"
+#include "billboard_quads.h"
 #include "research.h"
 #include "frontend.h"
 #include "gl_render.h"
@@ -804,6 +806,8 @@ static void settings_load(void) {
         else if (!strcmp(key, "skip_text")) skip_text_set(atoi(val) != 0);   /* Game > Skip text (M2; experimental, off while it is) */
         else if (!strcmp(key, "gathering_spots")) gathering_spots_set(atoi(val) != 0);   /* Game > Keep gathering spots (M2; experimental) */
         else if (!strcmp(key, "canvass_grace")) canvass_grace_set(atoi(val) != 0);   /* Game > Tag-mode exchange grace (M2; experimental) */
+        else if (!strcmp(key, "zoom_indoors")) zoom_indoors_set(atoi(val) != 0);   /* Game > Zoom indoors (M3; experimental) */
+        else if (!strcmp(key, "billboard_quads")) billboard_quads_set(atoi(val) != 0);   /* Game > Billboard quads (M3; experimental) */
         else if (!strcmp(key, "fullscreen")) g_fullscreen = atoi(val) != 0;
         else if (!strcmp(key, "dslite_filter")) g_opt.lcd = atoi(val) != 0;
         else if (!strcmp(key, "lcd_colors")) g_opt.lcd_color = atoi(val) != 0;
@@ -925,6 +929,10 @@ static void settings_save(void) {
     fprintf(f, "gathering_spots = %d\n", gathering_spots_enabled());
     fprintf(f, "# tag-mode exchange grace: the guest card's last frame goes out before the link ends (0 or 1, experimental)\n");
     fprintf(f, "canvass_grace = %d\n", canvass_grace_enabled());
+    fprintf(f, "# zoom indoors: Zoom and the chimaera wing work under a roof too (0 or 1, experimental)\n");
+    fprintf(f, "zoom_indoors = %d\n", zoom_indoors_enabled());
+    fprintf(f, "# billboard quads: upright sprite models straighten to face the camera (0 or 1, experimental)\n");
+    fprintf(f, "billboard_quads = %d\n", billboard_quads_enabled());
     fprintf(f, "# 0 or 1 (F11)\n");
     fprintf(f, "fullscreen = %d\n", g_fullscreen);
     fprintf(f, "# DS Lite screen filter (F6) and its parts: 0 or 1; backlight: low, medium, high, max\n");
@@ -1614,7 +1622,7 @@ static void report_display(const char* dir) {
         "single_screen", "small_screen_corner", "small_screen_size", "small_screen_hidden", "small_screen_opacity", "swap_screens",
         "second_window", "second_window_fullscreen", "walk_any_direction", "fullscreen", "dslite_filter", "lcd_colors", "pixel_grid",
         "motion_blur", "backlight", "screen_gap", "console", "console_color", "integer_scaling", "actual_size", "monitor_width_mm",
-        "skip_intros", "skip_text" };
+        "skip_intros", "skip_text", "billboard_quads" };
     char path[400]; snprintf(path, sizeof path, "%s/display.txt", dir);
     FILE* out = fopen(path, "w");
     if (!out) return;
@@ -2505,6 +2513,10 @@ static void menu_sync(void) {
     menu_check(MI_GATHERING_SPOTS, gathering_spots_enabled());
     menu_enable(MI_CANVASS_GRACE, canvass_grace_enabled());      /* experimental, the Journal's rule (M2) */
     menu_check(MI_CANVASS_GRACE, canvass_grace_enabled());
+    menu_enable(MI_ZOOM_INDOORS, zoom_indoors_enabled());        /* experimental, the Journal's rule (M3) */
+    menu_check(MI_ZOOM_INDOORS, zoom_indoors_enabled());
+    menu_enable(MI_BILLBOARD_QUADS, billboard_quads_enabled());  /* experimental, the Journal's rule (M3) */
+    menu_check(MI_BILLBOARD_QUADS, billboard_quads_enabled());
     menu_check(MI_SAVE_SAFE, safe_save_enabled());              /* experimental, off by default */
     menu_enable(MI_SAVE_ROLLBACK, safe_save_enabled());        /* ...and roll-back needs the copies it makes */
     {   int p = preset_current();                                 /* Presets: the one these settings match (none: changed by hand) */
@@ -4148,6 +4160,18 @@ static void do_action(int id) {
         settings_save();
         notice("Tag-mode exchange grace: %s", canvass_grace_enabled() ?
               "on - the guest card's last frame goes out before the link ends" : "off - the link ends as soon as the game sees all sent");
+        break;
+    case MI_ZOOM_INDOORS:
+        zoom_indoors_set(!zoom_indoors_enabled());
+        settings_save();
+        notice("Zoom indoors: %s", zoom_indoors_enabled() ?
+              "on - Zoom and the chimaera wing take the party out from under a roof too" : "off - a roof still blocks them, as on the DS");
+        break;
+    case MI_BILLBOARD_QUADS:
+        billboard_quads_set(!billboard_quads_enabled());
+        settings_save();
+        notice("Billboard quads: %s", billboard_quads_enabled() ?
+              "on - upright sprite models face the camera, not slanted" : "off - the sprites stand as on the DS");
         break;
     case MI_OUTLINE0: case MI_OUTLINE0 + 1: case MI_OUTLINE0 + 2:
         g_gl_outline = id == MI_OUTLINE0 ? 1 : id == MI_OUTLINE0 + 1 ? 2 : 0;

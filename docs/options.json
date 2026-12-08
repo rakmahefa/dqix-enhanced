@@ -662,6 +662,28 @@
    "affects_picture": false,
    "menu_label": "&Safer saves: every save also kept in save-backups (experimental)",
    "note": "DQIX-Modern ships autosave with backups; recreated here as the M4 small item (M4.4). The save chip's write becomes atomic (a temporary file, flushed, renamed over the save: never half a save on the disk), every save the game writes is copied to save-backups once it has settled for three quiet seconds (the newest ten kept), and Game > Save file > Roll back restores any copy through the same validation the Import uses (tests/saves proves the atomic write, the rotation, the quiet rule and the off behaviour). The game's own save format is untouched. Known gap: the copies' cost is measured on this container's filesystem (docs/PERF.md), a local disk's fsync will differ; the rollback screen has no corpus capture (it needs a window, like the rest of the corpus re-capture)."
+  },
+  {
+   "id": "zoom_indoors",
+   "settings_key": "zoom_indoors",
+   "default": "0",
+   "maturity": "experimental",
+   "interacts_with": [],
+   "rollback": "set to 0: the wrap only passes through and a roof still blocks Zoom and the chimaera wing, as on the DS",
+   "affects_picture": false,
+   "menu_label": "&Zoom indoors: Zoom and the chimaera wing work under a roof too (experimental)",
+   "note": "The port plan's M3 (docs/PORTS.md): DQ9Recompiled's zoom indoors, translated onto the call both branches of the game's own chooser make (runtime/zoom_indoors.c) - the under-a-roof call of the flight starter carries the ceiling flag, and the wrap clears it at that call only, which is the outdoor branch's own call. Places where the game does not let them work at all stay as they are."
+  },
+  {
+   "id": "billboard_quads",
+   "settings_key": "billboard_quads",
+   "default": "0",
+   "maturity": "experimental",
+   "interacts_with": [],
+   "rollback": "set to 0: the wraps only pass through and the upright sprites stand slanted, as on the DS",
+   "affects_picture": true,
+   "menu_label": "&Billboard quads: upright sprites face the camera, not slanted (experimental)",
+   "note": "The port plan's M3 (docs/PORTS.md): DQ9Recompiled's billboard quads, on the two SDK command entries this fork's own map names (runtime/billboard_quads.c) - the BBY node command marks the next shape, whose command straightens the one slanted quad its shape draws, in place, before the game sends it. Their port runs unconditionally; this fork's options model wants the switch."
   }
  ],
  "features": [
@@ -794,6 +816,28 @@
     "docs/MODS.md"
    ],
    "note": "The recompiler translates the hack's own code; every call that differs is listed in build/region/mismatches.txt (tools/region.py). What changes the picture is whatever the hack changes - it is the player's own ROM, so no report can keep it. Known gap: no hack ROM can be shipped or tested here; Enhanced's hooks (widescreen, HD text, transmog) may not match a hack that changes a hooked function (docs/MODS.md)."
+  },
+  {
+   "id": "battle_multipliers",
+   "maturity": "experimental",
+   "default": "off (Cheats > All cheats and codes, the multiplier-* entries; 100 percent = the game's own number)",
+   "interacts_with": [
+    "rom_hacks"
+   ],
+   "rollback": "switch the multiplier cheat off (the live-cheat list keeps it off at the next start; upstream's own exp-x*/gold-x* code mods are separate files and untouched)",
+   "affects_picture": false,
+   "menu_items": [
+    "MI_AR_ALL",
+    "MI_AR_BATTLE"
+   ],
+   "code_files": [
+    "runtime/battle_mult.c",
+    "runtime/mod_cheats.c",
+    "cheats/codes/multiplier-exp-x2.txt",
+    "cheats/codes/multiplier-drops-x2.txt"
+   ],
+   "note": "The port plan's M3 (docs/PORTS.md): DQ9Recompiled's five battle multipliers, arbitrated onto the cheats mailbox - one entry point (the M3 bar): the values travel in the session's input stream, so every PC applies the same one at the same frame, and the Cheats menu's old Experience x2..x8 row is retired into them (its cheats.ini key still loads, as the single-player local default). Upstream's exp-x2/x4/x8 and gold-x2/x4/x8 code mods patch the multiply in the battle setup instead; with one of those on too, the two multiply on top of each other - the interaction matrix records the pair. Known deviations from their port (REVIEW.md): the EXP scale lands at the rewards function's entry (this fork's own documented seam, cap 9,999,999), not at the battle control block; the boss-item chance is answered as a hit or a miss rather than scaled in place.",
+   "menu_absent_reason": "the live-cheat lists (Cheats > All cheats and codes / Battle cheats) name the multipliers at runtime from game/cheats/catalog.txt; their entries are the cheats/codes/multiplier-*.txt files, not the C menu"
   }
  ],
  "experimental_decisions": [
@@ -905,6 +949,35 @@
     "The atomic write's cost measured on real hardware (a local SSD and a spinning disk) and recorded in docs/PERF.md.",
     "One cycle of hosted play with the option on (the copies rotate, roll-back restores, no corrupted save in a bug report).",
     "A corruption drill recorded in docs/RELEASE.md: a half-written save from the option-off path cannot be produced with the option on (the .tmp never becomes the save except whole)."
+   ]
+  },
+  {
+   "option": "zoom_indoors",
+   "decision": "ship experimental, off by default (the port plan's M3)",
+   "why": "The two call sites of the flight starter are proven in this fork's own relocs, and which one carries the ceiling flag is DQ9Recompiled's documented reverse engineering of the chooser - cross-read, but none of it has been watched on a real ROM: the wrap could steer a flight the game never meant.",
+   "exit_criteria": [
+    "One Zoom from under a roof with the option on, on a real ROM: the party arrives at the destination, no ceiling message, and the outdoor places behave exactly as before.",
+    "One chimaera wing used under a roof: the same.",
+    "One place where the game refuses Zoom at all: still refused with the option on."
+   ]
+  },
+  {
+   "option": "billboard_quads",
+   "decision": "ship experimental, off by default (the port plan's M3)",
+   "why": "The two command entries are this fork's own SDK-named map (the region shift lands exactly on DQ9Recompiled's sites), and the render-state and shape-dictionary walk is their documented reverse engineering - but the quad it straightens has not been watched on a real ROM, and a wrong walk rewrites model data the game is about to draw.",
+   "exit_criteria": [
+    "One church torch (and each other BBY sprite of the game's maps) with the option on, on a real ROM: upright and facing the camera, no other model changed.",
+    "The golden capture on a GL machine with a ROM, before and after: only the intended quad's pixels differ."
+   ]
+  },
+  {
+   "option": "battle_multipliers",
+   "decision": "ship experimental, carried by the live-cheat lists (the port plan's M3 arbitration: one entry point, the cheats mailbox)",
+   "why": "The five seams are proven in this fork's own map and relocs (the executor's call, the rewards and gold-share functions, the drop rolls' call sites), and the scale rules are DQ9Recompiled's documented ones - but none of it has been watched on a real ROM, and a wrong caller gate or offset would scale a number the game never meant to scale.",
+   "exit_criteria": [
+    "One battle with each of the five multipliers on, on a real ROM: the damage, experience, gold and drops scale as chosen, and a heal or a confused ally's hit keeps its value.",
+    "One battle with a multiplier cheat on in a session of two machines: both machines' battles agree (the values travel in the input stream).",
+    "Upstream's own exp-x2 code mod with the port's experience x2 off: x2 exactly as before (the code mods untouched)."
    ]
   }
  ],
