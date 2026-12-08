@@ -463,8 +463,14 @@ half-shipped.
       and `dev` as well as `main`/`stable` — the repository is public, so the
       cost is queue time, and the alternative was discovering a macOS break
       at release time; reason recorded in `docs/RELEASE.md` §"The macOS
-      decision". The release pipeline's own addition this milestone — the
-      source archive — costs one 1.7 s packaging step on the build job.)_
+      decision". The decision paid for itself on its first run: macOS CI run
+      #1 on `dev` failed — the workflow still syntax-checked
+      `tools/build-game.sh`, deleted in this fork, so it had been broken
+      here invisibly since cycle 1 — fixed to `tools/play.sh`, the workflow
+      moved to `shared` with the reason in the ownership map and the conflict
+      budget, and the failure is the first macOS evidence row in the log.
+      The release pipeline's own addition this milestone — the source
+      archive — costs one 1.7 s packaging step on the build job.)_
 - [x] **Release.** `make release` per architecture, artifact contract green,
       clean-machine install on x86_64 and arm64, checksums published, the
       relay/version decisions applied.

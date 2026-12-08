@@ -209,6 +209,14 @@ minutes cost nothing; the price is queue time on every push, which the
 re-measured local budget numbers above say is minutes, and the alternative
 was learning about a macOS break when the release branch builds.
 
+The decision paid for itself on its first run: run #1 on `dev` (2026-12-08)
+failed at its syntax check — the workflow still checked
+`tools/build-game.sh`, which this fork deleted in cycle 1, so the step had
+been broken on every fork tree and invisible because the workflow never ran
+on a fork branch. Fixed to `tools/play.sh` (the same check the other
+workflows run); the workflow is declared `shared` in the ownership map with
+the reason, so the next upstream merge resolves it deliberately.
+
 Flakiness policy: a check that fails without a code change is quarantined with
 an issue and removed from the required set; it is not silently retried. No
 retry loops are configured in either workflow.

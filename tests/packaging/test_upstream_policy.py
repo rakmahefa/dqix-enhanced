@@ -80,6 +80,7 @@ class UpstreamPolicyTests(unittest.TestCase):
             shared,
             [
                 ".github/workflows/linux-release.yml",
+                ".github/workflows/macos-ci.yml",
                 ".gitignore",
                 "Makefile",
                 "README.md",

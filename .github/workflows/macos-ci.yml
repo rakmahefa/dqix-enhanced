@@ -22,7 +22,7 @@ jobs:
   build:
     # No ROM in CI: this checks that the recompiler's output is right on this
     # CPU and that the whole runtime compiles. The game itself is built on the
-    # player's Mac from their own ROM (tools/build-game.sh).
+    # player's Mac from their own ROM (the root Makefile, per the README).
     name: Recompiler tests and runtime build (macOS ${{ matrix.arch }})
     strategy:
       fail-fast: false
@@ -54,7 +54,7 @@ jobs:
       - name: Check Python and shell syntax
         run: |
           python -m compileall -q recomp tools tests
-          sh -n tools/build-game.sh
+          sh -n tools/play.sh
 
       - name: Run recompiler semantic tests
         # the native side is compiled with "gcc", which on macOS is Apple clang

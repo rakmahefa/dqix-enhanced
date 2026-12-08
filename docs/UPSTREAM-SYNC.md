@@ -46,6 +46,9 @@ algorithm.
 Only the `shared` paths listed in `docs/OWNERSHIP.md` may conflict:
 
 - `Makefile`, `README.md`, `.gitignore`, `.github/workflows/linux-release.yml`
+- `.github/workflows/macos-ci.yml` (moved to `shared` at M5: the workflow now
+  runs on `upstream-dev`/`dev` — the macOS decision, `docs/RELEASE.md` — and
+  syntax-checks `tools/play.sh` because this fork deleted `tools/build-game.sh`)
 - `runtime/frontend_sdl.c`, `runtime/menu_items.c`
 - `runtime/relay.c` (moved to `shared` at the v36.5 merge: its fork edits —
   the `tests/relay_bench` `COALESCE_MS` knob and the `ws_recv` hardening —

@@ -102,7 +102,7 @@ RULES: list[tuple[str, str, str]] = [
     ("tests/gpu3d/**", "upstream", "3D pipeline test"),
     ("tests/verify_decode.py", "upstream", "decoder check"),
     ("tools/**", "upstream", "build, ROM and player-facing tools"),
-    (".github/workflows/macos-ci.yml", "upstream", "macOS recompiler and runtime build"),
+    (".github/workflows/macos-ci.yml", "shared", "macOS recompiler and runtime build; this fork runs it on upstream-dev/dev (M5) and checks tools/play.sh after the build-game.sh deletion"),
     (".github/workflows/recomplauncher-zips.yml", "upstream", "RecompLauncher zips for stable releases"),
     (".github/ISSUE_TEMPLATE/**", "upstream", "bug report template"),
     ("rom/README.txt", "upstream", "where the player's ROM goes"),

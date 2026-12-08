@@ -7,8 +7,8 @@ exactly one category, declared in `tools/ownership.py` and checked by
 
 | Category | Meaning | Paths |
 |---|---|---|
-| `upstream` | consumed from the base project; edits must be additive, marked and listed here | 418 |
-| `shared` | base-project file this fork edits on purpose — the only files allowed to conflict in a sync | 11 |
+| `upstream` | consumed from the base project; edits must be additive, marked and listed here | 417 |
+| `shared` | base-project file this fork edits on purpose — the only files allowed to conflict in a sync | 12 |
 | `fork` | this fork's own file; upstream has no equivalent | 47 |
 | `deleted-upstream` | deliberately removed and must stay removed | 0 tracked (none, by design; see below) |
 | **total** | | **476** |
@@ -83,7 +83,7 @@ with no match fails the check, as does a deleted path that returns.
 | `tests/gpu3d/**` | `upstream` | 3D pipeline test |
 | `tests/verify_decode.py` | `upstream` | decoder check |
 | `tools/**` | `upstream` | build, ROM and player-facing tools |
-| `.github/workflows/macos-ci.yml` | `upstream` | macOS recompiler and runtime build |
+| `.github/workflows/macos-ci.yml` | `shared` | macOS recompiler and runtime build; this fork runs it on upstream-dev/dev (M5) and checks tools/play.sh after the build-game.sh deletion |
 | `.github/workflows/recomplauncher-zips.yml` | `upstream` | RecompLauncher zips for stable releases |
 | `.github/ISSUE_TEMPLATE/**` | `upstream` | bug report template |
 | `rom/README.txt` | `upstream` | where the player's ROM goes |
