@@ -41,6 +41,7 @@ RULES: list[tuple[str, str, str]] = [
 
     # this fork's own files
     ("MILESTONES.md", "fork", "the port plan and evidence log"),
+    ("session_handoff.md", "fork", "launcher UI/UX session handoff: the Continue-button diagnosis, what is done, what remains"),
     ("docs/PORTS.md", "fork", "the DQ9Recompiled feature map: what gets ported, in which wave, what is struck with a dated reason (the port plan's M1)"),
     ("runtime/skip_intros.c", "fork", "skip intros (the port plan's M1): the wrap around the game's own boot sequence, steering it onto the soft-reset path past the logos and the opening movie"),
     ("runtime/skip_intros.h", "fork", "skip intros' API (the port plan's M1)"),

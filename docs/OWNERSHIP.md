@@ -7,11 +7,11 @@ exactly one category, declared in `tools/ownership.py` and checked by
 
 | Category | Meaning | Paths |
 |---|---|---|
-| `upstream` | consumed from the base project; edits must be additive, marked and listed here | 415 |
+| `upstream` | consumed from the base project; edits must be additive, marked and listed here | 423 |
 | `shared` | base-project file this fork edits on purpose — the only files allowed to conflict in a sync | 14 |
-| `fork` | this fork's own file; upstream has no equivalent | 89 |
+| `fork` | this fork's own file; upstream has no equivalent | 90 |
 | `deleted-upstream` | deliberately removed and must stay removed | 0 tracked (none, by design; see below) |
-| **total** | | **518** |
+| **total** | | **527** |
 
 ## Rules
 
@@ -26,6 +26,7 @@ with no match fails the check, as does a deleted path that returns.
 | `.github/workflows/*appimage*` | `deleted-upstream` | former AppImage workflow |
 | `ROADMAP.md` | `deleted-upstream` | upstream roadmap removed: this fork plans by milestones (MILESTONES.md), so it must not come back |
 | `MILESTONES.md` | `fork` | the port plan and evidence log |
+| `session_handoff.md` | `fork` | launcher UI/UX session handoff: the Continue-button diagnosis, what is done, what remains |
 | `docs/PORTS.md` | `fork` | the DQ9Recompiled feature map: what gets ported, in which wave, what is struck with a dated reason (the port plan's M1) |
 | `runtime/skip_intros.c` | `fork` | skip intros (the port plan's M1): the wrap around the game's own boot sequence, steering it onto the soft-reset path past the logos and the opening movie |
 | `runtime/skip_intros.h` | `fork` | skip intros' API (the port plan's M1) |
