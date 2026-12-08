@@ -356,10 +356,10 @@ half-shipped.
 
 | Entry | Feature | Indication — tag · what it is · how it ships |
 |---|---|---|
-| M4.1 | Journal | `[local]` · quests, party progress, vocations, alchemy known recipes / missing ingredients, items · pure UI over game state; highest player value; the flagship candidate |
+| ~~M4.1~~ | Journal — **shipped this cycle** (the log below: hosted green on `12dec29`; the known-recipes filter rides the next cycle, see its note in `docs/options.json`) | `[local]` · quests, party progress, vocations, alchemy known recipes / missing ingredients, items · pure UI over game state; highest player value; the flagship candidate |
 | M4.2 | Minimap markers | `[local]` · chests, pots, quest givers, grotto chest ranks; interior maps drawn from collisions · rides the map screen the runtime already composes |
 | M4.3 | Faster battles | `[local]` · x2/x3/x4 during the turn only, automatic victory messages · a timing control: matrix cell with fast forward, Classic untouched when off |
-| M4.4 | Safer saves | `[local]` · atomic writes, backups, optional autosave · the DS's own save format kept; import and rollback each proven |
+| ~~M4.4~~ | Safer saves — **shipped this cycle as the small item** (the log below; the boat's reason is with the pick) | `[local]` · atomic writes, backups, optional autosave · the DS's own save format kept; import and rollback each proven |
 | M4.5 | PC interface translations | `[local]` · the port's own interface — menu bar, in-game menu, windows, messages — one file per language keyed by the exact English string, with a lang checker · only if we commit to maintaining them |
 | M4.6 | Modern windows / battle HUD style | `[local]` · their flagship rework, recreated in our renderer · spike first — one window style on one menu, draw cost measured, Classic untouched — then widens screen by screen |
 
@@ -434,9 +434,17 @@ half-shipped.
       fallback proof (`tests/saves`: the off path's bytes, the failed-write
       untouched original, the rotation's respect for the player's files,
       the quiet rule) and the player path in `README.md`.)_
-- [ ] **Close the register:** each shipped entry struck with its evidence
+- [x] **Close the register:** each shipped entry struck with its evidence
       link in the log below; every unshipped entry keeps its rank, tag and
       indication — the register rolls into the next cycle unchanged.
+      _(2026-12-08: `M4.1` and `M4.4` are struck above with their evidence
+      (Checks run #21, Rakmahefa Matrix run #17, both green on the M4 head
+      `12dec29`; the six marks of each entry are itemised in its own box
+      above). `M4.2` Minimap markers, `M4.3` Faster battles, `M4.5` PC
+      interface translations and `M4.6` Modern windows keep their rank, tag
+      and indication unchanged — they roll into the next cycle's M4, with the
+      boat-steering note (this cycle's pick record) as the first thing to
+      re-test on a machine that has a ROM.)_
 
 ## M5 — Consolidate, CI and distribution (always last)
 
@@ -497,6 +505,6 @@ compatible save · `[blocked: visual]` needs GL evidence ·
 | M2 | relay and telemetry decisions recorded and applied | docs/RELEASE.md: own relay (release-gated deployment task for rakmahefa), player count on by default against the fork's own relay, research mode kept opt-in and documented; `DQIX_RELAY_URL` empty until deployed | 2026-12-07 |
 | M2 | hosted checks green on the M2 merge head | Checks run #15 on `dev` @ `bd67246` 29 s and Checks run #16 on `upstream-dev` @ `3bc7ab2` 26 s; Rakmahefa Matrix run #12 on `dev` @ `bd67246` 1 min 48 s (Linux x86_64 payload + launcher on the merged tree) and run #11 on `upstream-dev` 2 min 01 s — all success (budgets: 10 min checks, 45 min build) | 2026-12-07 |
 | M3 | options model + matrix + corpus after the merge | `docs/options.json`: 43 options + `features` (7 entries, each with maturity/default/interactions/rollback and a code anchor: menu ids, menu labels, code files) + `player_count`/`research_mode` as full entries; `tools/options_model.py` checks the features (menu labels, enum ids, code files, generated table) and `tests/packaging` fails until the nine merge items are modelled; interaction matrix +3 cells with code paths (cheats × session, presets × single_screen, chat × open rooms); corpus +3 cases and +2 matrix cells (the v35.1 default migration asserted `crc_equal`, the Classic preset filter `crc_equal_postprocess`); `make test` green (43 options / 7 features, semantics 2×48,000 checks, 41 packaging tests, 2 designed skips), `make launcher` green and warning-clean (incremental 4.2 s; clang 18 + SDL2 dev restored into a local prefix after the container recycled them away), `make golden-check` designed skip exit 2 (corpus capture blocked: no ROM/display here — the release-gate re-capture and every promotion gap are recorded in the M3 notes); hosted: Checks run #18 green on `dev` @ `f4c9769` (26 s) and Rakmahefa Matrix run #14 green on the same head (Linux x86_64 payload + launcher on the consolidated tree, 2 min 11 s) — 13 of 13 dev checks runs to date success | 2026-12-07 |
-| M4 | flagship + small item, measured cost | | |
+| M4 | flagship + small item, measured cost | **Journal** (M4.1, `runtime/journal.c`): quests/party/alchemy/items/bag/records out of the save-chip image and the player's cartridge, in the in-game menu's own screens; **Safer saves** (M4.4, `runtime/safe_save.c`): the atomic write, the rolling copies (newest ten), the three-quiet-seconds snapshot and Roll back. Both experimental and off by default (`journal`/`safe_saves`), each with its decision and exit criteria (`docs/options.json`, 45 options); matrix cells `journal × the game's language`, `journal × Classic`, `safe_saves × save_slots`, `safe_saves × Classic` (`docs/OPTIONS.md`); corpus cases `journal_closed` and `safe_saves_crc` with their `crc_equal` cells (capture behind the same ROM/display gate as the M3 re-capture); measured cost in `docs/PERF.md` (the journal: a menu screen, not a frame cost; the atomic write 0.08 ms vs the old path 0.25 ms on this container's fsync-cheap filesystem, caveat recorded); proofs without the game: `tests/journal` (a crafted save + a crafted ROM + a scripted window, 60+ assertions, in `make test` via `tests/packaging/test_journal.py`) and `tests/saves` (atomicity, rotation, the quiet rule, the off path's bytes, via `tests/packaging/test_saves.py`); local `make test` green (48,000 semantic checks × 2, 47 packaging tests) and `make launcher` green (27 s clean, `--version` answers); the M4 review records the GPC2 discrepancy (`transmog_items.c` vs `rom_text.py`) with its unblock; hosted: **Checks run #21 green on `dev` @ `12dec29` (40 s)** and **Rakmahefa Matrix run #17 green on the same head (2 min 22 s: verify + Linux x86_64 payload + launcher + release archive)** — 15 of 15 dev checks runs to date success | 2026-12-08 |
 | M5 | release artifacts, checksums, clean-machine install | | |
 | M5 | CI budgets after the merge | | |
