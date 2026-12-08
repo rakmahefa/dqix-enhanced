@@ -208,22 +208,24 @@ the newest work)
 
 | Your computer | Take this | What it is |
 |---|---|---|
-| Linux (x86_64 or ARM64) | `DQIX-Enhanced-<version>-Linux-<arch>.tar.gz`, with `SHA256SUMS-Linux-<arch>.txt` beside it, from the [releases page](https://github.com/rakmahefa/dqix-enhanced/releases) | the launcher and its payload: the product this project ships |
+| Linux (x86_64 or ARM64) | two files from the [releases page](https://github.com/rakmahefa/dqix-enhanced/releases): `DQIX-Enhanced-<version>-Linux-<arch>.tar.gz` **and** `DQIX-Enhanced-<version>-source.tar.gz` — the same version, with their `SHA256SUMS` files beside them | the launcher with its SDL2 payload (the product), plus the source snapshot that builds the game — both extract into one `DQIX-Enhanced` folder |
 | Windows 10 or 11 (64-bit) | `DQIX-Enhanced-<version>-Windows-x64.zip` from the [releases page](https://github.com/rakmahefa/dqix-enhanced/releases) | the project source, built on your PC by `Install Dragon Quest IX.bat` — not the Linux launcher |
 | macOS | the repository's source snapshot | build from source; experimental |
 
-Only the Linux archive is the launcher artifact. The other downloads are
-source snapshots that build the game on your machine, because there is no
-packaged launcher for those systems yet. None of them contain the game or a
-ROM.
+Only the two Linux downloads together are the launcher artifact: the product
+archive carries the program and SDL2, the source archive (identical on every
+architecture, downloaded once) carries the build materials. The launcher
+refuses to build without it and says so. The other downloads are source
+snapshots that build the game on your machine, because there is no packaged
+launcher for those systems yet. None of them contain the game or a ROM.
 
 ## Getting started
 
 ### Linux (x86_64 and ARM64)
 
-Download the Linux release archive from the [DQIX Enhanced releases page](https://github.com/rakmahefa/dqix-enhanced/releases), extract it, and run `./DQIX-Enhanced/dqix-launcher`. The launcher follows five steps: choose your own `.nds` ROM, check the tools, select a workspace, build, and play.
+Download the two Linux files from the [DQIX Enhanced releases page](https://github.com/rakmahefa/dqix-enhanced/releases) — the archive matching your architecture and the source archive, both with the same version — and extract the two into the same folder (both carry a `DQIX-Enhanced` directory; they merge). Then run `./DQIX-Enhanced/dqix-launcher`. The launcher follows five steps: choose your own `.nds` ROM, check the tools, select a workspace, build, and play.
 
-The release contains the launcher, project source and SDL2 runtime. Python 3, PyYAML, a C compiler, GNU Make and OpenGL development headers are system prerequisites; the Tools page can install them on supported Debian/Ubuntu, Fedora and Arch-family distributions. The launcher saves the complete build output to `log.txt` in the workspace root and provides a **Copy log** button. Your workspace, ROM copy, game, log and saves stay on your computer.
+The product archive contains the launcher and the SDL2 runtime; the source archive contains the project source that builds the game. Python 3, PyYAML, a C compiler, GNU Make and OpenGL development headers are system prerequisites; the Tools page can install them on supported Debian/Ubuntu, Fedora and Arch-family distributions. The launcher saves the complete build output to `log.txt` in the workspace root and provides a **Copy log** button. Your workspace, ROM copy, game, log and saves stay on your computer.
 
 ### Windows
 

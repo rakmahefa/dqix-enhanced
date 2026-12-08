@@ -100,6 +100,7 @@ jobs:
           python3 tools/launcher/payload.py \
             --repo "$GITHUB_WORKSPACE" \
             --out "$GITHUB_WORKSPACE/build/payload" \
+            --source-out "$GITHUB_WORKSPACE/build/source" \
             --version "$VERSION"
 
       - name: Compile native launcher
@@ -125,11 +126,12 @@ jobs:
       - name: Run packaging, payload and screenshot tests
         env:
           DQIX_PAYLOAD_DIR: ${{ github.workspace }}/build/payload
+          DQIX_SOURCE_DIR: ${{ github.workspace }}/build/source
           DQIX_LAUNCHER_SCREENSHOTS: ${{ github.workspace }}/build/launcher-screenshots
         run: python3 -m unittest discover -s tests/packaging -v
 
       - name: Package launcher and payload release archive
-        run: make release PAYLOAD="$GITHUB_WORKSPACE/build/payload"
+        run: make release PAYLOAD="$GITHUB_WORKSPACE/build/payload" SOURCE="$GITHUB_WORKSPACE/build/source"
 
       - name: Upload Linux release archive
         if: always()
@@ -137,8 +139,22 @@ jobs:
         with:
           name: dqix-linux-${{ matrix.arch }}
           path: |
-            build/release/DQIX-Enhanced-*.tar.gz
-            build/release/SHA256SUMS-Linux-*.txt
+            build/release/DQIX-Enhanced-*-Linux-${{ matrix.arch }}.tar.gz
+            build/release/SHA256SUMS-Linux-${{ matrix.arch }}.txt
+          if-no-files-found: warn
+          retention-days: 14
+          compression-level: 0
+
+      # The source archive is architecture-independent: build it on every
+      # runner, but upload it once, so the publish job sees exactly one copy.
+      - name: Upload the source archive
+        if: always() && matrix.arch == 'x86_64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dqix-linux-source
+          path: |
+            build/release/DQIX-Enhanced-*-source.tar.gz
+            build/release/SHA256SUMS-source.txt
           if-no-files-found: warn
           retention-days: 14
           compression-level: 0
@@ -172,7 +188,8 @@ jobs:
         run: |
           mkdir -p release
           find artifacts -type f -name 'DQIX-Enhanced-*.tar.gz' -exec cp {} release/ \;
-          test "$(find release -maxdepth 1 -name '*.tar.gz' | wc -l)" -eq 2
+          # two architecture products + the one source archive
+          test "$(find release -maxdepth 1 -name '*.tar.gz' | wc -l)" -eq 3
           cd release
           sha256sum ./*.tar.gz > SHA256SUMS.txt
           cat SHA256SUMS.txt

@@ -185,7 +185,7 @@ public:
             m_log.clear();
         }
         if (m_source.empty())
-            addLog("ERROR: The source payload was not found beside the launcher.");
+            addLog("ERROR: The game source was not found beside the launcher. Extract the source archive (DQIX-Enhanced-<version>-source.tar.gz) from the same release into this folder, then check Tools.");
     }
 
     ~Launcher() {
@@ -543,8 +543,8 @@ private:
     void startBuild() {
         if (m_buildRunning) return;
         if (m_source.empty()) {
-            setError("The source payload is missing. Reinstall or re-extract the Linux release.");
-            addLog("ERROR: source payload is missing.");
+            setError("The game source is missing. Extract the source archive (DQIX-Enhanced-<version>-source.tar.gz) from the same release into this folder, or place a repository checkout beside the launcher.");
+            addLog("ERROR: game source is missing.");
             return;
         }
         std::error_code romError;
@@ -877,6 +877,14 @@ private:
 
     void drawToolsPage() {
         drawSectionTitle("Tools on this computer", "Python 3 and PyYAML are provided by your Linux distribution. The release carries SDL2; your system supplies a C compiler, GNU Make and OpenGL development headers.");
+        if (m_source.empty()) {
+            ImGui::TextColored(kWarn, "Game source: missing.");
+            ImGui::TextWrapped(
+                "This archive carries the launcher and SDL2 only. Download the source archive "
+                "(DQIX-Enhanced-<version>-source.tar.gz) from the same release, extract it beside this "
+                "launcher (both extract into the DQIX-Enhanced folder), and the game source will be found here.");
+            ImGui::Spacing();
+        }
         for (const auto &tool : m_tools) {
             ImGui::BeginChild(("tool-" + tool.name).c_str(), ImVec2(0, 66), true);
             ImGui::TextColored(tool.ready ? kGood : kWarn, "%s", tool.ready ? "[+]" : "[-]");

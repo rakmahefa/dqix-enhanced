@@ -112,6 +112,7 @@ jobs:
           python3 tools/launcher/payload.py \
             --repo "$GITHUB_WORKSPACE" \
             --out "$GITHUB_WORKSPACE/build/payload" \
+            --source-out "$GITHUB_WORKSPACE/build/source" \
             --version "$VERSION"
 
       - name: Compile native launcher
@@ -137,11 +138,12 @@ jobs:
       - name: Run packaging, payload and screenshot tests
         env:
           DQIX_PAYLOAD_DIR: ${{ github.workspace }}/build/payload
+          DQIX_SOURCE_DIR: ${{ github.workspace }}/build/source
           DQIX_LAUNCHER_SCREENSHOTS: ${{ github.workspace }}/build/launcher-screenshots
         run: python3 -m unittest discover -s tests/packaging -v
 
       - name: Package launcher and payload release archive
-        run: make release PAYLOAD="$GITHUB_WORKSPACE/build/payload"
+        run: make release PAYLOAD="$GITHUB_WORKSPACE/build/payload" SOURCE="$GITHUB_WORKSPACE/build/source"
 
       - name: Upload Linux release archive
         if: always()
@@ -149,8 +151,10 @@ jobs:
         with:
           name: dqix-linux-x86_64
           path: |
-            build/release/DQIX-Enhanced-*.tar.gz
-            build/release/SHA256SUMS-Linux-*.txt
+            build/release/DQIX-Enhanced-*-Linux-x86_64.tar.gz
+            build/release/SHA256SUMS-Linux-x86_64.txt
+            build/release/DQIX-Enhanced-*-source.tar.gz
+            build/release/SHA256SUMS-source.txt
           if-no-files-found: warn
           retention-days: 14
           compression-level: 0

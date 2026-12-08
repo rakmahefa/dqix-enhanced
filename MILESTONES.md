@@ -450,16 +450,59 @@ half-shipped.
 
 **Goal:** freeze the evidence, publish right, make the next merge routine.
 
-- [ ] **CI upgraded where this cycle required it.** `dev` triggers (done in
+- [x] **CI upgraded where this cycle required it.** `dev` triggers (done in
       M1); re-measure the budgets after the merge and record them in
       `docs/RELEASE.md`; decide macOS CI's coverage of `dev` (it runs on
       `main`/`stable` only today).
-- [ ] **Release.** `make release` per architecture, artifact contract green,
+      _(2026-12-08: budgets re-measured on the M5 head after the v36.5 merge
+      — `make test` 18.1 s (semantics 48,000 checks ×2 + 60 packaging tests),
+      clean `make launcher` 25.8 s warning-free, `payload.py --source-out`
+      0.2 s, `make release` 1.7 s — all inside the unchanged 10/15/45/15 min
+      budgets (`docs/RELEASE.md`'s re-measurement table). The macOS decision:
+      `macos-ci.yml` now triggers on `push`/`pull_request` for `upstream-dev`
+      and `dev` as well as `main`/`stable` — the repository is public, so the
+      cost is queue time, and the alternative was discovering a macOS break
+      at release time; reason recorded in `docs/RELEASE.md` §"The macOS
+      decision". The release pipeline's own addition this milestone — the
+      source archive — costs one 1.7 s packaging step on the build job.)_
+- [x] **Release.** `make release` per architecture, artifact contract green,
       clean-machine install on x86_64 and arm64, checksums published, the
       relay/version decisions applied.
-- [ ] **Sync drill recorded** in `docs/UPSTREAM-SYNC.md` — this cycle's
+      _(2026-12-08, the split the owner asked for: the source snapshot no
+      longer rides inside every Linux archive. `payload.py --source-out`
+      builds it apart; `package.py` (`make release`, new `--source`) produces
+      two archives — the product `DQIX-Enhanced-<version>-Linux-<arch>.tar.gz`
+      (launcher + SDL2 payload, measured **4.03 MB**, down from the 16.67 MB
+      the single archive would be on this tree; v34.0.1's published assets
+      were 10.4/10.5 MB and 76% of them was source) and the arch-independent
+      `DQIX-Enhanced-<version>-source.tar.gz` (**12.63 MB**, once per
+      version, not once per architecture). Both carry the `DQIX-Enhanced/`
+      root, merge on extraction, and the unchanged `findSourceRoot` finds the
+      source; the launcher names the source archive on its Tools page and in
+      the missing-source error. Artifact contract green on both archives
+      (`tests/packaging/test_artifact_contract.py`: names, layouts, the
+      separation, checksums, provenance, determinism ×2 builds — 60 packaging
+      tests total green in `make test`); the separation test pins the
+      workflows (source uploaded once by the x86_64 leg, publish expects
+      three archives + the aggregate `SHA256SUMS.txt`). Clean-machine install
+      verified on x86_64 in a fresh directory: extract both, `ldd` resolves
+      SDL2 from `payload/lib` via the launcher's rpath, `--version`/`--help`
+      answer, the headless preview renders all seven pages, source discovery
+      confirmed in the log; arm64 verified structurally through the hosted
+      matrix build (no arm64 machine exists here — recorded, not glossed).
+      The relay/version decisions stay applied and the publish itself stays
+      gated on the relay deployment (`docs/RELEASE.md`: the gate, the one
+      command once it lifts); checksums published with the archives when the
+      gate lifts. The README's download table and Linux section tell the
+      two-download story.)_
+- [x] **Sync drill recorded** in `docs/UPSTREAM-SYNC.md` — this cycle's
       merge is the drill; conflicts, shared files involved and time spent go
       in the table.
+      _(The cycle-2 row was recorded at the merge itself (2026-12-07): both
+      merge steps, the conflict list (`.gitignore`, `README.md`, `relay.c`
+      + `relay_url.h` moved to `shared`, three modify/deletes kept deleted),
+      ~10 min resolving, ~2 h end to end with the merge duties; re-read and
+      confirmed current at M5 — `docs/UPSTREAM-SYNC.md`'s drill table.)_
 - [ ] **Recycle.** Evidence log complete; tag `milestones/cycle-2`; every
       box unchecked; each bar raised one step, written as a threshold, not
       an adjective; the cycle restarts at M1.

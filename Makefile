@@ -16,6 +16,8 @@ PYTHON ?= python3
 JOBS ?= $(shell getconf _NPROCESSORS_ONLN 2>/dev/null || nproc 2>/dev/null || echo 2)
 PAYLOAD ?=
 PAYLOAD_ABS := $(if $(strip $(PAYLOAD)),$(shell realpath -m -- "$(PAYLOAD)"),)
+SOURCE ?= $(BUILD_DIR)/source
+SOURCE_ABS := $(shell realpath -m -- "$(SOURCE)")
 EXTRACT_DIR := $(BUILD_DIR)/extract
 REGION_DIR := $(BUILD_DIR)/region
 RECOMP_DIR := $(BUILD_DIR)/recomp
@@ -61,6 +63,8 @@ help:
 	  '  make build ROM=/path/to/dqix.nds [WORKSPACE=/path] [JOBS=N]' \
 	  		  '  make test' '  make launcher [PAYLOAD=build/payload]' \
 		  '  make screenshots' '  make map' '  make clean [WORKSPACE=/path]' '' \
+	  '  make release [PAYLOAD=...] [SOURCE=...] — the product archive and' \
+	  '  the separate source archive (payload.py --source-out builds its input).' '' \
 	  'Build outputs are written to WORKSPACE/build and WORKSPACE/game.'
 
 check-rom:
@@ -211,7 +215,7 @@ screenshots: launcher
 
 release: launcher
 	$(PYTHON) "$(ROOT)/tools/launcher/package.py" --repo "$(ROOT)" --launcher "$(BUILD_DIR)/launcher/dqix-launcher" \
-		--payload "$(PAYLOAD_ABS)" --out "$(BUILD_DIR)/release"
+		--payload "$(PAYLOAD_ABS)" --source "$(SOURCE_ABS)" --out "$(BUILD_DIR)/release"
 
 options:
 	$(PYTHON) "$(ROOT)/tools/options_model.py" --write

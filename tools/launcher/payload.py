@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Assemble the Linux release payload: tracked source and SDL2."""
+"""Assemble the Linux release pieces: the SDL2 payload and the source snapshot.
+
+Since M5 the two are built apart and shipped apart: the per-architecture
+release archive carries only the launcher and the SDL2 payload, and the
+source snapshot — identical on every architecture — ships once per version
+as its own archive (see tools/launcher/package.py). Passing --source-out
+writes that snapshot; omitting it builds only the SDL2 payload."""
 
 from __future__ import annotations
 
@@ -50,7 +56,7 @@ def source_files(repo: Path) -> list[str]:
 
 
 def copy_source(repo: Path, destination: Path) -> None:
-    print("payload: copying tracked source and the pinned ImGui submodule", flush=True)
+    print("payload: copying tracked source and the pinned ImGui submodule into the source snapshot", flush=True)
     destination.mkdir(parents=True, exist_ok=True)
     copied = 0
     for relative in source_files(repo):
@@ -109,7 +115,11 @@ def copy_sdl2(out: Path) -> dict[str, str]:
         candidates = []
         if multiarch:
             candidates.append(Path("/usr/include") / multiarch / "SDL2" / "_real_SDL_config.h")
+            # Prefix installs (a local --prefix, Nix and friends) keep the
+            # multiarch copy beside the SDL2 include dir, not under /usr.
+            candidates.append(include_root.parent / multiarch / "SDL2" / "_real_SDL_config.h")
         candidates.extend(sorted(Path("/usr/include").glob("*/SDL2/_real_SDL_config.h")))
+        candidates.extend(sorted(include_root.parent.glob("*/SDL2/_real_SDL_config.h")))
         real_config = next((path for path in candidates if path.is_file()), None)
         if real_config is None:
             raise RuntimeError(
@@ -149,6 +159,10 @@ def copy_sdl2(out: Path) -> dict[str, str]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument(
+        "--source-out", type=Path, default=None,
+        help="also write the source snapshot (build materials of its own archive) to this directory",
+    )
     parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument("--version", default="")
     args = parser.parse_args()
@@ -162,7 +176,14 @@ def main() -> int:
         shutil.rmtree(out)
     out.mkdir(parents=True, exist_ok=True)
 
-    copy_source(repo, out / "source")
+    source_root = None
+    if args.source_out is not None:
+        source_root = args.source_out.resolve()
+        if source_root == out:
+            parser.error("--source-out must differ from --out")
+        if source_root.exists():
+            shutil.rmtree(source_root)
+        copy_source(repo, source_root)
     sdl_info = copy_sdl2(out)
     commit = run(["git", "rev-parse", "--short=12", "HEAD"], cwd=repo)
     version = args.version or commit
@@ -172,7 +193,9 @@ def main() -> int:
         "source_commit": commit,
         "platform": f"linux-{arch}",
         "paths": {
-            "source": "source",
+            # The source snapshot is not part of the payload any more: it ships
+            # in its own archive and lands beside the payload directory.
+            "source": "../source",
             "sdl2_include": "include/SDL2",
             "sdl2_library": sdl_info["sdl2_library"],
         },
@@ -195,10 +218,12 @@ def main() -> int:
         "====================================\n"
         "Python and PyYAML are provided by the host Linux distribution.\n"
         "SDL2 retains its upstream license; see SDL2/copyright.\n"
-        "Dear ImGui is bundled as source in source/third_party/imgui and retains its MIT license.\n"
+        "Dear ImGui ships in the source snapshot's third_party/imgui and retains its MIT license.\n"
         "The host system supplies Python 3, PyYAML, the C/C++ compilers and GNU Make.\n",
         encoding="utf-8",
     )
+    if source_root is not None:
+        print(f"payload: source snapshot ready at {source_root} (arch-independent, {version})", flush=True)
     print(f"payload: ready at {out} (linux-{arch}, {version})", flush=True)
     return 0
 

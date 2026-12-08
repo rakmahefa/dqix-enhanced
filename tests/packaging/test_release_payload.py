@@ -1,4 +1,10 @@
-"""Validate the Linux payload created by tools/launcher/payload.py."""
+"""Validate the Linux payload and source snapshot created by tools/launcher/payload.py.
+
+Since M5 the two are separate outputs: build/payload carries SDL2 only, and
+the source snapshot (--source-out) is the build-materials half of the release
+in its own archive. Point DQIX_PAYLOAD_DIR and DQIX_SOURCE_DIR at what
+payload.py produced.
+"""
 
 from __future__ import annotations
 
@@ -25,9 +31,6 @@ class ReleasePayloadTests(unittest.TestCase):
         self.assertNotIn("Python", self.manifest.get("versions", {}))
         self.assertNotIn("PyYAML", self.manifest.get("versions", {}))
         self.assertFalse((self.payload / "tools").exists())
-        launcher_source = self.payload / "source/tools/launcher/launcher.cpp"
-        self.assertTrue(launcher_source.is_file())
-        self.assertNotIn("tools/python", launcher_source.read_text(encoding="utf-8"))
         requirements = self.manifest.get("system_requirements", [])
         self.assertIn("Python 3", requirements)
         self.assertIn("PyYAML for Python 3", requirements)
@@ -69,22 +72,31 @@ class ReleasePayloadTests(unittest.TestCase):
         self.assertEqual(
             frontend_result.returncode,
             0,
-            "runtime/frontend_sdl.c does not compile against the bundled SDL2 headers:\\n"
+            "runtime/frontend_sdl.c does not compile against the bundled SDL2 headers:\n"
             + frontend_result.stderr,
         )
 
-    def test_source_snapshot_has_makefile_launcher_and_imgui(self) -> None:
-        self.assertTrue((self.payload / "source/Makefile").is_file())
-        self.assertTrue((self.payload / "source/third_party/imgui/imgui.h").is_file())
-        self.assertTrue((self.payload / "source/tools/launcher/launcher.cpp").is_file())
+    def test_payload_is_sdl2_only_since_the_m5_split(self) -> None:
+        # The source snapshot ships in its own archive; the payload must not
+        # carry it any more (it only ever made the product archive bigger).
+        self.assertFalse((self.payload / "source").exists(),
+                         "the source snapshot belongs to --source-out, not the payload")
+        # The manifest still tells the launcher where the source will sit in a
+        # merged install: beside the payload directory, not inside it.
+        self.assertEqual(self.manifest.get("paths", {}).get("source"), "../source")
 
     def test_payload_contains_no_rom_saves_or_generated_game_tree(self) -> None:
+        offenders = self.scan_for_forbidden(self.payload)
+        self.assertEqual(offenders, [], f"ROM/save/generated game files found in payload: {offenders}")
+
+    @staticmethod
+    def scan_for_forbidden(root: Path) -> list[str]:
         forbidden_rom_saves = {".nds", ".sav"}
         offenders = []
-        for path in self.payload.rglob("*"):
+        for path in root.rglob("*"):
             if not path.is_file():
                 continue
-            relative = path.relative_to(self.payload)
+            relative = path.relative_to(root)
             if path.suffix.lower() in forbidden_rom_saves:
                 offenders.append(relative.as_posix())
                 continue
@@ -97,7 +109,34 @@ class ReleasePayloadTests(unittest.TestCase):
                 "dqix.nds", "dqix.sav",
             }:
                 offenders.append(relative.as_posix())
-        self.assertEqual(offenders, [], f"ROM/save/generated game files found in payload: {offenders}")
+        return offenders
+
+
+class SourceSnapshotTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        configured = os.environ.get("DQIX_SOURCE_DIR", "build/source")
+        cls.source = Path(configured).resolve()
+        if not (cls.source / "Makefile").is_file():
+            raise unittest.SkipTest("source snapshot not built; set DQIX_SOURCE_DIR to test it")
+
+    def test_source_snapshot_has_makefile_launcher_and_imgui(self) -> None:
+        self.assertTrue((self.source / "Makefile").is_file())
+        self.assertTrue((self.source / "recomp/build.py").is_file())
+        self.assertTrue((self.source / "runtime/version.h").is_file())
+        self.assertTrue((self.source / "third_party/imgui/imgui.h").is_file())
+        self.assertTrue((self.source / "tools/launcher/launcher.cpp").is_file())
+        self.assertTrue((self.source / "LICENSE").is_file())
+        # The launcher must never grow a tools/python dependency: Python is the
+        # host distribution's, not something this release ships.
+        launcher_source = self.source / "tools/launcher/launcher.cpp"
+        self.assertNotIn("tools/python", launcher_source.read_text(encoding="utf-8"))
+
+    def test_source_snapshot_carries_no_generated_game_tree(self) -> None:
+        for name in ("build", "game", "rom", "extract", "obj", "gen", "gen7"):
+            self.assertFalse((self.source / name).exists(), f"generated tree {name}/ must not ship")
+        offenders = ReleasePayloadTests.scan_for_forbidden(self.source)
+        self.assertEqual(offenders, [], f"ROM/save/generated game files found in the source snapshot: {offenders}")
 
 
 if __name__ == "__main__":

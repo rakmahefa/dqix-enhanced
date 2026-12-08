@@ -1,10 +1,14 @@
 name: macOS CI
 
 on:
+  # Cycle 2 M5 decision: macOS runs wherever the Linux checks run, including
+  # the work branch. This is a public repository, so hosted minutes are free;
+  # the cost is queue time, and the alternative was learning about a macOS
+  # break only when the release branch builds (docs/RELEASE.md records it).
   push:
-    branches: [main, stable]
+    branches: [upstream-dev, dev, main, stable]
   pull_request:
-    branches: [main, stable]
+    branches: [upstream-dev, dev, main, stable]
   workflow_dispatch:
 
 permissions:
