@@ -169,6 +169,18 @@ the newest work)
 - **Dynamic Widescreen**: the field never moves and the game's own windows move
   right of the map; the value `wide_dynamic` of `layout`
   (`layout = wide_dynamic` in settings.ini, or View > Dynamic Widescreen).
+- **Journal**: quests (on offer, in progress, cleared), the party (vocations,
+  levels, revocations), the whole alchemy recipe book with what you hold of
+  each ingredient, the bag, and the adventure's numbers — read out of the
+  save the game itself keeps, with the names from your own game in its own
+  language. Game > Journal, once switched on
+  (`journal = 1` in settings.ini; it only ever reads).
+- **Safer saves**: every save the game writes goes to the disk atomically
+  (never half a save, even on a power cut) and is also kept in the
+  save-backups folder (the newest ten), which Game > Save file > Roll back
+  offers back — with what you are playing now copied first, so a roll-back
+  can itself be rolled back (`safe_saves = 1` in settings.ini, or the
+  Game > Save file switch; the game's own save format is untouched).
 
 **Multiplayer, from anywhere**
 - **Tag mode** (canvassing for guests) and **co-op** (visiting and inviting

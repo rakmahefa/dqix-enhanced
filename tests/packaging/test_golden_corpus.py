@@ -50,6 +50,23 @@ class GoldenCorpusTests(unittest.TestCase):
         self.assertIn("presets x v35.1 default migration", combos)
         self.assertIn("Classic preset x DS Lite filter and console", combos)
 
+    def test_m4_option_cases_present(self) -> None:
+        # cycle 2, M4: the Journal and safer saves enter the corpus with the
+        # strongest assertion an option can carry — with it on and unused, the
+        # Classic picture is byte-identical (the fallback proof)
+        ids = {c["id"] for c in self.manifest["cases"]}
+        for case_id in ("journal_closed", "safe_saves_crc"):
+            self.assertIn(case_id, ids, case_id)
+        combos = {cell["combo"] for cell in self.manifest["matrix"]}
+        for combo in ("journal x Classic", "safe_saves x Classic"):
+            self.assertIn(combo, combos, combo)
+        # both are experimental options of the model, off by default
+        model = json.loads((ROOT / "docs" / "options.json").read_text(encoding="utf-8"))
+        by_id = {o["id"]: o for o in model["options"]}
+        for opt in ("journal", "safe_saves"):
+            self.assertEqual(by_id[opt]["default"], "0", opt)
+            self.assertEqual(by_id[opt]["maturity"], "experimental", opt)
+
     def test_feature_scope_documented(self) -> None:
         # the merge's features without a settings key: what the corpus can and
         # cannot cover is written down, not left implicit

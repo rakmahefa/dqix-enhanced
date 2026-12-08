@@ -309,3 +309,87 @@ the merge commit just applies it.
 Severity of the merge overall: **no P0 in the surface**; the version-gating
 finding is the one that breaks player-facing behaviour if the merge lands
 without the relay decision, so it gates the release, not the merge.
+
+## The M4 pair — the Journal and safer saves (cycle 2, M4)
+
+The two M4 entries were reviewed as they were built, not after; the review
+notes are the record. Everything here is against the M4 working tree.
+
+### The GPC2 discrepancy (found while building the Journal, needs a ROM to settle)
+
+`runtime/transmog_items.c`'s archive reader reads the GPC2 header as: entry
+table offset at +6 (its value there is 5 on every archive), entry-table
+length at +8, data offset at +0xA. The project's own `tools/cheats/rom_text.py`
+— written to the DQIX wiki's GPC2 page, which claims the header layout for all
+1,671 archives of the cartridge — reads: entry table fixed at +0x18, the name
+table's offset at +8, the data region's at +0xA, the entry table's size at
++0xC. The two readings cannot both be right, and `transmog_items.c`'s reading
+cannot parse an archive of the wiki's shape (its "entry table offset" is the
+version field's constant 5 — bytes 20-23, inside the header — so its unpacker
+starts on header bytes and finds nothing).
+
+Consequence: `Mods > Item numbers for transmog` most likely cannot read a real
+cartridge's `itemname.gp2` and writes nothing (it fails closed — the feature
+returns -1 and no file appears; no crash, no wrong data). It was never
+verifiable in this container (no ROM), and this fork's evidence log never
+claimed a run of it.
+
+What was done in M4:
+
+- `runtime/journal.c` implements the reader per `tools/cheats/rom_text.py`
+  and the wiki (the two agree with each other), and `tests/journal` builds
+  GPC2 archives of exactly that shape and reads them back — the journal's
+  name and recipe paths are proven on the wiki's shape, not on
+  transmog's.
+- `transmog_items.c` is **not touched** this cycle: fixing it means reading a
+  real `itemname.gp2` first, and that needs a ROM. Recorded as the M4 review's
+  one open finding; unblock = one run of `Mods > Item numbers for transmog`
+  (or of `rom_text.py`) against a real cartridge. If it fails as the analysis
+  says, the fix is to swap in the journal's reader shape.
+
+### The Journal (M4.1) — what was checked
+
+- **Reads only, everywhere**: the journal never writes game state; its only
+  writes are its own caches (malloc'd, freed). A session is untouched: the
+  journal runs on the window's frame, not in the input stream, so friends'
+  consoles never see it.
+- **Every address and offset carries its source in a comment** — the save
+  layout from the DQIX save editor (`github.com/dqix/editor`,
+  `src/game/layout.js`, the same source card.c cites), the cartridge formats
+  from the DQIX wiki (`github.com/DQIX/wiki`), the quest-state nibble values
+  from the editor's `data.js`, the vocation list from the editor (including
+  that ids 8 and 9 are Armamentalist and Paladin, not the alphabetical order
+  a hand-written list would get wrong).
+- **What is deliberately not shipped**: the known-recipes filter (the save's
+  per-recipe array at 15020 is documented by the editor but its indexing —
+  by recipe number or by alchemyIdx — is established in no source this tree
+  holds; the R4 codes that write it give the length and the two values but
+  not the key). The whole book is listed with the save's own counters
+  instead; a wrong filter would lie to a player about their own progress,
+  which is worse than no filter. The exit criteria in docs/options.json name
+  the unblock: one real save.
+- **The screens own nothing**: they are the in-game menu's list and dialog
+  machinery (`mod_ui.h`), the same the cheats menu rides — controller,
+  keyboard, mouse and touch all work, and nothing blocks the frame.
+
+### Safer saves (M4.4) — what was checked
+
+- **Off is byte-identical to yesterday**: with the option off, `card.c`'s
+  `backup_flush` and the frontend's `write_save_file` take the exact old
+  path (the diff adds a branch, not a rewrite); `tests/saves` proves the old
+  path's bytes and the atomic path's bytes agree on the same image, and the
+  corpus case `safe_saves_crc` asserts the frame CRCs do not move.
+- **The rotation is conservative**: only `-auto-` files are rotated away —
+  the player's own exports, slot copies and the rollback's own `rolled-back`
+  copies are never touched (tested).
+- **The quiet rule**: a snapshot happens only after the image is unchanged
+  for three seconds and differs from the last copy — never mid-write (the
+  game writes the save chip in bursts of SPI commands; each burst ends in a
+  flush, and intermediate images are all identical for three seconds only if
+  the write finished). Tested by the harness's clock.
+- **Roll-back cannot lose anything**: it snapshots what is playing before
+  replacing, validates what it restores through `backup_check_image` (the
+  import's own test), and restarts through the same path as a slot switch.
+
+No P0. The one open item is the GPC2 finding above, recorded with its unblock
+condition; nothing else in the pair depends on unverified behaviour.

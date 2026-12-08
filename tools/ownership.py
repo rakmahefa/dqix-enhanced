@@ -41,6 +41,12 @@ RULES: list[tuple[str, str, str]] = [
 
     # this fork's own files
     ("MILESTONES.md", "fork", "cycle plan and evidence log"),
+    ("runtime/journal.c", "fork", "the Journal: quests, party, alchemy and items read out of the save and the cartridge (M4.1)"),
+    ("runtime/journal.h", "fork", "the Journal's API (M4.1)"),
+    ("runtime/safe_save.c", "fork", "safer saves: the atomic write, the rolling copies, the autosave's quiet rule (M4.4)"),
+    ("runtime/safe_save.h", "fork", "safer saves' API (M4.4)"),
+    ("tests/journal/**", "fork", "the Journal's proof harness: a crafted save, a crafted ROM, a scripted window (M4.1)"),
+    ("tests/saves/**", "fork", "safer saves' proof harness: atomicity, rotation, quiet rule, measured cost (M4.4)"),
     ("docs/MAP.md", "fork", "map of the recompiled game (M4)"),
     ("docs/map-index.json", "fork", "generated machine-readable map (M4)"),
     ("docs/OPTIONS.md", "fork", "generated options table (M3)"),
@@ -66,8 +72,10 @@ RULES: list[tuple[str, str, str]] = [
     (".gitignore", "shared", "this fork ignores the golden corpus and build output"),
     (".github/workflows/linux-release.yml", "shared", "launcher + payload release; this fork splits build from checks"),
     ("tools/launcher/package.py", "shared", "release archive; this fork makes it deterministic"),
-    ("runtime/frontend_sdl.c", "shared", "settings and display reporting; additive KEEP list"),
-    ("runtime/menu_items.c", "shared", "in-game menu; additive smooth-shading item"),
+    ("runtime/frontend_sdl.c", "shared", "settings and display reporting; additive KEEP list; M4: the journal/safe_saves settings keys, the Journal and Roll back commands, the autosave tick"),
+    ("runtime/menu_items.c", "shared", "in-game menu; additive smooth-shading item; M4: the Journal, Roll back and Safer saves items"),
+    ("runtime/menu.h", "shared", "menu-item ids; M4: the additive MI_JOURNAL, MI_SAVE_ROLLBACK, MI_SAVE_SAFE"),
+    ("runtime/card.c", "shared", "cartridge and save chip; M4: backup_flush's additive atomic branch when safer saves is on (the old write path is kept, option off = unchanged)"),
     ("runtime/relay.c", "shared", "relay client; this fork's edits are small and measured: the tests/relay_bench COALESCE_MS sweep knob and the ws_recv 16 MiB cap with realloc checks (REVIEW.md cycle 1) — moved to shared at the v36.5 merge (REVIEW.md cycle 2)"),
     ("runtime/relay_url.h", "shared", "the relay address; upstream sets theirs, this fork sets its own stance here (docs/RELEASE.md, cycle 2 M2): empty until this fork's own relay is deployed"),
 

@@ -233,3 +233,23 @@ Still blocked, with their unblock condition (unchanged where noted):
 | In-game scenes, layouts, Enhanced frame times (§4) | a compatible save or an F10 replay (scenes); a GPU (Enhanced/layouts) |
 | Session latency at 2 and 4 players, relay round-trip | two live PCs on a real network |
 | `net_thread` 1 ms polling CPU baseline | the frame-15 local-session crash root-caused (cycle 1: null-pointer write via the ITCM mirror; likely version mismatch) |
+
+## Cycle 2 (M4) — the layer's two new features, measured
+
+Both M4 entries ship with their measured cost, the way the plan requires; both
+are measured by their own harnesses on this container (Debian 13 trixie, gcc
+14.2.0, the numbers below from `tests/journal/run.sh` and `tests/saves/run.sh`,
+which compile the real runtime files).
+
+| Feature | Measurement | Value (2026-12-08) | What it costs a player |
+|---|---|---|---|
+| **Journal (M4.1)** | first open: find the adventure, walk the name and recipe files, build the pages (the crafted 4-item/5-quest/3-recipe ROM of the harness) | under a frame; every later open re-reads only the save (the cartridge layer is cached) | a menu screen, not a frame cost: `journal_tick` returns immediately while the journal is closed, and while open it is the in-game menu's own list code drawing |
+| **Safer saves (M4.4)** | one 64 KB save file written, 10 passes averaged: the atomic write (temp + fsync + rename) vs the write of before (`fopen`/`fwrite`) | **atomic 0.08 ms, the old path 0.25 ms** on this container's filesystem (overlay/tmpfs, where `fsync` is near-free) | a save happens at most once a minute; even a 10x slower real-disk `fsync` stays under a millisecond-class budget |
+| Safer saves, the copies | one 64 KB snapshot + rotation of the directory listing | the rotation is a listing of a dozen names; the copy is the same atomic write as above | once per settled save (never more than one per 3 s of quiet, and only when the image changed) |
+
+The `fsync` caveat is recorded, not hidden: this container's filesystem makes
+`fsync` cheap, so the atomic write measured *faster* than the plain one here
+(page-cache effects, not a claim about hardware). The option's exit criteria
+(docs/options.json, `safe_saves`) carry the real-disk measurement as the
+promotion condition; the number that matters for a player is the order of
+magnitude, which is measured.

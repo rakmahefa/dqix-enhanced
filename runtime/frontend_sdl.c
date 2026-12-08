@@ -36,6 +36,8 @@
 #include "chat.h"
 #include "saveslots.h"
 #include "mod_ui.h"
+#include "journal.h"
+#include "safe_save.h"
 #include "research.h"
 #include "frontend.h"
 #include "gl_render.h"
@@ -79,6 +81,7 @@ static int g_win2_full, g_win2_rect[4];                           /* ...fullscre
 static int g_wide_pop;                                            /* widescreen: the small screen in its own window (the field alone) */
 static int g_smooth = 0;                                          /* Enhanced: smooth (filtered) textures */
 static int g_discord = 1;                                         /* Modern > Show on Discord what I'm playing (discord.c) */
+int g_journal = 0;                                               /* Game > Journal: off by default while experimental (journal.c) */
 static int g_tex_pack = 1, g_tex_up = 0, g_tex_dump = 0;           /* Mods (gl_render.c) */
 static int g_mus_pack = 1, g_mus_names = 0, g_mus_vol = 70;      /* Mods: music packs (music.c) */
 static int g_transmog = 1;                                        /* Mods: transmog (transmog.c, transmog.ini) */
@@ -791,6 +794,8 @@ static void settings_load(void) {
         else if (!strcmp(key, "second_window")) { int r[4]; if (sscanf(val, "%d,%d,%d,%d", &r[0], &r[1], &r[2], &r[3]) == 4 && r[2] > 0 && r[3] > 0) memcpy(g_win2_rect, r, sizeof r); }
         else if (!strcmp(key, "second_window_fullscreen")) g_win2_full = atoi(val) != 0;
         else if (!strcmp(key, "walk_any_direction")) g_analog_walk = atoi(val) != 0;   /* (the older analog_walk, off by default then, is ignored) */
+        else if (!strcmp(key, "journal")) g_journal = atoi(val) != 0;   /* Game > Journal (experimental, off while it is) */
+        else if (!strcmp(key, "safe_saves")) safe_save_set(atoi(val) != 0);   /* Game > Save file (experimental, off while it is) */
         else if (!strcmp(key, "fullscreen")) g_fullscreen = atoi(val) != 0;
         else if (!strcmp(key, "dslite_filter")) g_opt.lcd = atoi(val) != 0;
         else if (!strcmp(key, "lcd_colors")) g_opt.lcd_color = atoi(val) != 0;
@@ -900,6 +905,10 @@ static void settings_save(void) {
     fprintf(f, "second_window_fullscreen = %d\n", g_win2_full);
     fprintf(f, "# Modern: the left stick walks in any direction, like the stylus (0 or 1)\n");
     fprintf(f, "walk_any_direction = %d\n", g_analog_walk);
+    fprintf(f, "# the Journal (Game > Journal): quests, party, alchemy and items, read out of the save (0 or 1, experimental)\n");
+    fprintf(f, "journal = %d\n", g_journal);
+    fprintf(f, "# safer saves: the save file is written atomically, yesterday's image kept in save-backups, snapshots while you play (0 or 1, experimental)\n");
+    fprintf(f, "safe_saves = %d\n", safe_save_enabled());
     fprintf(f, "# 0 or 1 (F11)\n");
     fprintf(f, "fullscreen = %d\n", g_fullscreen);
     fprintf(f, "# DS Lite screen filter (F6) and its parts: 0 or 1; backlight: low, medium, high, max\n");
@@ -2470,6 +2479,9 @@ static void menu_sync(void) {
     menu_check(MI_SWAP, g_swap && !wide); menu_enable(MI_SWAP, !wide);
     for (int i = 0; i < 4; i++) { menu_check(MI_OPACITY1 + i, g_small_opacity == 100 - 25 * i); menu_enable(MI_OPACITY1 + i, g_gl); }
     menu_check(MI_ANALOG, g_analog_walk);
+    menu_enable(MI_JOURNAL, g_journal);                          /* experimental: hidden until it is switched on (Game > Journal) */
+    menu_check(MI_SAVE_SAFE, safe_save_enabled());              /* experimental, off by default */
+    menu_enable(MI_SAVE_ROLLBACK, safe_save_enabled());        /* ...and roll-back needs the copies it makes */
     {   int p = preset_current();                                 /* Presets: the one these settings match (none: changed by hand) */
         for (int i = MI_P_BASIC; i <= MI_P_CL_TWO; i++) menu_check(i, p == i);
         for (int i = MI_P_BASIC; i <= MI_P_DYN; i++) menu_enable(i, g_gl);
@@ -3384,6 +3396,7 @@ static int read_save_file(const char* path, uint8_t* buf, uint32_t* size) {   /*
     return *size && backup_check_image(buf, *size) != 0;
 }
 static int write_save_file(const char* path, const uint8_t* buf, uint32_t size) {
+    if (safe_save_enabled()) return safe_save_write(path, buf, size);   /* M4: the same atomic write the save chip uses */
     FILE* f = fopen(path, "wb");
     if (!f) return 0;
     int ok = fwrite(buf, 1, size, f) == size;
@@ -3501,6 +3514,53 @@ static void save_slots(void) {
             break;
         }
         }
+    }
+}
+
+/* Game > Save file > Roll back: the automatic copies safer saves makes of
+ * the save in use (newest first), restored with the same check the Import
+ * uses — and what is playing now is copied first, so a roll-back can itself
+ * be rolled back. */
+static void save_rollback(void) {
+    if (session_requested()) { info_box(SDL_MESSAGEBOX_INFORMATION, "Roll back", "Leave the session first (Wireless menu).", g_win); return; }
+    if (!g_gl || !g_win || g_hidden) { info_box(SDL_MESSAGEBOX_INFORMATION, "Roll back", "Roll back is chosen inside the game window (Enhanced mode).", g_win); return; }
+    if (!safe_save_enabled()) { info_box(SDL_MESSAGEBOX_INFORMATION, "Roll back", "Switch on safer saves first (settings.ini: safe_saves = 1): the copies are what it makes.", g_win); return; }
+    backup_flush();                                          /* the save as the game last wrote it */
+    static char paths[SAFE_SAVE_KEEP + 8][300], itxt[SAFE_SAVE_KEEP + 8][160];
+    const char* items[SAFE_SAVE_KEEP + 8];
+    int n = safe_save_list("save-backups", paths, SAFE_SAVE_KEEP + 8);
+    if (!n) { info_box(SDL_MESSAGEBOX_INFORMATION, "Roll back", "There are no automatic copies yet (save in the game once with safer saves on, and one is made).", g_win); return; }
+    for (int i = 0; i < n; i++) {
+        const char* name = strrchr(paths[i], '/');
+        name = name ? name + 1 : paths[i];
+        snprintf(itxt[i], sizeof itxt[i], "%s", name);
+        items[i] = itxt[i];
+    }
+    int sel = 0;
+    for (;;) {
+        int r = list_run("Roll back: an earlier save (the game starts again)", items, NULL, n, sel,
+                         "A / Enter: restore it     B / Esc: back");
+        if (r < 0) return;
+        sel = r;
+        static uint8_t buf[1 << 20];
+        FILE* f = fopen(paths[r], "rb");
+        size_t got = f ? fread(buf, 1, 1 << 20, f) : 0;
+        if (f) fclose(f);
+        if (!got || !backup_check_image(buf, (uint32_t)got)) {
+            info_box(SDL_MESSAGEBOX_ERROR, "Roll back", "That copy isn't a Dragon Quest IX save (or it is damaged). Nothing was changed.", g_win);
+            continue;
+        }
+        char text[600];
+        const char* name = strrchr(paths[r], '/');
+        name = name ? name + 1 : paths[r];
+        snprintf(text, sizeof text, "Restore %s?\n\nThe adventure now playing is copied to save-backups first, then the game "
+                 "starts again with this one.", name);
+        if (!ask_yes("Roll back", text, "Restore it")) continue;
+        uint32_t sz; const uint8_t* img = backup_image(&sz);
+        safe_save_snapshot("save-backups", "rolled-back", img, sz);   /* what was playing stays reachable */
+        backup_replace(buf, (uint32_t)got);
+        restart_with(NULL);
+        return;
     }
 }
 
@@ -4033,6 +4093,13 @@ static void do_action(int id) {
     case MI_SAVE_EXPORT: save_export(); break;
     case MI_SAVE_IMPORT: save_import(); break;
     case MI_SAVE_SLOTS: save_slots(); break;
+    case MI_SAVE_ROLLBACK: save_rollback(); break;
+    case MI_SAVE_SAFE:
+        safe_save_set(!safe_save_enabled());
+        settings_save();
+        notice("Safer saves: %s", safe_save_enabled() ?
+              "on - every save is written atomically and kept in save-backups (the newest ten)" : "off (the copies already made stay)");
+        break;
     case MI_OUTLINE0: case MI_OUTLINE0 + 1: case MI_OUTLINE0 + 2:
         g_gl_outline = id == MI_OUTLINE0 ? 1 : id == MI_OUTLINE0 + 1 ? 2 : 0;
         notice("Outlines: %s", g_gl_outline == 1 ? "thin" : g_gl_outline == 2 ? "medium" : "like the DS");
@@ -4169,6 +4236,11 @@ static void do_action(int id) {
     case MI_AR_ALL: case MI_AR_BATTLE:
         if (!g_gl || !g_win) { info_box(SDL_MESSAGEBOX_INFORMATION, "Cheats", "The lists of cheats and codes are shown inside the game window (Enhanced mode).", g_win); break; }
         if (id == MI_AR_BATTLE) mod_battle_show(); else mod_cheatwin_show();
+        if (!ingame_menu_is_open()) ingame_menu_open();
+        break;
+    case MI_JOURNAL:                                            /* Game > Journal: quests, party, alchemy, items — of the save as it stands */
+        if (!g_gl || !g_win) { info_box(SDL_MESSAGEBOX_INFORMATION, "Journal", "The Journal is shown inside the game window (Enhanced mode).", g_win); break; }
+        journal_show();
         if (!ingame_menu_is_open()) ingame_menu_open();
         break;
     case MI_UPDATE_AUTO: g_update_auto = !g_update_auto; settings_save(); break;
@@ -4490,7 +4562,8 @@ static void mu_quit(void) { backup_flush(); settings_save(); exit(0); }
 static void mod_ui_frame(void) {
     static const ModUi ui = { mu_open, mu_list, mu_list_result, mu_text, mu_text_result, mu_dialog, mu_dialog_result, mu_busy, mu_clip_set, mu_clip_get, mu_restart, mu_quit };
     if (!g_win || !g_gl) return;
-    mod_ui_tick(&ui);
+    mod_ui_tick(&ui);                                          /* the lists of cheats and codes */
+    journal_tick(&ui);                                         /* the Journal's pages (journal.c) */
 }
 
 void frontend_frame(void) {
@@ -4514,6 +4587,10 @@ void frontend_frame(void) {
         music_export_poll();
         const char* cm = cheats_frame();                       /* the cheats that work every frame; the enemies' HP, if chosen */
         if (cm && g_win) notice("%s", cm);
+        if (safe_save_enabled()) {                             /* M4: the rolling copy of the save, once it has settled */
+            uint32_t sz; const uint8_t* img = backup_image(&sz);
+            safe_save_tick(SDL_GetTicks(), backup_path(), img, sz);
+        }
     }
     if (g_win) {
         const Uint8* ks = SDL_GetKeyboardState(NULL);

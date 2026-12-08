@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "nds.h"
+#include "safe_save.h"
 
 /* ---------------------------------------------------------------- ROM */
 static uint8_t g_card_buf[0x4000];
@@ -204,6 +205,11 @@ const uint8_t* backup_image(uint32_t* size) { *size = g_backup_size; return g_ba
 
 void backup_flush(void) {
     if (!g_backup_dirty || !g_backup_path[0]) return;
+    if (safe_save_enabled()) {                    /* M4: the atomic write — never half a save on the disk */
+        if (safe_save_write(g_backup_path, g_backup, g_backup_size)) g_backup_dirty = 0;
+        else LOG_WARN("save: cannot write %s\n", g_backup_path);
+        return;
+    }
     FILE* f = fopen(g_backup_path, "wb");
     if (!f) { LOG_WARN("save: cannot write %s\n", g_backup_path); return; }
     fwrite(g_backup, 1, g_backup_size, f);

@@ -74,6 +74,8 @@ now that the relay decisions are recorded — `docs/RELEASE.md`).
 | `player_count` | `player_count` | `1` | beta | — | no | set to 0 (Help > Count me in the daily player count) |
 | `research_mode` | `research_mode` | `0` | beta | — | no | set to 0 (Help > Research mode) |
 | `downloadable_content` | `downloadable_content` | `0` | stable | — | no | set to 0 |
+| `journal` | `journal` | `0` | experimental | — | no | set to 0: the Journal item leaves the Game menu; nothing else changes, for the Journal only ever read (the save and the cartridge were never touched) |
+| `safe_saves` | `safe_saves` | `0` | experimental | `save_slots` | no | set to 0: the write path is yesterday's again, byte for byte (the option off is the old fopen/fwrite path, unchanged); the copies already made stay in save-backups for Import |
 
 <!-- options:end -->
 
@@ -170,6 +172,8 @@ covered by the named code path, which the session discipline of
 | cheats × a session (multiplayer) | supported: cheats travel in each player's input stream (bit 30, `runtime/mod_cheats.c` `session_pack`), so every PC of the session carries them out on the same frame — each player's cheats work on their own console; a guest can take the host's cheats while the session runs (the host's hidden console writes them to a shared block, `mod_hostcheats_*`) and returns to their own after it; cheats that only count at startup stay off in a session on every PC alike (`cheats_session_reset` on session start/end); the quick cheats (`runtime/cheats.c`, USA) are off while playing together | supported |
 | presets × single_screen | supported: choosing any preset clears `single_screen` with every other layout switch (`preset_apply` sets `g_single = 0`), so no clashing mix is left behind; changing `single_screen` by hand afterwards unticks the preset (`preset_current` no longer matches) (`runtime/frontend_sdl.c`) | supported |
 | chat × open_rooms | supported: in an open room (`session_public()`) the chat hides rude words (`runtime/chat.c` `filter_words`), any player can be muted by name (a click on it) and the host can remove a player (`kick_player`, `MI_SES_KICK` / `!kick` in the chat); messages are never saved anywhere, in any room (`runtime/chat.c`) | supported |
+| journal × the game's language | supported: the Journal's item, quest and recipe names are read from the cartridge in the language the game is set to (Language in the Game menu, `g_fw_language`); a language the USA game lacks falls back to its English files (`runtime/journal.c` `lang_code`, the same rule `runtime/transmog_items.c` uses); without a cartridge the pages fall back to numbers, still readable | supported |
+| safe_saves × save_slots | supported: with safer saves on, every write of a save file — the save chip's flush (`runtime/card.c` `backup_flush`), a slot copy or an import (`runtime/frontend_sdl.c` `write_save_file`) — goes through the one atomic write (`runtime/safe_save.c`), and the automatic copies of the file in use rotate in `save-backups` (the newest ten; the player's own copies are never rotated away); emptying a slot still moves its save to `save-backups` by hand, as before | supported |
 
 ## Replay completeness
 

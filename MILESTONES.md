@@ -16,8 +16,9 @@ cut from `upstream-dev`, all cycle work lands on it, and it merges from
    `tools/launcher/package.py`). A source-only archive is not the product.
 2. **No ROM, no generated game code, no saves** in any distributed file.
 3. **Upstream stays mergeable:** merge commits only; fork logic lives in
-   fork files; conflicts only in the seven declared `shared` paths
-   (`docs/OWNERSHIP.md`).
+   fork files; conflicts only in the declared `shared` paths (eleven as of
+   M4: the nine after the v36.5 merge plus `runtime/menu.h` and
+   `runtime/card.c`, both additive — `docs/OWNERSHIP.md`).
 4. **Every optimisation has a benchmark; every fix a proof of no
    regression** (replay fingerprint, golden frame or test).
 5. **Upstream deletions stay deleted:** AppImage packaging,
@@ -385,11 +386,54 @@ half-shipped.
       boat keeps its place in the register for a cycle on a machine that
       can find the flag, and M4.4 — atomic writes, rolling backups, optional
       snapshots, rollback — ships instead, everything in it provable here.)_
-- [ ] **Ship the flagship per policy:** model entry, off by default while
+- [x] **Ship the flagship per policy:** model entry, off by default while
       experimental, matrix cell, corpus case, measured cost, fallback
       proof, player path documented.
-- [ ] **Small item:** boat steering with the stick (small, upstream-portable),
+      _(2026-12-08: **M4.1 Journal** shipped with all six marks — the model
+      entry `journal` in `docs/options.json` (experimental, `0` by default,
+      a recorded decision with exit criteria), the matrix cells `journal ×
+      the game's language` and `journal × Classic` in `docs/OPTIONS.md`, the
+      corpus case `journal_closed` with the `journal x Classic` cell
+      (`crc_equal`: with the option on and the journal closed, engine A's
+      picture is byte-identical — the capture itself is behind the same
+      ROM/display gate as the rest of the corpus re-capture), the measured
+      cost in `docs/PERF.md` (a menu screen, not a frame cost; the cartridge
+      layer is cached after the first open), the fallback proof
+      (`tests/journal`: with no ROM at all the pages still build, in numbers)
+      and the player path in `README.md` (Game > Journal, what it shows,
+      what it reads, `journal = 1`). `tests/journal` drives the whole thing
+      without the game: a crafted save image (the editor's layout, the magic
+      and the three CRCs), a crafted ROM image (NitroFS + the GPC2 name
+      and recipe files built to the wiki's shapes) and a scripted window —
+      60+ assertions over the data layer, the cartridge layer and the
+      screens, wired into `make test` via
+      `tests/packaging/test_journal.py`. The known-recipes filter is
+      deliberately not shipped (the save's per-recipe array's indexing is
+      established in no source this tree holds) — the gap and its unblock
+      are in docs/options.json's note and docs/REVIEW.md's M4 section.)_
+- [x] **Small item:** boat steering with the stick (small, upstream-portable),
       or a second register entry if it does not fit.
+      _(2026-12-08: the boat does not fit (recorded with the pick above), so
+      the second register entry shipped: **M4.4 Safer saves** — atomic
+      writes (a temporary file, flushed, renamed over the save: never half
+      a save on the disk), rolling backups in `save-backups` (the newest
+      ten of the automatic copies; the player's own files are never rotated
+      away), the optional snapshot that waits for three quiet seconds after
+      the game saved, and Game > Save file > Roll back, which validates
+      through the import's own check and copies what is playing first so a
+      roll-back can itself be rolled back. The DS's own save format is
+      untouched; with the option off, `card.c`'s flush and the frontend's
+      write take yesterday's path byte for byte. All six marks: the model
+      entry `safe_saves` (experimental, off by default, a decision with
+      exit criteria that name the real-disk measurement this container
+      cannot give), the matrix cells `safe_saves × save_slots` and
+      `safe_saves × Classic` in `docs/OPTIONS.md`, the corpus case
+      `safe_saves_crc` (`crc_equal` against `classic_title`), the measured
+      cost in `docs/PERF.md` (atomic 0.08 ms vs the old write 0.25 ms on
+      this container's fsync-cheap filesystem, caveat recorded), the
+      fallback proof (`tests/saves`: the off path's bytes, the failed-write
+      untouched original, the rotation's respect for the player's files,
+      the quiet rule) and the player path in `README.md`.)_
 - [ ] **Close the register:** each shipped entry struck with its evidence
       link in the log below; every unshipped entry keeps its rank, tag and
       indication — the register rolls into the next cycle unchanged.
