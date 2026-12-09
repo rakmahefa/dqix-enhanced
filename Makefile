@@ -254,6 +254,7 @@ android: recompile-arm9 recompile-arm7
 # download on Android. Deterministic (git archive of HEAD) and never in
 # git: it is a build output, like build/ itself.
 android-source:
+	mkdir -p android/app/src/main/assets
 	git archive --format=zip --prefix=source/ -o android/app/src/main/assets/source.zip HEAD
 	@echo "== The source asset: android/app/src/main/assets/source.zip"
 
