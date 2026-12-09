@@ -9,9 +9,9 @@ exactly one category, declared in `tools/ownership.py` and checked by
 |---|---|---|
 | `upstream` | consumed from the base project; edits must be additive, marked and listed here | 420 |
 | `shared` | base-project file this fork edits on purpose — the only files allowed to conflict in a sync | 17 |
-| `fork` | this fork's own file; upstream has no equivalent | 131 |
+| `fork` | this fork's own file; upstream has no equivalent | 135 |
 | `deleted-upstream` | deliberately removed and must stay removed | 0 tracked (none, by design; see below) |
-| **total** | | **568** |
+| **total** | | **572** |
 
 ## Rules
 
@@ -72,6 +72,9 @@ with no match fails the check, as does a deleted path that returns.
 | `runtime/android_launcher.c` | `fork` | the Android launcher's JNI surface (M8): LauncherActivity's prepareWorkspace into the payload's own extractor - emitted only on Android, nothing on the desktop (the desktop's prepare is BUILD.sh and its Python) |
 | `runtime/android_log.c` | `fork` | the phone's own console (the M8 follow-through): Android drops the native stdout and stderr into /dev/null, so the run writes its own last-run.log - the crash line before the tombstone, the kept last-run-crash.log, the logcat mirror, SIGPIPE ignored - the file the launcher's "Export the log" sends wherever the player wants it |
 | `runtime/android_log.h` | `fork` | the device log's header (the M8 follow-through): the three calls on Android, static no-ops on the desktop (the platform file's own shape, android_launcher.c's) |
+| `runtime/glsl_es.c` | `fork` | GLSL 330 -> ES 300 (the M8 follow-through's GL pass): the first device Play crashed asking Android for a desktop GL context - the request is frontend_sdl.c's ES 3.2, and this translates the renderer's own shader sources at load (the version line, the default precision, noperspective gone), one pure function held by tests/packaging/test_gles_pass.py and compiled by glslangValidator in CI |
+| `runtime/glsl_es.h` | `fork` | the ES pass's API (the M8 follow-through's GL pass) |
+| `tests/gles_pass/**` | `fork` | the ES pass's driver (the M8 follow-through's GL pass): stdin to the real glsl_es300, stdout the translation - the suite feeds it every one of gl_render.c's own shaders |
 | `tests/rom_extract/**` | `fork` | the C extractor's equivalence proof (M8): a synthetic ROM (the public NDS format, built by the test itself - never a real one, the first non-negotiable) through the C and the Python extractors, the trees compared byte for byte |
 | `tests/interp/**` | `fork` | the interpreter's timing proof (M8): the loop's exact cost, the failed conditional's counted cycle, both CPUs' counters and horizons - the all-interpreted Android game cannot pass time without it |
 | `.github/workflows/android-ci.yml` | `fork` | the Android CI job (M7): SDL2 for arm64, the runtime compiled for aarch64, the coro switch under qemu, the payload link and the APK assemble - no ROM, as everywhere here; M8: the source asset rides into the APK (make android-source), the launcher's own shape |

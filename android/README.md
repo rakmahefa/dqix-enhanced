@@ -129,21 +129,26 @@ re-run keeps the crash log — the same x86_64 logic proven on a host
 harness, the arm64 register line carried for the device).
 
 What is blocked, each with its unblock (docs/REVIEW.md's M7 and M8
-sections): the **Enhanced 3D + HD text on an Android GPU** — the
-renderer is desktop GLSL 330 core; Android speaks GLES 3.x, and that
-pass (the version, the precision qualifiers, the context attributes)
-is written against a real device, not blind. The first Android pass
-runs Classic (the GL context fails, the game falls back to its own
-software renderer, exactly as on a desktop without GL). The unblock:
-an Adreno 6xx / Mali-G7x class device, GLES 3.1+, the shaders moved
-to ES and the capture compared. The **end-to-end on hardware** — the
-launcher's own flow (pick the ROM, pick the workspace, prepare, play,
-a save round-trip) and the interpreter's speed on the device: the same
-device pass, the frame rate read, the limits recorded rather than
-pretended. The on-screen touch buttons and the virtual stylus:
-decided against for this pass — the stylus and the gamepad cover the
-controls, and a button layer would need the per-device layout work
-only a real device can verify (the M6 strike record's decision, dated).
+sections): the **Enhanced 3D + HD text on an Android GPU** — the GL
+pass itself is written now (the M8 follow-through's second wave, after
+the owner's first Play named the crash in its own exported log): the
+request is an ES 3.2 context, the shaders are translated to ES 300 at
+load (runtime/glsl_es.c — version, precision, noperspective), every
+translation held by glslangValidator in CI, and the desktop-only
+symbols load as optional. Below ES 3.2 the GL renderer refuses by
+name and the game runs its own software renderer (Classic), exactly
+as on a desktop without GL; on an ES 3.2 GPU (the Adreno 6xx class)
+the Enhanced renderer is the path. The unblock that stays: the
+device's own GPU pass — the `GL renderer:` line in the log, and the
+picture compared against the desktop's. The **end-to-end on
+hardware** — the launcher's own flow (pick the ROM, pick the
+workspace, prepare, play, a save round-trip) and the interpreter's
+speed on the device: the same device pass, the frame rate read, the
+limits recorded rather than pretended. The on-screen touch buttons
+and the virtual stylus: decided against for this pass — the stylus
+and the gamepad cover the controls, and a button layer would need the
+per-device layout work only a real device can verify (the M6 strike
+record's decision, dated).
 
 ## Attribution
 

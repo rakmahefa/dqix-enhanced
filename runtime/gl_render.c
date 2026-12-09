@@ -23,6 +23,9 @@
 #include "gl_render.h"
 #include "text_hd.h"
 #include "text_hd_glyphs.h"
+#ifdef __ANDROID__
+#include "glsl_es.h"   /* the shaders are desktop 330; ES 300 is the same language, three changes (glsl_es.h) */
+#endif
 
 /* ---------------------------------------------------------------- GL functions */
 #define GL_FUNCS(X) \
@@ -39,13 +42,10 @@
     X(void, glGetIntegerv, (GLenum, GLint*)) \
     X(void, glEnable, (GLenum)) \
     X(void, glDisable, (GLenum)) \
-    X(void, glEnablei, (GLenum, GLuint)) \
-    X(void, glDisablei, (GLenum, GLuint)) \
     X(void, glBlendFuncSeparate, (GLenum, GLenum, GLenum, GLenum)) \
     X(void, glBlendEquationSeparate, (GLenum, GLenum)) \
     X(void, glDepthFunc, (GLenum)) \
     X(void, glDepthMask, (GLboolean)) \
-    X(void, glColorMaski, (GLuint, GLboolean, GLboolean, GLboolean, GLboolean)) \
     X(void, glGenTextures, (GLsizei, GLuint*)) \
     X(void, glDeleteTextures, (GLsizei, const GLuint*)) \
     X(void, glBindTexture, (GLenum, GLuint)) \
@@ -71,7 +71,6 @@
     X(GLuint, glCreateProgram, (void)) \
     X(void, glAttachShader, (GLuint, GLuint)) \
     X(void, glBindAttribLocation, (GLuint, GLuint, const GLchar*)) \
-    X(void, glBindFragDataLocation, (GLuint, GLuint, const GLchar*)) \
     X(void, glLinkProgram, (GLuint)) \
     X(void, glGetProgramiv, (GLuint, GLenum, GLint*)) \
     X(void, glGetProgramInfoLog, (GLuint, GLsizei, GLsizei*, GLchar*)) \
@@ -99,13 +98,29 @@
     X(GLenum, glGetError, (void)) \
     X(void, glFinish, (void))
 
+/* The indexed per-draw-buffer state is ES 3.2 on Android (gl_render.c's MRT:
+ * the colour buffer blends, the attribute buffer never must) and always
+ * there on a 3.3 core desktop; glBindFragDataLocation never runs (the
+ * shaders bind their outputs with layout(location)). Loaded, not required:
+ * gl_render_init refuses an ES context without the indexed three by name,
+ * and the software renderer answers. */
+#define GL_FUNCS_OPTIONAL(X) \
+    X(void, glColorMaski, (GLuint, GLboolean, GLboolean, GLboolean, GLboolean)) \
+    X(void, glEnablei, (GLenum, GLuint)) \
+    X(void, glDisablei, (GLenum, GLuint)) \
+    X(void, glBindFragDataLocation, (GLuint, GLuint, const GLchar*))
+
 #define X(ret, name, args) static ret (APIENTRY* p_##name) args;
 GL_FUNCS(X)
+GL_FUNCS_OPTIONAL(X)
 #undef X
 
 static int load_gl(void) {
 #define X(ret, name, args) p_##name = (ret (APIENTRY*) args)SDL_GL_GetProcAddress(#name); if (!p_##name) { fprintf(stderr, "GL: missing %s\n", #name); return 0; }
     GL_FUNCS(X)
+#undef X
+#define X(ret, name, args) p_##name = (ret (APIENTRY*) args)SDL_GL_GetProcAddress(#name);
+    GL_FUNCS_OPTIONAL(X)
 #undef X
     return 1;
 }
@@ -715,6 +730,9 @@ static const char* FS_GHOST =
     "  o_color = vec4(mix(c, p, u_keep), 1.0); }\n";
 
 static GLuint compile(GLenum type, const char* src) {
+#ifdef __ANDROID__
+    src = glsl_es300(src);          /* desktop 330 -> ES 300: version, precision, noperspective (glsl_es.h) */
+#endif
     GLuint s = p_glCreateShader(type);
     p_glShaderSource(s, 1, &src, NULL);
     p_glCompileShader(s);
@@ -1177,6 +1195,16 @@ int gl_render_max_scale(void) { return g_ready ? max_scale() : GL_MAX_SCALE; }
 
 int gl_render_init(int scale) {
     if (!load_gl()) return 0;
+#ifdef __ANDROID__
+    /* the DS's translucent-polygon rules need the per-draw-buffer masks and
+     * blend enable (ES 3.2; the desktop always has them): an older ES context
+     * is refused here by name, the software renderer answers, and the log
+     * says which it is */
+    if (!p_glColorMaski || !p_glEnablei || !p_glDisablei) {
+        fprintf(stderr, "GL: no per-draw-buffer state (OpenGL ES 3.2 needed): using the software renderer\n");
+        return 0;
+    }
+#endif
     g_scale = scale < 1 ? 1 : scale > max_scale() ? max_scale() : scale;
     prog_poly = program(VS_POLY, FS_POLY, 1);
     prog_post = program(VS_QUAD, FS_POST, 0);

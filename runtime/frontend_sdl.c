@@ -58,6 +58,7 @@
 #include "transmog.h"
 #include "cheats.h"
 #define DISCORD_INVITE "https://discord.gg/CczgRv36NK"                   /* the players' Discord server (Help > Join the Discord) */
+#include "android_log.h"                                      /* device_log_exit (a no-op off Android): the fatal start's own log end */
 #include "text_hd.h"
 #include "menu.h"
 #include "version.h"
@@ -1084,12 +1085,43 @@ static void layout_window_keep(int keep) {
 }
 static void layout_window(void) { layout_window_keep(0); }
 
+/* A startup failure is a fatal day, and the death is its own: the message,
+ * the log's own end marker, and the process down. Android takes the direct
+ * path — the exported log's first story was exit(1) tearing down while a
+ * live thread ran into the SIGSEGV that followed the summary (the launcher
+ * reopening four seconds later); _exit skips that chain entirely, and the
+ * desktop keeps the atexit one it always had. */
+static void fatal_start(const char* what) {
+    fprintf(stderr, "%s: %s\n", what, SDL_GetError());
+#ifdef __ANDROID__
+    device_log_exit(1);
+    _exit(1);
+#else
+    exit(1);
+#endif
+}
+
 /* OpenGL: a 3.3 core context; on any failure fall back to SDL_Renderer + software 3D. */
 static int try_gl(void) {
     if (getenv("DQIX_SOFTWARE")) return 0;
+#ifdef __ANDROID__
+    /* Android has no desktop GL at all: the driver's one library set is
+     * GLES, and SDL puts SDL_WINDOW_OPENGL on every window there (its
+     * Android backend is EGL), so a desktop profile here fails the library
+     * load itself — the first device Play's own crash, named in its exported
+     * log. The request is ES 3.2: the renderer's DS translucency rules use
+     * the indexed per-draw-buffer state (ES 3.2; gl_render.c names it), and
+     * the shaders are translated to ES 300 at load (runtime/glsl_es.c). An
+     * older device is refused there by name and runs the software renderer. */
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 2);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+    fprintf(stderr, "GL: requesting an OpenGL ES 3.2 context\n");
+#else
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+#endif
 #ifdef __APPLE__
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);   /* macOS: core 3.2+ only this way (gives 4.1) */
 #endif
@@ -1098,7 +1130,7 @@ static int try_gl(void) {
                              SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
     if (!g_win) return 0;
     g_glctx = SDL_GL_CreateContext(g_win);
-    if (!g_glctx) { fprintf(stderr, "OpenGL 3.3 not available (%s): using the software renderer\n", SDL_GetError()); SDL_DestroyWindow(g_win); g_win = NULL; return 0; }
+    if (!g_glctx) { fprintf(stderr, "GL context not available (%s): using the software renderer\n", SDL_GetError()); SDL_DestroyWindow(g_win); g_win = NULL; return 0; }
     SDL_GL_SetSwapInterval(0);                                   /* pacing follows the audio clock */
     const char* e = getenv("DQIX_SCALE3D");
     if (e) { g_scale3d = atoi(e); g_res_auto = 0; }
@@ -1249,10 +1281,8 @@ void frontend_init(int argc, char** argv) {
     /* No system on-screen keyboard (Steam's in Game Mode came up by itself): the game has its own for
      * controllers, and a keyboard types as before. SDL_ENABLE_SCREEN_KEYBOARD=1 in the environment wins. */
     SDL_SetHint("SDL_ENABLE_SCREEN_KEYBOARD", "0");
-    if (SDL_Init((g_headless ? 0 : SDL_INIT_VIDEO) | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) != 0) {
-        fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
-        exit(1);
-    }
+    if (SDL_Init((g_headless ? 0 : SDL_INIT_VIDEO) | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) != 0)
+        fatal_start("SDL_Init failed");
     atexit(SDL_Quit);
     if (!g_headless) {
         const char* sc = getenv("DQIX_SCALE");
@@ -1260,7 +1290,7 @@ void frontend_init(int argc, char** argv) {
         if (!try_gl()) {
             g_win = SDL_CreateWindow("Dragon Quest IX", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 256 * g_scale, 384 * g_scale,
                                      SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
-            if (!g_win) { fprintf(stderr, "SDL_CreateWindow failed: %s\n", SDL_GetError()); exit(1); }
+            if (!g_win) fatal_start("SDL_CreateWindow failed");
             g_ren = SDL_CreateRenderer(g_win, -1, SDL_RENDERER_ACCELERATED);
             if (!g_ren) g_ren = SDL_CreateRenderer(g_win, -1, SDL_RENDERER_SOFTWARE);
             SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");

@@ -40,8 +40,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y \
-            build-essential clang lld llvm python3-yaml python3-pil
+            build-essential clang lld llvm python3-yaml python3-pil glslang-tools
           clang --version
+          glslangValidator --version | head -1
 
       - name: Check Python and shell syntax
         run: |

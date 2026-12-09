@@ -864,10 +864,23 @@ section; the two things not yet verified are here, with their unblocks:
   Export-the-log button — docs/PORTS.md's M8 section; the same
   template, rebuilt with the log and soaked on the host through the
   real dump's first minute, runs clean, so the phone's own crash is
-  an Android-specific one the log will name). Unlock: the same
+  an Android-specific one the log will name). **The second run read
+  its own log, and the log named it** (2026-12-09, the POCO F1,
+  Android 14): the whole launcher flow worked — the ROM picked and
+  copied, 35 overlays extracted in four seconds, the game started —
+  and the death was one line, `SDL_CreateWindow failed: Could not
+  initialize OpenGL / GLES library`, a request error, not a device
+  one: the code asked desktop SDL for a 3.3 core context and Android
+  has only GLES. The GL pass is the answer (the M8 follow-through's
+  second wave, docs/PORTS.md's M8 record): the ES 3.2 request, the
+  GLSL 330-to-ES-300 translation held by glslangValidator in CI, the
+  desktop-only symbols optional, and a startup failure that ends the
+  process clean instead of tearing its own atexit chain into the
+  SIGSEGV the first log showed after the summary. Unlock: the same
   device pass, an install-over-update kept (the saves survive it) as
-  one of the checks, and the crash — if it stays — read from the
-  exported log.
+  one of the checks — a boot-to-title with the ES renderer's own line
+  in the log (`GL renderer: <vendor> / OpenGL ES 3.2...`), and the
+  profile line's fps with it.
 - **The desktop's timing delta.** interp.c now counts cycles for the
   desktop's own interpreted functions too (the six anti-piracy ones,
   overlay 29) — a strictly more faithful estimate, those cycles were

@@ -512,6 +512,51 @@ ROM in any of it, as everywhere here):
   removable card or the internal one would have shown the app's
   empty-folder message at Play.
 
+- **The GL pass: GLES on Android, the renderer untouched** (the M8
+  follow-through's second wave, 2026-12-09, the day the exported log
+  itself arrived and named the crash): the owner's first Play, read
+  from the log, died at `SDL_CreateWindow failed: Could not
+  initialize OpenGL / GLES library` — and the reason was the request,
+  not the device: try_gl asked desktop SDL for a 3.3 core context,
+  Android's one library set is GLES, and SDL puts SDL_WINDOW_OPENGL on
+  every window there (its backend is EGL), so the desktop profile
+  poisoned even the software fallback's window. Three changes, none in
+  the renderer's own drawing:
+  1. **The request** (frontend_sdl.c): Android asks an **ES 3.2**
+     context now — the version that carries the indexed per-draw-buffer
+     state (glColorMaski, glEnablei/glDisablei) the DS's translucency
+     rules use on the renderer's second output (the attribute buffer:
+     polygon ids and fog flags must never blend, and the shadow mask
+     writes neither buffer — desktop GL 3.3 and ES 3.2, exactly the
+     two the code now runs on).
+  2. **The translation** (runtime/glsl_es.c): the shaders are GLSL 330
+     core, and ES 300 is the same language for everything they use
+     minus three things — the version line, the default precision ES
+     requires (highp float, int, and the three sampler types: the fog
+     reads 24-bit depth out of a colour, and a lowp sampler would eat
+     it), and `noperspective` (ES has no screen-linear interpolation;
+     only the edge weights' barycentrics use it, and they go
+     perspective-correct — the same falloff to zero at each edge,
+     distributed slightly differently along a perspective view). One
+     pure function, applied at compile() on Android only; the desktop
+     takes the sources as they are. The pass is held by
+     tests/packaging/test_gles_pass.py: every one of gl_render.c's own
+     shaders through the real function, then **glslangValidator
+     compiles the translation as ES 300 in CI** (glslang-tools in the
+     checks job) — written against a compiler, not blind, before the
+     first device run.
+  3. **The clean death** (frontend_sdl.c, fatal_start): a startup
+     failure now ends the process itself — the message, the device
+     log's own end marker, `_exit` — where the first Play's exit(1)
+     ran the atexit chain into the SIGSEGV that followed its own
+     summary in the log (and the launcher reopening four seconds
+     later). The desktop keeps the exit(1) it always had.
+  Below ES 3.2 the GL renderer refuses by name (`no per-draw-buffer
+  state (OpenGL ES 3.2 needed)`) and the software renderer answers —
+  the software fallback's window works again too, its library load
+  healed by the ES profile — so every Android plays (Classic below
+  3.2, Enhanced on 3.2); the POCO F1's Adreno 630 is a 3.2.
+
 **Blocked, with their named unblocks** (docs/REVIEW.md's M8 section):
 
 - **The interpreter's speed on a device.** The all-interpreted game
