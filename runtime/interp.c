@@ -113,6 +113,11 @@ static int jump(St* s, uint32_t target, uint32_t exit_lr) {
         /* tail call into recompiled code: it returns to the current lr */
         uint32_t tl = s->c->r[14];
         f->fn(s->c);
+        /* the SDK routines the runtime stands in for that the real code ends
+         * with pop {pc}: they have dropped that word from the stack, and it
+         * is where the game goes on (the lr in a register is only the
+         * address the interrupt handler returned to them by) */
+        if (f->ovl_id == HLE_POPS_PC) tl = s->b->r32(s->c->r[13] - 4);
         target = tl;
     }
 }
