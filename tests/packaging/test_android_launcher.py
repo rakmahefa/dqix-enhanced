@@ -69,6 +69,93 @@ class AndroidLauncherSurfaceTests(unittest.TestCase):
         exe_main = (ROOT / "runtime/exe_main.c").read_text(encoding="utf-8")
         self.assertIn("the app's launcher", exe_main)
 
+    def test_the_release_workflow_carries_the_android_zip(self) -> None:
+        workflow = (ROOT / ".github/workflows/recomplauncher-zips.yml").read_text(encoding="utf-8")
+        self.assertIn("--apk", workflow)
+        self.assertIn("Android-arm64.zip", workflow)
+        # the APK is built at the tag, not shipped from a cache
+        self.assertIn("assembleRelease", workflow)
+        self.assertIn("android-source", workflow)
+
+
+class AndroidDeviceLogTests(unittest.TestCase):
+    """The phone's own console and its export (the M8 follow-through).
+
+    The owner's first Play crashed with nothing to read: Android drops
+    the native stdout and stderr into /dev/null (SDL2 routes nothing
+    to logcat), so the runtime's own diagnostics — every rt_log line,
+    every rt_fatal — never existed on the device. The answer is the
+    same shape the Windows no-console path set: the run writes its own
+    log file, the crash writes its line before the tombstone, and the
+    launcher exports the whole trail wherever the player wants it.
+    """
+
+    DEVICE_LOG_C = ROOT / "runtime/android_log.c"
+    DEVICE_LOG_H = ROOT / "runtime/android_log.h"
+
+    def test_the_platform_file_guards_itself(self) -> None:
+        c = self.DEVICE_LOG_C.read_text(encoding="utf-8")
+        h = self.DEVICE_LOG_H.read_text(encoding="utf-8")
+        # Android only: the desktop has a console, so the header maps
+        # the calls to no-ops there (runtime/android_launcher.c's shape)
+        self.assertIn("#ifdef __ANDROID__", c)
+        self.assertIn("#endif /* __ANDROID__ */", c)
+        self.assertIn("static inline void device_log_start", h)
+        for fn in ("device_log_start", "device_log_line", "device_log_exit"):
+            self.assertIn(f"void {fn}(", c)
+
+    def test_the_log_file_and_the_kept_crash(self) -> None:
+        c = self.DEVICE_LOG_C.read_text(encoding="utf-8")
+        # the run's own file, the Windows path's own name
+        self.assertIn("last-run.log", c)
+        # a run that did not end cleanly is the crash's own log, kept:
+        # the crash survives the re-run that follows it
+        self.assertIn("last-run-crash.log", c)
+        # the crash hooks write before the system's tombstone; SIGPIPE
+        # (the network going away under a backgrounded game) never kills
+        self.assertIn("SIGSEGV", c)
+        self.assertIn("SIGPIPE", c)
+        # everything the runtime prints lands in the file: the standard
+        # streams are /dev/null on Android anyway
+        self.assertIn("dup2(g_log_fd, 1)", c)
+        self.assertIn("dup2(g_log_fd, 2)", c)
+
+    def test_the_runtime_mirrors_its_lines(self) -> None:
+        cpu_bios = (ROOT / "runtime/cpu_bios.c").read_text(encoding="utf-8")
+        self.assertIn("device_log_line(line)", cpu_bios)            # rt_log
+        self.assertIn("device_log_line(fatal)", cpu_bios)           # rt_fatal
+        exe_main = (ROOT / "runtime/exe_main.c").read_text(encoding="utf-8")
+        self.assertIn('device_log_start(".")', exe_main)            # after chdir: the workspace's own file
+        self.assertIn("device_log_exit(r)", exe_main)               # the clean end that marks the log
+
+    def test_the_game_plays_the_workspace_the_launcher_chose(self) -> None:
+        # the hand-off: DQIXActivity passes the chosen workspace as the
+        # one SDL argument, and the game plays that folder wherever it is
+        game = (ROOT / "android/app/src/main/java/com/rakmahefa/dqix/DQIXActivity.java").read_text(encoding="utf-8")
+        self.assertIn("EXTRA_WORKSPACE", game)
+        self.assertIn("getSharedPreferences", game)                  # the cold-start fallback
+        launcher = LAUNCHER.read_text(encoding="utf-8")
+        self.assertIn("intent.putExtra(DQIXActivity.EXTRA_WORKSPACE", launcher)
+        exe_main = (ROOT / "runtime/exe_main.c").read_text(encoding="utf-8")
+        self.assertIn("(argc == 2) ? argv[1] : NULL", exe_main)     # received, chdir'd
+        self.assertIn("chdir(ws)", exe_main)
+
+    def test_the_launcher_exports_the_log(self) -> None:
+        java = LAUNCHER.read_text(encoding="utf-8")
+        self.assertIn("Export the log", java)
+        self.assertIn("Intent.ACTION_CREATE_DOCUMENT", java)        # the folder the player wants
+        self.assertIn("launcher.log", java)                          # the launcher's own trail
+        self.assertIn("last-run.log", java)                         # the game's last run
+        self.assertIn("last-run-crash.log", java)                   # the kept crash
+        self.assertIn("reports", java)                              # the newest F10/crash report
+        self.assertIn("UncaughtExceptionHandler", java)              # a launcher crash is a log line
+
+    def test_the_phone_gets_its_perf_line(self) -> None:
+        sdl = (ROOT / "runtime/frontend_sdl.c").read_text(encoding="utf-8")
+        self.assertIn("perf: ", sdl)                                # fps, the frame's own milliseconds
+        self.assertIn("g_interp_steps", sdl)                        # the interpreter's pace
+        self.assertIn("#ifdef __ANDROID__", sdl)                    # the desktop keeps its quiet console
+
     def test_the_source_assets_build_glue(self) -> None:
         makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
         self.assertIn("android-source:", makefile)
@@ -80,14 +167,6 @@ class AndroidLauncherSurfaceTests(unittest.TestCase):
         workflow = (ROOT / ".github/workflows/android-ci.yml").read_text(encoding="utf-8")
         self.assertIn("make android-source", workflow)
         self.assertIn("assets/source.zip", workflow)
-
-    def test_the_release_workflow_carries_the_android_zip(self) -> None:
-        workflow = (ROOT / ".github/workflows/recomplauncher-zips.yml").read_text(encoding="utf-8")
-        self.assertIn("--apk", workflow)
-        self.assertIn("Android-arm64.zip", workflow)
-        # the APK is built at the tag, not shipped from a cache
-        self.assertIn("assembleRelease", workflow)
-        self.assertIn("android-source", workflow)
 
 
 class AndroidZipContractTests(unittest.TestCase):

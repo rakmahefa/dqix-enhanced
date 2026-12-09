@@ -5,6 +5,7 @@
 #include <string.h>
 #include "nds.h"
 #include "bios_tables.h"
+#include "android_log.h"
 #define LZ_COST_DEFAULT 0
 static void bios_cost(Core* k, uint32_t units, uint32_t per);
 static uint32_t lz_cost(void);
@@ -381,6 +382,7 @@ void rt_log(int level, const char* fmt, ...) {
     vsnprintf(line + n, sizeof line - (size_t)n, fmt, ap);
     va_end(ap);
     fputs(line, stderr);
+    device_log_line(line);
     report_log_line(line);
 }
 _Noreturn void rt_fatal(const char* fmt, ...) {
@@ -388,6 +390,9 @@ _Noreturn void rt_fatal(const char* fmt, ...) {
     va_list ap; va_start(ap, fmt);
     vsnprintf(msg, sizeof msg, fmt, ap);
     va_end(ap);
+    { char fatal[600]; int fn = snprintf(fatal, sizeof fatal, "FATAL [frame %llu, %s]: %s",
+              (unsigned long long)g_frame, arm7_is_running() ? "ARM7" : "ARM9", msg);
+      if (fn > 0 && (size_t)fn < sizeof fatal) device_log_line(fatal); }   /* the phone's console is the file */
     fprintf(stderr, "FATAL [frame %llu, %s]: %s", (unsigned long long)g_frame, arm7_is_running() ? "ARM7" : "ARM9", msg);
     trace_dump(stderr, 32);
     backup_flush();

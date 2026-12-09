@@ -7,6 +7,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
@@ -23,6 +24,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -43,6 +45,13 @@ import java.util.zip.ZipInputStream;
  * folders and everything the game writes in them (the save, its
  * backups, settings.ini) survive updates, and a folder prepared here
  * is byte-for-byte the desktop build's own game folder.
+ *
+ * Everything this screen does lands in its own log (launcher.log, in
+ * the workspace), and "Export the log" sends that trail with the
+ * game's own last-run.log (runtime/android_log.c — the phone has no
+ * console, so the run writes its own) and the newest bug report
+ * (reports/, the F10/crash folder) wherever the player wants it: a
+ * crash on a phone leaves its own trail, never silence again.
  */
 public class LauncherActivity extends Activity {
 
@@ -52,17 +61,54 @@ public class LauncherActivity extends Activity {
      *  with the one line that says why it could not. */
     private native String prepareWorkspace(String rom, String outDir);
 
-    private static final String PREFS = "dqix-launcher";
-    private static final String PREF_WORKSPACE = "workspace";
+    // the same names DQIXActivity reads (the workspace hand-off)
+    private static final String PREFS = DQIXActivity.PREFS;
+    private static final String PREF_WORKSPACE = DQIXActivity.PREF_WORKSPACE;
     private static final int PICK_ROM = 41;
+    private static final int SAVE_LOG = 42;
 
     private File workspace = null;
     private TextView status = null;
     private TextView subtitle = null;
     private Button prepareButton = null;
     private Button playButton = null;
+    private Button logButton = null;
     private Button sourceButton = null;
     private boolean working = false;
+
+    // ------------------------------------------------------------- the log
+
+    /** The launcher's own log (launcher.log, in the workspace): every
+     *  step this screen takes, the trail "Export the log" sends with
+     *  the game's own last-run.log (runtime/android_log.c). Appended,
+     *  timestamped, and never fatal on its own bad day. */
+    private void log(String line) {
+        Log.d("dqix", line);
+        try {
+            File f = new File(workspace, "launcher.log");
+            try (OutputStream out = new FileOutputStream(f, true)) {
+                out.write(String.format(Locale.US, "%1$tF %1$tT  %2$s%n",
+                        System.currentTimeMillis(), line).getBytes("UTF-8"));
+            }
+        } catch (IOException | RuntimeException e) {
+            /* the log must never crash the launcher */
+        }
+    }
+
+    /** Read a text file into the builder, under the given heading —
+     *  a section of the exported log. */
+    private static void appendFile(StringBuilder b, File f, String what) {
+        b.append('\n').append("----- ").append(what).append(" -----
+");
+        try (InputStream in = new FileInputStream(f)) {
+            byte[] buffer = new byte[1 << 15];
+            int n;
+            while ((n = in.read(buffer)) > 0) b.append(new String(buffer, 0, n, "UTF-8"));
+        } catch (IOException e) {
+            b.append("(not there: ").append(f.getName()).append(")
+");
+        }
+    }
 
     // ---------------------------------------------------------------- UI
 
@@ -120,6 +166,24 @@ public class LauncherActivity extends Activity {
         System.loadLibrary("dqix");          // SDL2 rides in as its dependency
         workspace = restoreWorkspace();
 
+        // a launcher's own crash is a log line, never a silent death:
+        // the trail the export sends needs every step this app took
+        final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
+            try {
+                Log.e("dqix", "the launcher crashed", e);
+                File f = new File(workspace, "launcher.log");
+                try (OutputStream out = new FileOutputStream(f, true)) {
+                    out.write(String.format(Locale.US, "%1$tF %1$tT  the launcher crashed (%s):%n",
+                            System.currentTimeMillis(), t.getName()).getBytes("UTF-8"));
+                    out.write(Log.getStackTraceString(e).getBytes("UTF-8"));
+                }
+            } catch (IOException | RuntimeException ignored) {
+                /* nothing more can be done here */
+            }
+            if (previous != null) previous.uncaughtException(t, e);
+        });
+
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(NIGHT);
         scroll.setFillViewport(true);
@@ -165,6 +229,9 @@ public class LauncherActivity extends Activity {
         playButton = button("Play", true, v -> play());
         body.addView(playButton);
         body.addView(spacer(8));
+        logButton = button("Export the log", false, v -> exportLog());
+        body.addView(logButton);
+        body.addView(spacer(8));
         sourceButton = button("Export the source", false, v -> exportSource());
         body.addView(sourceButton);
         body.addView(spacer(16));
@@ -177,6 +244,7 @@ public class LauncherActivity extends Activity {
         body.addView(note);
 
         setContentView(scroll);
+        log("the launcher opened (the workspace " + workspace + ")");
         refresh();
     }
 
@@ -237,6 +305,7 @@ public class LauncherActivity extends Activity {
                     workspace = dirs.get(chosen[0]);
                     getSharedPreferences(PREFS, MODE_PRIVATE)
                             .edit().putString(PREF_WORKSPACE, workspace.getAbsolutePath()).apply();
+                    log("the workspace chosen: " + workspace.getAbsolutePath());
                     refresh();
                 })
                 .setNegativeButton("Cancel", null)
@@ -261,8 +330,26 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == SAVE_LOG) {
+            if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
+            final Uri uri = data.getData();
+            startWorking("Exporting the log…");
+            new Thread(() -> {
+                String error = writeLogTo(uri);
+                runOnUiThread(() -> {
+                    stopWorking();
+                    if (error == null) log("the log exported to " + uri);
+                    else log("the log export failed: " + error);
+                    Toast.makeText(this, error == null
+                            ? "The log is exported." : error, Toast.LENGTH_LONG).show();
+                    refresh();
+                });
+            }, "export-log").start();
+            return;
+        }
         if (requestCode != PICK_ROM || resultCode != RESULT_OK || data == null || data.getData() == null) return;
         final Uri uri = data.getData();
+        log("the ROM picked: " + uri);
         final File target = romFile();
         startWorking("Copying the ROM into the workspace…");
         new Thread(() -> {
@@ -270,10 +357,12 @@ public class LauncherActivity extends Activity {
             runOnUiThread(() -> {
                 stopWorking();
                 if (error == null) {
+                    log("the ROM copied: " + humanBytes(target.length()) + " into " + target.getParentFile());
                     Toast.makeText(this, "The ROM is in the workspace.", Toast.LENGTH_SHORT).show();
                 } else {
                     //noinspection ResultOfMethodCallIgnored
                     target.delete();
+                    log("the ROM copy failed: " + error);
                     Toast.makeText(this, error, Toast.LENGTH_LONG).show();
                 }
                 refresh();
@@ -345,6 +434,7 @@ public class LauncherActivity extends Activity {
 
     private void prepare() {
         if (!romPresent() || working) return;
+        log("Prepare: extracting the game folder from " + romFile());
         startWorking("Preparing the game folder from the ROM…");
         final String rom = romFile().getAbsolutePath();
         final String out = codeDir().getAbsolutePath();
@@ -357,6 +447,7 @@ public class LauncherActivity extends Activity {
                 final String message = e.getMessage();
                 runOnUiThread(() -> {
                     stopWorking();
+                    log("Prepare failed: " + message);
                     Toast.makeText(this, message, Toast.LENGTH_LONG).show();
                     refresh();
                 });
@@ -365,6 +456,7 @@ public class LauncherActivity extends Activity {
             final String shown = note;
             runOnUiThread(() -> {
                 stopWorking();
+                log("Prepare: " + shown);
                 Toast.makeText(this, shown, Toast.LENGTH_LONG).show();
                 refresh();
             });
@@ -375,7 +467,63 @@ public class LauncherActivity extends Activity {
 
     private void play() {
         if (!prepared()) return;
-        startActivity(new Intent(this, DQIXActivity.class));
+        log("Play: starting the game (the workspace " + workspace + ")");
+        Intent intent = new Intent(this, DQIXActivity.class);
+        intent.putExtra(DQIXActivity.EXTRA_WORKSPACE, workspace.getAbsolutePath());
+        startActivity(intent);
+    }
+
+    // --------------------------------------------------- the log's export
+
+    /** "Export the log": everything this app can say about itself, one
+     *  text file to wherever the player wants it — the launcher's own
+     *  trail (launcher.log), the game's last run (last-run.log, the
+     *  phone's own console, runtime/android_log.c), the kept crash log
+     *  (last-run-crash.log) and the newest bug report (reports/, the
+     *  F10/crash folder the runtime writes). The device's own line
+     *  first: a log without its phone is a guess. */
+    private void exportLog() {
+        if (working) return;
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("text/plain");
+        intent.putExtra(Intent.EXTRA_TITLE, String.format(Locale.US,
+                "dqix-log-%1$tY%1$tm%1$td-%1$tH%1$tM%1$tS.txt", System.currentTimeMillis()));
+        startActivityForResult(intent, SAVE_LOG);
+    }
+
+    private String writeLogTo(Uri uri) {
+        StringBuilder b = new StringBuilder(1 << 16);
+        try {
+            b.append("DQIX Enhanced ").append(getPackageManager()
+                            .getPackageInfo(getPackageName(), 0).versionName)
+                    .append(" — the exported log\n");
+            b.append(String.format(Locale.US, "%1$tF %1$tT%n", System.currentTimeMillis()));
+            b.append("device: ").append(android.os.Build.MANUFACTURER).append(' ')
+                    .append(android.os.Build.MODEL).append(", Android ")
+                    .append(android.os.Build.VERSION.RELEASE).append(" (SDK ")
+                    .append(android.os.Build.VERSION.SDK_INT).append(")\n");
+            b.append("workspace: ").append(workspace.getAbsolutePath()).append('\n');
+            appendFile(b, new File(workspace, "launcher.log"), "launcher.log (the launcher's own steps)");
+            appendFile(b, new File(workspace, "last-run.log"), "last-run.log (the game's last run)");
+            appendFile(b, new File(workspace, "last-run-crash.log"), "last-run-crash.log (the kept crash)");
+            File reports = new File(workspace, "reports");
+            File[] list = reports.listFiles();
+            if (list != null && list.length > 0) {
+                File newest = list[0];
+                for (File r : list)
+                    if (r.lastModified() > newest.lastModified()) newest = r;
+                appendFile(b, new File(newest, "info.txt"), "reports/" + newest.getName() + "/info.txt");
+                appendFile(b, new File(newest, "log.txt"), "reports/" + newest.getName() + "/log.txt");
+            }
+            try (OutputStream out = getContentResolver().openOutputStream(uri, "w")) {
+                if (out == null) return "The chosen place could not be written.";
+                out.write(b.toString().getBytes("UTF-8"));
+            }
+            return null;
+        } catch (IOException | RuntimeException e) {
+            return "The log could not be exported: " + e.getMessage();
+        }
     }
 
     // ------------------------------------------------- the source export
@@ -386,12 +534,14 @@ public class LauncherActivity extends Activity {
      *  layout the desktop launcher searches beside itself. */
     private void exportSource() {
         if (working) return;
+        log("Export the source: writing " + new File(workspace, "source"));
         startWorking("Exporting the source…");
         new Thread(() -> {
             File out = new File(workspace, "source");
             String error = unzipAsset("source.zip", workspace);
             runOnUiThread(() -> {
                 stopWorking();
+                log(error == null ? "the source exported to " + out : "the source export failed: " + error);
                 Toast.makeText(this, error == null
                         ? "The source is in " + out.getAbsolutePath()
                         : error, Toast.LENGTH_LONG).show();
@@ -440,6 +590,7 @@ public class LauncherActivity extends Activity {
     private void setButtons() {
         prepareButton.setEnabled(!working && romPresent());
         playButton.setEnabled(!working && prepared());
+        logButton.setEnabled(!working);
         sourceButton.setEnabled(!working);
         float alpha = working ? 0.5f : 1f;
         prepareButton.setAlpha(romPresent() ? alpha : 0.5f);

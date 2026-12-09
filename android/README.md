@@ -28,6 +28,11 @@ to it by a test), so the folder your phone prepares is the desktop
 build's own game folder: a save from the Linux payload works here and
 back, over USB or not.
 
+The game plays the workspace you chose in the launcher, wherever it
+is — that choice is handed to the game itself at Play (DQIXActivity
+passes it to the payload), so a removable card or the internal folder
+plays exactly like the default one.
+
 The game runs through the runtime's own interpreter this way (the
 template's tables are empty — no game code in the download — and the
 interpreter is the runtime's fallback for any address outside them).
@@ -40,6 +45,29 @@ saves.
 contract ships into the workspace (`source/`, the same tracked tree the
 source archive carries — the two-download contract, one download on
 Android).
+
+## When it crashes: the log
+
+The phone has no console — Android drops the native stdout and stderr
+into /dev/null — so the run writes its own log: **last-run.log**, in
+the workspace, everything the game prints (every line lands there
+unbuffered, and a crash keeps its tail), the crash's own line before
+the system's tombstone (the signal, the fault address, the pc/lr/sp),
+and a kept **last-run-crash.log** — a run that died without a clean
+end is preserved, so the crash survives the re-run that follows it.
+The launcher's own steps land in **launcher.log** beside it, a Java
+crash included (its uncaught handler writes the stack).
+
+**Export the log** (the launcher's button) sends all of it — the
+device's own line, both logs, the kept crash, and the newest bug
+report (reports/, the F10/crash folder) — as one text file wherever you
+want it. A crash on a phone leaves its own trail now; send that file
+with any report. While the game runs, the same lines are on logcat
+(`adb logcat -s dqix`), and every ten seconds a perf line — the fps,
+where the frame's milliseconds go, and the interpreter's pace — lands
+in the log: the numbers that say whether your phone runs the
+template's all-interpreted game full speed or wants your own ROM build
+(the full-speed path below).
 
 ## The other two paths (kept open)
 
@@ -92,10 +120,13 @@ carries the game's threads (runtime/coro.h — bionic has no
 qemu); the on-device extractor byte-identical to the build's own
 (tests/packaging/test_rom_extract.py, a synthetic ROM — never a real
 one); the interpreter's timing (tests/interp: the exact totals, both
-CPUs' counters and horizons); the launcher's own surface and the
-Android zip's contract (tests/packaging/test_android_launcher.py); the
-APK assembles with the source asset in it (CI, asserted on the
-artifact).
+CPUs' counters and horizons); the launcher's own surface, the device
+log and the Android zip's contract (tests/packaging/
+test_android_launcher.py); the APK assembles with the source asset in
+it (CI, asserted on the artifact); the device log's own behaviour (the
+file appears, the crash line lands, the clean end is written, the
+re-run keeps the crash log — the same x86_64 logic proven on a host
+harness, the arm64 register line carried for the device).
 
 What is blocked, each with its unblock (docs/REVIEW.md's M7 and M8
 sections): the **Enhanced 3D + HD text on an Android GPU** — the

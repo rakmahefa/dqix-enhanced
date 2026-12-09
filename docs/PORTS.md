@@ -477,6 +477,40 @@ ROM in any of it, as everywhere here):
   and what the zips carry is what the tag's own tree builds
   (tests/packaging/test_android_launcher.py: the zip's exact shape,
   and no ROM or game code in it).
+- **The phone's own console, and its export** (the M8 follow-through,
+  2026-12-09, after the owner's first Play crashed with nothing to
+  read): Android drops the native stdout and stderr into /dev/null —
+  SDL2 routes nothing to logcat (the M7 note saying it did was wrong,
+  corrected) — so every rt_log and rt_fatal line the runtime ever
+  printed on a phone died in silence. The run writes its own log now:
+  **last-run.log**, in the workspace (runtime/android_log.c — the
+  standard streams dup2'd into it, unbuffered, so a crash keeps its
+  tail), the crash's own line before the system's tombstone (SIGSEGV
+  and its kin: the signal, the fault address, the pc/lr/sp on arm64),
+  a kept **last-run-crash.log** (a run without a clean end survives
+  the re-run that follows it — "the last log" means the last crash),
+  SIGPIPE ignored (the network goes away under a backgrounded game;
+  the relay's writes must not die for it — a plausible death for the
+  first Play too), and a logcat mirror (`adb logcat -s dqix`) for the
+  live path. The launcher keeps its own **launcher.log** beside it
+  (every step, a Java crash's stack included — its uncaught handler
+  writes before re-throwing), and **Export the log** sends it all as
+  one text file wherever the player wants it (the device's own line
+  first, both logs, the kept crash, the newest reports/ folder).
+  **Profiling rides the same line**: every ten seconds the log carries
+  the fps, where the frame's milliseconds go (game, 2D, GL, present —
+  the PerfRec ring the bug reports already ship) and the interpreter's
+  own pace (g_interp_steps) — the numbers that say whether this phone
+  runs the template's all-interpreted game full speed or wants the
+  player's own ROM build. The device log's behaviour is proven on a
+  host harness (the x86_64 path is glibc's own: the file appears, the
+  crash line lands, the clean end is written, the re-run keeps the
+  crash) and its surface held by test_android_launcher.py. The
+  workspace the launcher chose is handed to the game itself at Play
+  now (DQIXActivity passes it as the one SDL argument, exe_main.c
+  chdirs to it) — before, only the default folder matched, and a
+  removable card or the internal one would have shown the app's
+  empty-folder message at Play.
 
 **Blocked, with their named unblocks** (docs/REVIEW.md's M8 section):
 
@@ -491,7 +525,10 @@ ROM in any of it, as everywhere here):
   boot-to-title with the frame rate read on the owner's device.
 - **The launcher's own hardware pass.** Pick the ROM, pick the
   workspace, prepare, play, a save round-trip — the whole flow on a
-  real phone. Unblock: the same device pass.
+  real phone, and the crash that started this follow-through read
+  from its own exported log (the device log exists precisely so the
+  next device run names its crash instead of dying silently).
+  Unblock: the same device pass.
 
 The old plan row follows: the Android job in CI green; the release
 published — or the relay gate carrying a dated owner task.

@@ -852,11 +852,22 @@ section; the two things not yet verified are here, with their unblocks:
 - **The launcher's own hardware pass.** Choose the ROM through the
   system picker, choose the workspace folder among the app's own
   volumes, prepare (the on-device extraction — proven byte-identical
-  to the build's own Python extractor on a synthetic ROM, but never
-  yet on a real cartridge dump), play, and a save round-trip against
-  the Linux payload's. Unlock: the same device pass, an
-  install-over-update kept (the saves survive it) as one of the
-  checks.
+  to the build's own Python extractor on a synthetic ROM, and run
+  against the owner's real EU dump on a host build of the template
+  this pass: the game named, 35 overlays, the folder the desktop
+  build's own), play, and a save round-trip against the Linux
+  payload's. The owner's first Play on the device crashed — with
+  nothing to read: Android drops the native stdout and stderr into
+  /dev/null, so the crash died in silence (the M8 follow-through
+  this pass closes: last-run.log in the workspace, the crash line
+  before the tombstone, the kept last-run-crash.log, the launcher's
+  Export-the-log button — docs/PORTS.md's M8 section; the same
+  template, rebuilt with the log and soaked on the host through the
+  real dump's first minute, runs clean, so the phone's own crash is
+  an Android-specific one the log will name). Unlock: the same
+  device pass, an install-over-update kept (the saves survive it) as
+  one of the checks, and the crash — if it stays — read from the
+  exported log.
 - **The desktop's timing delta.** interp.c now counts cycles for the
   desktop's own interpreted functions too (the six anti-piracy ones,
   overlay 29) — a strictly more faithful estimate, those cycles were

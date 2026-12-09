@@ -4969,6 +4969,38 @@ void frontend_frame(void) {
         update_title(g_fps_frames * (double)g_perf_freq / (double)(now - g_fps_t0));
         g_fps_frames = 0; g_fps_t0 = now;
     }
+#ifdef __ANDROID__
+    {   /* The phone's own perf line, every ten seconds: fps, where the
+         * frame's milliseconds go, the worst frame — and the
+         * interpreter's pace, the number that says whether this phone
+         * runs the all-interpreted game full speed (the launcher's
+         * payload) or wants the player's own ROM build (make android
+         * ROM=...). LOG_WARN rides the launcher's quiet level; the
+         * lines land in last-run.log (runtime/android_log.c) and in
+         * logcat. */
+        extern unsigned long long g_interp_steps;
+        static uint64_t perf_t0; static uint64_t perf_frame0; static unsigned long long perf_steps0;
+        if (!perf_t0) { perf_t0 = now; perf_frame0 = g_frame; perf_steps0 = g_interp_steps; }
+        else if (now - perf_t0 >= g_perf_freq * 10) {
+            double s = (double)(now - perf_t0) / (double)g_perf_freq;
+            double fps = (double)(g_frame - perf_frame0) / s;
+            double mis = (double)(g_interp_steps - perf_steps0) / s / 1e6;
+            unsigned n = g_perf_pos < PERF_N ? g_perf_pos : PERF_N - 1;
+            if (n > (unsigned)(s * DS_FPS) + 8) n = (unsigned)(s * DS_FPS) + 8;   /* this window's own frames */
+            double busy = 0, game = 0, d2 = 0, gl = 0, present = 0, worst = 0;
+            for (unsigned k = n; k > 0; k--) {
+                const PerfRec* r = &g_perf[(g_perf_pos - k) % PERF_N];
+                busy += r->busy; game += r->busy - r->d2 - r->gl; d2 += r->d2; gl += r->gl;
+                present += r->present;
+                if (r->busy + r->present > worst) worst = r->busy + r->present;
+            }
+            if (!n) n = 1;
+            LOG_WARN("perf: %.1f fps; frame %.1f ms avg (game %.1f, 2d %.1f, gl %.1f, present %.1f), worst %.1f; interp %.1fM steps/s\n",
+                     fps, busy / n, game / n, d2 / n, gl / n, present / n, worst, mis);
+            perf_t0 = now; perf_frame0 = g_frame; perf_steps0 = g_interp_steps;
+        }
+    }
+#endif
 }
 
 void frontend_shutdown(void) {}
