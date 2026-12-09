@@ -9,9 +9,9 @@ exactly one category, declared in `tools/ownership.py` and checked by
 |---|---|---|
 | `upstream` | consumed from the base project; edits must be additive, marked and listed here | 423 |
 | `shared` | base-project file this fork edits on purpose — the only files allowed to conflict in a sync | 14 |
-| `fork` | this fork's own file; upstream has no equivalent | 98 |
+| `fork` | this fork's own file; upstream has no equivalent | 112 |
 | `deleted-upstream` | deliberately removed and must stay removed | 0 tracked (none, by design; see below) |
-| **total** | | **535** |
+| **total** | | **549** |
 
 ## Rules
 
@@ -60,6 +60,12 @@ with no match fails the check, as does a deleted path that returns.
 | `runtime/language.c` | `fork` | the language hot-switch (M6): the firmware mirror's language bits, and the session text tables reloaded through the game's own loader, called by address from the G3_SwapBuffers wrap at a pass boundary |
 | `runtime/language.h` | `fork` | the language hot-switch's API (M6) |
 | `tests/displaywave/**` | `fork` | the M6 ports' proof harness: the panel records, the fixed-size windows and their GX writes, the hot-switch's reload dance, and the measured costs |
+| `runtime/coro.h` | `upstream` | the coroutine primitive the game's threads ride on; M7 adds the aarch64 switch (bionic has no makecontext) - additive, marked, the same shape the fiber and ucontext paths hold |
+| `runtime/session.c` | `upstream` | the session net; M7 adds aarch64 coroutine branches beside the fiber and ucontext ones - additive, marked, bionic has no makecontext |
+| `runtime/exe_main.c` | `upstream` | the entry; M7 adds the Android entry (SDL_main, the app folder, the no-ROM message box) - additive, marked |
+| `android/**` | `fork` | the Gradle launcher APK project (M7), after DQ9Recompiled's android (MIT, attribution in android/NOTICE): the manifest, the SDL2 activity wrapper, the packaging - no ROM ever in it |
+| `tests/coro/**` | `fork` | the coroutine switch's proof harness (M7): the callee-saved set across a thousand switches, and switching inside nested calls - built for aarch64 and run under qemu by the Android CI job |
+| `.github/workflows/android-ci.yml` | `fork` | the Android CI job (M7): SDL2 for arm64, the runtime compiled for aarch64, the coro switch under qemu, the payload link and the APK assemble - no ROM, as everywhere here |
 | `cheats/codes/multiplier-*.txt` | `fork` | the battle multipliers' live cheats (M3): the mailbox switch writes, one entry point - the arbitration record is docs/PORTS.md's |
 | `runtime/journal.c` | `fork` | the Journal: quests, party, alchemy and items read out of the save and the cartridge (M4.1) |
 | `runtime/journal.h` | `fork` | the Journal's API (M4.1) |
@@ -85,7 +91,7 @@ with no match fails the check, as does a deleted path that returns.
 | `tools/ownership.py` | `fork` | ownership map check and generator (M5) |
 | `.github/workflows/checks.yml` | `fork` | fast required checks on every push (M5) |
 | `.github/workflows/rakmahefa_matrix.yml` | `fork` | this fork's own CI: Linux x86_64 with the portable payload (M5) |
-| `Makefile` | `shared` | root targets; this fork adds test/options/map/golden/release |
+| `Makefile` | `shared` | root targets; this fork adds test/options/map/golden/release, and M7: android-sdl2 (SDL2 for arm64) and android (the payload as the shared library the SDL2 activity calls) |
 | `README.md` | `shared` | player documentation; this fork adds options and download notes |
 | `.gitignore` | `shared` | this fork ignores the golden corpus and build output |
 | `.github/workflows/linux-release.yml` | `shared` | launcher + payload release; this fork splits build from checks |
@@ -130,7 +136,7 @@ with no match fails the check, as does a deleted path that returns.
 | `BUILD.sh` | `upstream` | Linux build script |
 | `build-pc.bat` | `upstream` | Windows runtime build |
 | `build-windows.sh` | `upstream` | Windows cross-build |
-| `build.mk` | `upstream` | object rules for the runtime and generated code |
+| `build.mk` | `upstream` | object rules for the runtime and generated code; M7 adds the ANDROID=1 guards (bionic: -llog, TLS off - no host pkg-config against the NDK) - additive, marked |
 | `recomp.bat` | `upstream` | Windows recompiler entry |
 | `recomplauncher.json` | `upstream` | RecompLauncher build recipe |
 | `LICENSE` | `upstream` | GPL-3.0-or-later |

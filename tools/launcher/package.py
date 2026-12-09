@@ -83,6 +83,13 @@ def main() -> int:
              " it ships in its own architecture-independent archive",
     )
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument(
+        "--android-apk", type=Path, default=None,
+        help="the Android APK template (the port plan's M7; built by the"
+             " android CI job or the player's own gradle assemble): when"
+             " given, it ships in its own per-platform product archive,"
+             " the same two-download contract grown by one platform",
+    )
     parser.add_argument("--version", default="")
     args = parser.parse_args()
 
@@ -162,6 +169,46 @@ def main() -> int:
     print(f"release: {archive} ({archive.stat().st_size:,} bytes)")
     print(f"release: {sums}")
     shutil.rmtree(staging)
+
+    # --- the Android archive: the APK template, the third platform ---------
+    if args.android_apk is not None:
+        apk = args.android_apk.resolve()
+        if not apk.is_file():
+            raise SystemExit(f"Android APK is missing: {apk}")
+        android_staging = out / "DQIX-Enhanced"
+        if android_staging.exists():
+            shutil.rmtree(android_staging)
+        android_staging.mkdir(parents=True)
+        shutil.copy2(apk, android_staging / "dqix-enhanced.apk")
+        shutil.copy2(repo / "android" / "NOTICE", android_staging / "NOTICE")
+        (android_staging / "INSTALL-ANDROID.txt").write_text(
+            "DQIX Enhanced — Android release\n"
+            "===============================\n\n"
+            "The APK template: SDL2 and the game's runtime, installable on an\n"
+            "arm64 phone or tablet (Android 7.0 or newer). It carries no game\n"
+            "code — this fork never distributes any — so on first launch it\n"
+            "explains the one step that makes it a game:\n\n"
+            "1. On your PC (the same one the Linux release uses), build the\n"
+            "   Android payload from YOUR OWN ROM:\n"
+            "     make android-sdl2\n"
+            "     make android ROM=your-dq9.nds\n"
+            "2. Reassemble and install:\n"
+            "     cd android && gradle assembleRelease\n"
+            "     adb install -r app/build/outputs/apk/release/app-release.apk\n"
+            "3. Over USB, drop data/dqix.nds and data/code into\n"
+            "   Android/data/com.rakmahefa.dqix/files/ on the device.\n\n"
+            "Touch is the stylus; a gamepad works without it. The saves are\n"
+            "the same files the Linux payload writes, either way around.\n"
+            "The whole flow, including where each file goes:\n"
+            "android/README.md in the source archive.\n",
+            encoding="utf-8",
+        )
+        android_archive = out / f"DQIX-Enhanced-{version}-Android-arm64.tar.gz"
+        write_archive(android_staging, android_archive)
+        android_sums = write_sums(out, "SHA256SUMS-Android-arm64.txt", android_archive)
+        print(f"release: {android_archive} ({android_archive.stat().st_size:,} bytes)")
+        print(f"release: {android_sums}")
+        shutil.rmtree(android_staging)
 
     # --- the source archive: build materials, once per version ---------------
     source_staging = out / "DQIX-Enhanced"

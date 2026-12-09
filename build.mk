@@ -50,6 +50,8 @@ NET_LIBS ?=
 # libraries of their own (the AppImage's toolchain targets glibc 2.17)
 ifeq ($(OS),Windows_NT)
 SYS_LIBS =
+else ifeq ($(ANDROID),1)
+SYS_LIBS = -llog     # bionic: pthread/dl/rt are in libc; logcat is the console
 else ifeq ($(shell uname -s),Linux)
 SYS_LIBS = -lpthread -ldl -lrt
 endif
@@ -57,6 +59,9 @@ SYS_LIBS ?=
 # The relay's https (friends far away, joining with a code) needs TLS: WinHTTP on Windows,
 # OpenSSL elsewhere. TLS=0 builds without it; the relay is then only reachable over http.
 ifneq ($(OS),Windows_NT)
+ifeq ($(ANDROID),1)
+TLS ?= 0            # no host pkg-config against the NDK; pass TLS=1 with an Android OpenSSL if wanted
+endif
 TLS ?= $(shell pkg-config --exists openssl 2>/dev/null && echo 1)
 ifeq ($(TLS),1)
 NET_LIBS += $(shell pkg-config --libs openssl)
@@ -157,6 +162,12 @@ $(OBJ)/rt/chat.o: runtime/chat.c runtime/chat.h runtime/session.h runtime/text.h
 $(OBJ)/rt/frontend_sdl.o: runtime/frontend_sdl.c runtime/nds.h runtime/frontend.h runtime/gl_render.h runtime/menu.h runtime/menu_ingame.h runtime/version.h runtime/session.h runtime/air.h runtime/text.h runtime/controls.h runtime/discord.h runtime/music.h runtime/chat.h
 	@mkdir -p $(dir $@)
 	$(CC) -O2 -g -Wall -Wno-unused-parameter $(PIC) $(PORTABLE) $(DETERMINISM) $(SDL_CFLAGS) $(DEFS) -Iruntime -c $< -o $@
+
+# The entry: pulls SDL in on Android (SDL_main.h, the activity's entry),
+# so it carries the SDL flags even where the rest of the runtime does not.
+$(OBJ)/rt/exe_main.o: runtime/exe_main.c runtime/nds.h
+	@mkdir -p $(dir $@)
+	$(CC) -O2 -g -Wall -Wextra -Wno-unused-parameter $(PIC) $(PORTABLE) $(DETERMINISM) $(DEFS) $(SDL_CFLAGS) -Iruntime -c $< -o $@
 
 # Sessions need every PC to compute exactly the same: no stack garbage in uninitialised variables.
 DETERMINISM ?= -ftrivial-auto-var-init=zero

@@ -755,3 +755,60 @@ and ability names and the title keep the old language until their next
 load (each with its named unblock — the r5 pointer, the async file
 states, the mid-function heap redirect), which is their own port's
 fallback behaviour, their own log lines for it.
+
+## The port plan's M7 — Android, the platform
+
+The wave's own finding, recorded for the future: the platform gap was
+one primitive wide. Bionic ships no `makecontext`/`swapcontext` (the
+NDK's are aborting stubs), and the game's whole scheduling — every
+OS_SaveContext/OS_LoadContext the recompiled SDK makes, the ARM7 CPU's
+own hop, the session scheduler's hosted consoles — rides on that one
+switch. The aarch64 backend (runtime/coro.h) is a naked switch: the
+callee-saved set ucontext itself saves on this architecture (x19-x30,
+d8-d15, sp, and a resume address), no frame of its own, so the stack
+cannot drift; tests/coro drives it under qemu in CI (a thousand
+switches with the state held, switching from inside five-deep
+recursion), so the arm switch's first proof needed no device. The rest
+of the runtime cross-compiles with the NDK's clang and the same
+portable flags (no fork in the game's code, anywhere).
+
+What is not verified, and what unblocks it (the GPC2 rule, as M1-M6):
+
+- **The aarch64 switch under qemu, not on metal.** qemu user-mode
+  executes the instructions faithfully, but the cache, the big.LITTLE
+  scheduling and the real memory latency are the device's own. The
+  game's threads switching correctly on a real phone is part of the
+  hardware pass below. Unblock: one boot-to-title on the device pass.
+- **Enhanced 3D + HD text on an Android GPU.** The renderer is desktop
+  GLSL 330 core; Android speaks GLES 3.x. The pass (the `#version`
+  line, the precision qualifiers, the context attributes in
+  frontend_sdl.c) is deliberately NOT written blind: this fork's rule
+  is a capture, not a claim. The first Android pass runs Classic (the
+  GL context fails, the game falls back to its own software renderer,
+  the same path a desktop without GL takes). Unblock: an Adreno 6xx /
+  Mali-G7x class device, GLES 3.1+, the shaders moved to ES and the
+  golden capture compared against the desktop's.
+- **The end-to-end on hardware.** Install, boot, the touch stylus, a
+  battle, a save round-trip against the Linux payload's. The CI
+  runners have no GPU and no KVM for an emulator; a software-emulated
+  arm64 image crawls past usefulness (the emulator's limits recorded,
+  not pretended away — the milestone's own "or an emulator, with its
+  limits recorded" clause, taken as blocked rather than as a bad
+  capture). Unblock: the same device pass.
+- **The APK on a real install.** CI assembles it and uploads it, but
+  nothing installs it (no device). The signing story (the sideload
+  keystore) is the player's own to create; the debug-signed CI
+  artifact is the template proof. Unblock: the device pass, with an
+  install-over-update kept (the saves survive it) as one of the checks.
+- **The touch buttons / virtual stylus, decided.** Struck for this
+  pass (the dated record in docs/PORTS.md's M7 section): the
+  single-touch stylus and the gamepad cover the controls; a button
+  layer needs the per-device layout work only real hardware can
+  verify. Re-decided with the GLES pass, when the Android UI exists.
+
+The no-ROM rule held its hardest test here: the Android product ships
+as an APK template (the runtime and SDL2, installable, explaining
+itself on an empty launch) plus the player's own `make android
+ROM=...` build staged into the same slot — no game code in any
+distributed file, the generated arm64 C built on the player's own PC
+from their own ROM, exactly as the desktop product does it.

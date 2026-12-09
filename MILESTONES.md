@@ -84,7 +84,7 @@ newer than v36.5 was merged at cycle-2 close. M1 is closed (skip intros,
 all six marks); M2 is closed (three ports shipped, four re-classed with
 dated reasons); M3 is closed (three ports shipped — battle multipliers,
 zoom indoors, billboard quads — six re-classed with the blockers the
-wave's dive found, docs/PORTS.md); M4 is closed (camera zoom shipped with all six marks on the fork's own three seams — the M-class port; camera rotation re-classed on the clamp branches, analog movement struck as already covered); M5 is closed (fast forward's cap and 60 FPS Accurate shipped — the frame-locked guest clock answered their whole runner half by construction; the Fast mode, the sound catchup and the 2D half-rate struck with dated reasons; the carried M4.3 row closed); M6 is closed (the exact battle-HUD read, UI size's 3D half and the language hot-switch shipped with all six marks, each arbitrated against this fork's own mechanisms — the layouts, HD text, the fork's own firmware; the strike record final: mouse menus, touch buttons and the virtual stylus with M7's input layer, the netplay relay this fork's own, the JP half off its region set; the camp menu, the actions' names and the title reload re-classed with their named unblocks; no `?` cell left in the matrix). M7, Android, is next.
+wave's dive found, docs/PORTS.md); M4 is closed (camera zoom shipped with all six marks on the fork's own three seams — the M-class port; camera rotation re-classed on the clamp branches, analog movement struck as already covered); M5 is closed (fast forward's cap and 60 FPS Accurate shipped — the frame-locked guest clock answered their whole runner half by construction; the Fast mode, the sound catchup and the 2D half-rate struck with dated reasons; the carried M4.3 row closed); M6 is closed (the exact battle-HUD read, UI size's 3D half and the language hot-switch shipped with all six marks, each arbitrated against this fork's own mechanisms — the layouts, HD text, the fork's own firmware; the strike record final: mouse menus, touch buttons and the virtual stylus with M7's input layer, the netplay relay this fork's own, the JP half off its region set; the camp menu, the actions' names and the title reload re-classed with their named unblocks; no `?` cell left in the matrix). M7 is closed (the payload builds for aarch64 — the NDK clang, the fork's own aarch64 coroutine switch where bionic has none, proven under qemu in CI — and the Gradle APK assembles, the APK template joining the product archives with no game code in any of it; the Enhanced-on-Android-GPU pass and the hardware end-to-end blocked with their named unblocks, the touch buttons and the virtual stylus decided against for the pass). M8, the CI and distribution close, is next.
 
 ### The fork's own layer, carried into the plan
 
@@ -292,20 +292,45 @@ controls.
 
 **Goal:** the product on Android, Enhanced 3D on.
 
-- [ ] **The payload on Android** — the aarch64 NDK build of the SDL2
-      frontend, the same runtime, no fork in the game's code.
-- [ ] **A Gradle launcher APK** — DQ9Recompiled's `android/` as the MIT
-      reference (attribution kept); the launcher's install and update flow
-      on Android.
-- [ ] **Enhanced 3D + HD text validated on an Android GPU** — or blocked
-      with its named unblock (device class, driver version).
-- [ ] **Touch through the existing input layer** — no separate control
-      path; the touch buttons and the virtual stylus land here (M6's
-      strike record defers to this).
-- [ ] **The APK joins the product archives** — the two-archive contract
-      grows a platform, it does not change; no ROM in the artifact.
-- [ ] **End-to-end on hardware** — or an emulator, with its limits
-      recorded; saves compatible with the Linux payload's.
+- [x] **The payload on Android** — the aarch64 NDK build of the SDL2
+      frontend, the same runtime, no fork in the game's code: `make
+      android` (the payload as libdqix.so, SDL_main the same entry the
+      desktop has) and `make android-sdl2` (SDL2 for arm64 from its own
+      pinned source). The one platform gap — bionic has no
+      makecontext — closed by the fork's own aarch64 switch
+      (runtime/coro.h), proven by tests/coro under qemu in CI; the
+      whole runtime cross-compiles with the NDK's clang, and the hosted
+      consoles' scheduler rides the same switch (session.c).
+- [x] **A Gradle launcher APK** — android/, after DQ9Recompiled's
+      project (MIT, the attribution kept in android/NOTICE), the
+      versioning, the signing recipe, the manifest; CI assembles it and
+      uploads it. The launcher's install and update flow on Android is
+      the player's own PC build (make android ROM=... into the APK's
+      jniLibs slot, then gradle) — the no-ROM rule's answer: the APK
+      template is the product, the game's own code the player's build,
+      and they never meet in a download.
+- [ ] **Enhanced 3D + HD text validated on an Android GPU** — BLOCKED
+      with its named unblock (an Adreno 6xx / Mali-G7x class device,
+      GLES 3.1+, the GLSL 330-to-ES pass written against it, not
+      blind; the first Android pass runs Classic by the GL-fallback
+      construction — REVIEW.md's unblock row).
+- [x] **Touch through the existing input layer** — no separate control
+      path: SDL2 delivers the touch as the mouse, the game's own layer
+      feeds it as the stylus, the gamepad rides SDL2's controllers, the
+      in-game menu is the menu. The touch buttons and the virtual
+      stylus: decided against for this pass, dated (docs/PORTS.md's M7
+      record) — re-decided with the Android UI pass.
+- [x] **The APK joins the product archives** — package.py grows the
+      platform (the third per-platform archive, the same two-download
+      contract, one platform more), held to the same names, checksums
+      and determinism by the artifact contract tests; no ROM in the
+      artifact, and no game code either.
+- [ ] **End-to-end on hardware** — BLOCKED with its named unblock (the
+      CI runners have no GPU and no KVM for an emulator — the
+      emulator's limits recorded, not pretended; the same device pass:
+      install, boot, a battle, a save round-trip). The saves
+      compatibility is by construction (the same files, the same
+      formats, the same folder layout over USB).
 
 ## M8 — CI and distribution close
 

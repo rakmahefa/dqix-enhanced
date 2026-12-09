@@ -194,6 +194,59 @@ else
 	"$(GAME_DIR)/play.sh"
 endif
 
+# Android (the port plan's M7): the payload as an arm64 shared library
+# the SDL2 activity calls (staged straight into the Gradle project's
+# jniLibs, where the APK picks it up), built with the NDK's clang against an SDL2
+# built for Android (make android-sdl2 first, or point SDL2_ANDROID at a
+# prefix that holds include/ and lib/). NDK = the NDK's root (the one
+# ANDROID_NDK_HOME names on a CI runner); NDK_API = the minimum Android
+# (24 = Android 7.0, the first with a complete enough libc for the game).
+# The Gradle project (android/) packages the result into the APK; no ROM
+# ever goes into any artifact (the non-negotiable).
+NDK ?= $(ANDROID_NDK_HOME)
+NDK_HOST ?= linux-x86_64
+NDK_API ?= 24
+NDK_CC ?= $(NDK)/toolchains/llvm/prebuilt/$(NDK_HOST)/bin/aarch64-linux-android$(NDK_API)-clang
+SDL2_ANDROID ?= $(BUILD_DIR)/sdl2-android/prefix
+ANDROID_OUT ?= $(ROOT)/android/app/jniLibs/arm64-v8a
+SDL2_SRC ?= $(BUILD_DIR)/sdl2-android/src
+SDL2_VER ?= 2.30.12
+
+# SDL2 itself, built for arm64 with the NDK (CMake, the official way):
+# installs a prefix with include/SDL2 and libSDL2.so. Nothing of the
+# game's own code here; the same pinned version CI builds.
+android-sdl2:
+	mkdir -p "$(BUILD_DIR)/sdl2-android"
+	curl -fsSL --retry 3 -o "$(BUILD_DIR)/sdl2-android/sdl2.tar.gz" \
+		"https://github.com/libsdl-org/SDL/releases/download/release-$(SDL2_VER)/SDL2-$(SDL2_VER).tar.gz"
+	rm -rf "$(SDL2_SRC)" "$(BUILD_DIR)/sdl2-android/build"
+	tar -xzf "$(BUILD_DIR)/sdl2-android/sdl2.tar.gz" -C "$(BUILD_DIR)/sdl2-android"
+	mv "$(BUILD_DIR)/sdl2-android/SDL2-$(SDL2_VER)" "$(SDL2_SRC)"
+	cmake -S "$(SDL2_SRC)" -B "$(BUILD_DIR)/sdl2-android/build" \
+		-DCMAKE_TOOLCHAIN_FILE="$(NDK)/build/cmake/android.toolchain.cmake" \
+		-DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-$(NDK_API) \
+		-DCMAKE_BUILD_TYPE=Release -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TEST=OFF
+	cmake --build "$(BUILD_DIR)/sdl2-android/build" --parallel $(JOBS)
+	cmake --install "$(BUILD_DIR)/sdl2-android/build" --prefix "$(SDL2_ANDROID)"
+	@echo "== SDL2 for Android: $(SDL2_ANDROID)"
+
+# the payload: the same generated code and runtime, the NDK's clang, out
+# as the shared library the SDL2 activity calls (SDL_main)
+android: recompile-arm9 recompile-arm7
+	echo "== Compiling the Android payload (aarch64, the NDK)"
+	mkdir -p "$(OBJ_DIR)/android" "$(ANDROID_OUT)"
+	$(MAKE) -C "$(ROOT)" -f "$(ROOT)/build.mk" \
+		GEN="$(RECOMP_DIR)" GEN7="$(RECOMP7_DIR)" OBJ="$(OBJ_DIR)/android" \
+		FRONTEND=sdl OUT="$(ANDROID_OUT)/libdqix.so" ANDROID=1 \
+		CC="$(NDK_CC)" CFLAGS="-O1 -w" DEFS=-DRECOMP_TRACE PIC=-fPIC \
+		SDL_CFLAGS="-I$(SDL2_ANDROID)/include/SDL2" \
+		SDL_LIBS="-L$(SDL2_ANDROID)/lib -lSDL2 -llog" \
+		LDFLAGS="-shared -Wl,-soname,libdqix.so" \
+		-j$(JOBS) "$(ANDROID_OUT)/libdqix.so"
+	cp -f "$(SDL2_ANDROID)/lib/libSDL2.so" "$(ANDROID_OUT)/libSDL2.so" 2>/dev/null \
+		|| cp -f "$(SDL2_ANDROID)/lib/arm64-v8a/libSDL2.so" "$(ANDROID_OUT)/libSDL2.so"
+	@echo "== Android payload: $(ANDROID_OUT)/libdqix.so with libSDL2.so beside it"
+
 test:
 	$(PYTHON) "$(ROOT)/tools/options_model.py"
 	$(PYTHON) "$(ROOT)/tools/ownership.py"

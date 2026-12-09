@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The adaptive launcher icon: a starry sky and a nine-pointed star
+     (the game's own, drawn from shapes — no ROM-derived art, per the
+     first non-negotiable). A per-ROM banner icon like DQ9Recompiled's
+     would ship the cartridge's copyrighted art; this one is ours. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background" />
+    <foreground android:drawable="@drawable/ic_launcher_foreground" />
+</adaptive-icon>

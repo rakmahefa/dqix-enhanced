@@ -22,6 +22,7 @@ HARNESS_M3 = ROOT / "tests" / "datawave" / "run.sh"
 HARNESS_M4 = ROOT / "tests" / "camerawave" / "run.sh"
 HARNESS_M5 = ROOT / "tests" / "speedwave" / "run.sh"
 HARNESS_M6 = ROOT / "tests" / "displaywave" / "run.sh"
+HARNESS_CORO = ROOT / "tests" / "coro" / "run.sh"
 
 # the port plan's shipped ports: option id -> (runtime files, wrap entry,
 # corpus case, matrix combo). Every one ships with all six marks.
@@ -269,6 +270,94 @@ class SkipIntrosHarnessTests(unittest.TestCase):
             r"language swap wrap: off [0-9.]+ ns, on [0-9.]+ ns per swap",
         ):
             self.assertRegex(result.stdout, regex)
+
+    def test_android_the_platform_marks(self) -> None:
+        # the port plan's M7: the payload on Android (the aarch64 build,
+        # the coroutine switch bionic needs its own of), the Gradle
+        # launcher APK, touch through the existing layer, the APK in the
+        # product archives - and no ROM in any of it, ever
+        makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
+        build_mk = (ROOT / "build.mk").read_text(encoding="utf-8")
+        coro = (ROOT / "runtime" / "coro.h").read_text(encoding="utf-8")
+        session = (ROOT / "runtime" / "session.c").read_text(encoding="utf-8")
+        exe_main = (ROOT / "runtime" / "exe_main.c").read_text(encoding="utf-8")
+        manifest = (ROOT / "android" / "app" / "src" / "main" / "AndroidManifest.xml").read_text(encoding="utf-8")
+        activity = (ROOT / "android" / "app" / "src" / "main" / "java" / "com" / "rakmahefa" / "dqix" / "DQIXActivity.java").read_text(encoding="utf-8")
+        gradle = (ROOT / "android" / "app" / "build.gradle.kts").read_text(encoding="utf-8")
+        workflow = (ROOT / ".github" / "workflows" / "android-ci.yml").read_text(encoding="utf-8")
+        package = (ROOT / "tools" / "launcher" / "package.py").read_text(encoding="utf-8")
+        notice = (ROOT / "android" / "NOTICE").read_text(encoding="utf-8")
+        android_readme = (ROOT / "android" / "README.md").read_text(encoding="utf-8")
+        gitignore = (ROOT / ".gitignore").read_text(encoding="utf-8")
+
+        with self.subTest(mark="the payload on Android"):
+            self.assertIn("android-sdl2:", makefile)
+            self.assertIn("android: recompile-arm9 recompile-arm7", makefile)
+            self.assertIn("libdqix.so", makefile)                    # the payload's name
+            self.assertIn('OUT="$(ANDROID_OUT)/libdqix.so"', makefile)
+            self.assertIn("ifeq ($(ANDROID),1)", build_mk)            # bionic's libraries, TLS off
+            self.assertIn("-llog", build_mk)
+            self.assertIn("no host pkg-config against the NDK", build_mk)
+        with self.subTest(mark="the coroutine switch, bionic's gap"):
+            self.assertIn("__aarch64__", coro)                       # bionic has no makecontext
+            self.assertIn("coro_aarch64_switch", coro)               # the naked switch, no drift
+            self.assertIn("coro_aarch64_entry", coro)
+            self.assertIn("#elif defined(__aarch64__)", session)    # the hosted consoles ride it too
+            self.assertIn("SDL_main", exe_main)                      # the activity's entry
+            self.assertIn("SDL_AndroidGetExternalStoragePath", exe_main)   # the game's folder, over USB
+        with self.subTest(mark="the Gradle launcher APK, after their project"):
+            for path in (
+                ROOT / "android" / "settings.gradle.kts",
+                ROOT / "android" / "build.gradle.kts",
+                ROOT / "android" / "gradle.properties",
+                ROOT / "android" / "app" / "build.gradle.kts",
+                ROOT / "android" / "NOTICE",
+            ):
+                self.assertTrue(path.is_file(), path)
+            self.assertIn("com.rakmahefa.dqix", manifest)
+            self.assertIn('SDL_MAIN_ENTRY_FUNCTION', manifest)      # SDL2's glue
+            self.assertIn("INTERNET", manifest)                      # the session net only
+            self.assertNotIn("REQUEST_INSTALL_PACKAGES", manifest)  # no self-updater v1
+            self.assertIn('"SDL2"', activity)                         # the payload's libraries
+            self.assertIn('"dqix"', activity)
+            self.assertIn("SDL2_JAVA_DIR", gradle)                   # the glue from the SDL2 source
+            self.assertIn("birabittoh", notice)                       # the MIT attribution, kept
+        with self.subTest(mark="the APK in the product archives, no ROM"):
+            self.assertIn("--android-apk", package)
+            self.assertIn("Android-arm64.tar.gz", package)
+            self.assertIn("YOUR OWN ROM", package)                   # the install text
+            self.assertIn("/android/app/jniLibs/", gitignore)        # built payloads never tracked
+        with self.subTest(mark="the CI job: build, switch, assemble - no ROM"):
+            self.assertIn("qemu-aarch64", workflow)                   # the switch runs
+            self.assertIn("tests/coro/harness.c", workflow)
+            self.assertIn("assembleRelease", workflow)                # the APK assembles
+            self.assertIn("libdqix.so", workflow)
+            self.assertNotIn("ROM=", workflow)                        # no ROM file ever enters CI
+            self.assertNotIn(".nds", workflow)
+            self.assertIn("make android", android_readme)            # the player's flow
+            self.assertIn("never", android_readme.lower())           # the no-distribution rule
+
+    def test_coro_harness_runs_green(self) -> None:
+        # the game's thread switch on its own: the callee-saved set
+        # across a thousand switches, no stack drift from nested calls -
+        # the same harness the Android CI job runs under qemu for aarch64
+        if not shutil.which("cc") and not shutil.which("gcc") and not shutil.which("clang"):
+            self.skipTest("no C compiler")
+        self.assertTrue(HARNESS_CORO.is_file(), "tests/coro/run.sh")
+        result = subprocess.run(
+            ["sh", str(HARNESS_CORO)],
+            capture_output=True,
+            text=True,
+            timeout=300,
+            cwd=ROOT,
+        )
+        self.assertEqual(
+            result.returncode,
+            0,
+            f"coro harness failed:\n{result.stdout}\n{result.stderr}",
+        )
+        self.assertIn("all checks passed", result.stdout)
+        self.assertNotIn("warning:", result.stderr)
 
     def test_measured_cost_is_recorded_in_perf(self) -> None:
         # the numbers the harnesses print must be carried in docs/PERF.md,

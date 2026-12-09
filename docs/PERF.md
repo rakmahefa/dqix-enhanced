@@ -400,3 +400,24 @@ corpus carries the fallback proofs (`battle_hud_exact_closed`,
 byte-identical - and with the options off, the harness proves the wraps
 read and write nothing; the three effects' own captures need a GL
 machine with a ROM, the standing gate's unblock rows in REVIEW.md).
+
+## The port plan (M7) — the platform's own cost, measured
+
+The Android wave's cost is the platform's, not a frame path's: the
+coroutine switch every game thread rides (runtime/coro.h — on aarch64
+the fork's own, because bionic has no `makecontext`), measured by
+`tests/coro` (the same harness the Android CI job builds for aarch64
+and runs under qemu):
+
+| measurement | value | how often |
+|---|---|---|
+| one coroutine switch pair (host, ucontext) | 754.6 ns, the worker's own body between — as the game's threads have theirs | every OS_SaveContext/OS_LoadContext the SDK's scheduler makes, and the ARM7 CPU's own hop (threads.c: a handful per frame; ~0.05% of a 16.7 ms frame at a thousand of them) |
+| the aarch64 switch (the naked switch: ten store-pair, ten load-pair, two branches, no frame of its own) | structurally cheaper than the ucontext pair it replaces (no signal mask, no kernel involvement); its number is the device's to take | the same, on Android |
+
+The cross-compile adds nothing to the game's own work: the generated
+code and the runtime are the same C, the NDK's clang and the same
+`-fsigned-char -ffp-contract=off` portable flags (build.mk), so a
+session's every-PC-same arithmetic rule holds across the platforms too.
+The Android CI job (the build itself) runs in its own workflow, budgeted
+at 40 minutes: SDL2 from source (~4 min), the runtime cross-compile
+(~2 min), the qemu-driven switch test (seconds) and the APK assemble.

@@ -4,7 +4,14 @@
  * Started with no arguments (dqix.exe double-clicked, or a shortcut to it), it
  * plays the game in its own folder like play.bat does. On Windows the console
  * window that would open with it is closed, and what the game prints goes to
- * last-run.log instead. */
+ * last-run.log instead.
+ *
+ * Android (the port plan's M7): the payload is a shared library the SDL2
+ * activity calls - SDL_main.h renames main to SDL_main for the glue - and
+ * the game's own folder is the app's internal storage (the data/ layout
+ * the desktop's own folder holds), so the no-argument path is the same
+ * one. What the game prints goes to logcat: SDL2's Android backend
+ * routes the standard streams there itself. */
 #include <stdio.h>
 #include <string.h>
 #ifdef _WIN32
@@ -13,6 +20,10 @@
 #define chdir _chdir
 #else
 #include <unistd.h>
+#endif
+#ifdef __ANDROID__
+#include <SDL.h>
+#include <SDL_main.h>          /* main becomes SDL_main: the SDL2 activity calls it */
 #endif
 
 int dqix_main(int argc, char** argv);
@@ -31,8 +42,19 @@ static void to_own_folder(const char* argv0) {
 }
 
 int main(int argc, char** argv) {
+#ifdef __ANDROID__
+    {   /* the app's own folder holds the data/ layout, like the desktop's.
+         * The external app-specific dir (Android/data/<pkg>/files) is the
+         * one the player can reach over USB, no permission needed; the
+         * internal one is the fallback. */
+        const char* dir = SDL_AndroidGetExternalStoragePath();
+        if (!dir || !dir[0]) dir = SDL_AndroidGetInternalStoragePath();
+        if (dir && dir[0]) chdir(dir);
+    }
+#else
+    if (argc == 1) to_own_folder(argv[0]);
+#endif
     if (argc == 1) {
-        to_own_folder(argv[0]);
         FILE* f = fopen("data/dqix.nds", "rb");
         if (f) {
             fclose(f);
@@ -50,5 +72,18 @@ int main(int argc, char** argv) {
             return dqix_main(6, def);
         }
     }
-    return dqix_main(argc, argv);
+    {
+        int r = dqix_main(argc, argv);
+#ifdef __ANDROID__
+        if (r == 2) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION,
+            "DQIX Enhanced",
+            "The game's folder on this device is empty.\n\n"
+            "Connect over USB and put your ROM's files under\n"
+            "Android/data/com.rakmahefa.dqix/files/data/\n"
+            "(data/dqix.nds and data/code - the same files the\n"
+            "PC build makes).\n\n"
+            "The whole flow is android/README.md in the repository.", NULL);
+#endif
+        return r;
+    }
 }

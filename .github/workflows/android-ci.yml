@@ -1,0 +1,149 @@
+# android-ci.yml — the Android platform job (the port plan's M7).
+#
+# No ROM in CI, as everywhere else in this fork (the first
+# non-negotiable): this job proves the Android surface itself —
+#
+#   1. SDL2 for arm64, built from its own source with the NDK;
+#   2. the whole runtime compiled for aarch64 with the NDK's clang —
+#      the same files the desktop builds, the coroutine switch included
+#      (bionic has no makecontext, so aarch64 carries its own;
+#      runtime/coro.h);
+#   3. that switch RUN: the tests/coro harness, built for aarch64 and
+#      driven under qemu, the same shapes the game's scheduling runs on
+#      (a thousand switches, switching inside nested calls — no drift);
+#   4. the payload links: the runtime as the loadable libdqix.so the
+#      SDL2 activity calls (SDL_main), staged into the APK's jniLibs —
+#      the payload the player's own ROM build produces, minus the game
+#      code CI never sees;
+#   5. the APK assembles (android/, after DQ9Recompiled's project):
+#      the packaging proof, uploaded as the artifact.
+#
+# The GPU validation (Enhanced 3D + HD text on an Android GPU) and the
+# end-to-end on hardware are blocked with their named unblocks
+# (docs/REVIEW.md's M7 section): the CI runners have no GPU and no
+# KVM for an emulator, and this fork records limits rather than
+# pretending past them.
+name: Android CI
+
+on:
+  push:
+    branches:
+      - upstream-dev
+      - dev
+      - main
+      - stable
+  pull_request:
+    branches:
+      - upstream-dev
+      - dev
+      - main
+      - stable
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Android arm64 (runtime + coro + APK)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install the host tools (qemu for the arm switch)
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y qemu-user cmake ninja-build
+          cmake --version
+          qemu-aarch64 --version | head -1
+
+      - name: Locate the NDK (or install one)
+        run: |
+          set -euo pipefail
+          if [[ -n "${ANDROID_HOME:-}" && -d "${ANDROID_HOME}/ndk" ]] && ls "${ANDROID_HOME}"/ndk/* >/dev/null 2>&1; then
+            NDK="$(ls -d "${ANDROID_HOME}"/ndk/* | sort -V | tail -1)"
+          else
+            SDKMANAGER="$(ls "${ANDROID_HOME}"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)"
+            yes | "$SDKMANAGER" --install "ndk;27.1.12297029" > /dev/null
+            NDK="${ANDROID_HOME}/ndk/27.1.12297029"
+          fi
+          echo "ANDROID_NDK_HOME=$NDK" >> "$GITHUB_ENV"
+          echo "NDK: $NDK"
+          test -x "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang"
+
+      - name: Set up JDK 17 (the APK)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 8.11 (the APK)
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Build SDL2 for arm64 (the NDK)
+        run: |
+          set -euo pipefail
+          make android-sdl2 ANDROID_NDK_HOME="$ANDROID_NDK_HOME" JOBS=$(nproc)
+
+      - name: The arm switch, run under qemu (tests/coro)
+        run: |
+          set -euo pipefail
+          CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang"
+          mkdir -p build/coro
+          "$CC" -O2 -static -Iruntime tests/coro/harness.c -o build/coro/harness-aarch64
+          qemu-aarch64 build/coro/harness-aarch64
+
+      - name: Compile the runtime for aarch64 (the NDK's clang)
+        run: |
+          set -euo pipefail
+          CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang"
+          SDL2="$(pwd)/build/sdl2-android/prefix"
+          mkdir -p build/android/obj
+          # the same set the macOS job compiles, cross-compiled: the
+          # generated game code is ROM-derived and never in CI
+          objs=$(ls runtime/*.c | grep -v -E 'stub_runtime|frontend_none' | sed 's#runtime/\(.*\)\.c#build/android/obj/rt/\1.o#')
+          objs="$objs $(ls third_party/libslirp/src/*.c | sed 's#third_party/libslirp/\(.*\)\.c#build/android/obj/slirp/\1.o#') build/android/obj/slirp/glib/glib.o"
+          make -j"$(nproc)" -f build.mk OBJ=build/android/obj FRONTEND=sdl GEN=build/recomp PIC=-fPIC \
+            ANDROID=1 DEFS=-DRECOMP_TRACE CC="$CC" \
+            SDL_CFLAGS="-I$SDL2/include/SDL2" SDL_LIBS="-L$SDL2/lib -lSDL2 -llog" \
+            $objs
+          echo "$(echo $objs | wc -w) runtime objects compiled for aarch64"
+
+      - name: Link the payload (libdqix.so, the loadable shape)
+        run: |
+          set -euo pipefail
+          CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang"
+          SDL2="$(pwd)/build/sdl2-android/prefix"
+          OUT=android/app/jniLibs/arm64-v8a     # the Gradle project's own staging dir
+          mkdir -p "$OUT"
+          # the runtime + the entry (SDL_main), linked as the activity's
+          # payload: the game's own code is the player's ROM build
+          objs=$(ls runtime/*.c | grep -v -E 'stub_runtime|frontend_none' | sed 's#runtime/\(.*\)\.c#build/android/obj/rt/\1.o#')
+          objs="$objs $(ls third_party/libslirp/src/*.c | sed 's#third_party/libslirp/\(.*\)\.c#build/android/obj/slirp/\1.o#') build/android/obj/slirp/glib/glib.o"
+          "$CC" -shared -o "$OUT/libdqix.so" $objs \
+            -L"$SDL2/lib" -lSDL2 -llog -lm -Wl,-soname,libdqix.so
+          cp -f "$SDL2/lib/libSDL2.so" "$OUT/libSDL2.so"
+          ls -lh "$OUT"
+
+      - name: Assemble the APK (the Gradle project)
+        run: |
+          set -euo pipefail
+          cd android
+          gradle assembleRelease --no-daemon \
+            -PsdlJavaDir="$(cd .. && pwd)/build/sdl2-android/src/android-project/app/src/main/java"
+          find app/build/outputs/apk -name '*.apk' -exec ls -lh {} \;
+
+      - name: Upload the APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: dqix-android-apk
+          retention-days: 14
+          path: android/app/build/outputs/apk/release/*.apk

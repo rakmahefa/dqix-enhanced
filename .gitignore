@@ -61,3 +61,12 @@ tools/relay/research-key.txt
 /private/
 # the launcher preview workspace (a local build artifact, never tracked)
 /preview-workspace/
+
+# the Android build: the staged payload and SDL2 (built, never tracked),
+# the gradle outputs, and the sideload keystore (never in the repository)
+/android/app/jniLibs/
+/android/app/build/
+/android/app/.cxx/
+/android/keystore/
+/android/.gradle/
+/android/local.properties

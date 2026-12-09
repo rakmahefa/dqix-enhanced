@@ -37,7 +37,10 @@ this fork ships, and development runs in measured milestones
   Linux, macOS, HD text and more.
 - **Built from your own cartridge.** Nothing from the game is included, and
   it runs natively on Windows, Linux (beta) and macOS (experimental), with
-  the Steam Deck on the way.
+  the Steam Deck on the way — and on Android now too: the APK template
+  installs on an arm64 phone, the game's own payload builds from your
+  ROM on the PC (`make android`, android/README.md), and the saves are
+  the same files either way around.
 
 ## Screenshots
 

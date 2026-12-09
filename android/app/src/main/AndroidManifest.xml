@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- The session net (friends far away) and the WFC replacement; the
+         relay URL is the fork's own (docs/RELEASE.md). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Touch drives the bottom screen; a gamepad works without one. -->
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.gamepad" android:required="false" />
+
+    <application
+        android:label="DQIX Enhanced"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:hasCode="true"
+        android:appCategory="game"
+        android:isGame="true">
+
+        <!-- DQIXActivity extends SDL2's SDLActivity and names the native
+             libraries to load (see DQIXActivity.getLibraries()). The
+             game's own folder is the app's external dir, over USB. -->
+        <activity
+            android:name="com.rakmahefa.dqix.DQIXActivity"
+            android:label="DQIX Enhanced"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|uiMode"
+            android:screenOrientation="fullSensor"
+            android:exported="true"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- Tells SDL2's Android glue which symbol is the entry point -->
+            <meta-data android:name="SDL_MAIN_ENTRY_FUNCTION" android:value="SDL_main" />
+        </activity>
+    </application>
+</manifest>

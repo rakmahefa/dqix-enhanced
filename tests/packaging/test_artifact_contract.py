@@ -67,6 +67,10 @@ class ArtifactContractTests(unittest.TestCase):
         cls.launcher = base / "dqix-launcher"
         cls.launcher.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
         cls.launcher.chmod(0o755)
+        # the Android APK template stand-in (the port plan's M7): a fake
+        # file is enough - the contract is the archive around it
+        cls.apk = base / "template.apk"
+        cls.apk.write_bytes(b"PK\x03\x04 contract\n")
         cls.outputs = []
         for index in (1, 2):
             out = base / f"out{index}"
@@ -77,6 +81,7 @@ class ArtifactContractTests(unittest.TestCase):
                     "--launcher", str(cls.launcher),
                     "--payload", str(cls.payload),
                     "--source", str(cls.source),
+                    "--android-apk", str(cls.apk),
                     "--out", str(out),
                     "--version", VERSION,
                 ],
@@ -87,6 +92,7 @@ class ArtifactContractTests(unittest.TestCase):
             cls.outputs.append(out)
         cls.archive = next(cls.outputs[0].glob("DQIX-Enhanced-*-Linux-*.tar.gz"))
         cls.source_archive = cls.outputs[0] / f"DQIX-Enhanced-{VERSION}-source.tar.gz"
+        cls.android_archive = cls.outputs[0] / f"DQIX-Enhanced-{VERSION}-Android-arm64.tar.gz"
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -123,6 +129,34 @@ class ArtifactContractTests(unittest.TestCase):
         self.assertIn("DQIX-Enhanced/README.md", members)
         self.assertIn("DQIX-Enhanced/INSTALL-LINUX.txt", members)
         self.assertIn("DQIX-Enhanced/SOURCE-COMMIT.txt", members)
+
+    def test_android_archive_grows_the_platform_not_the_contract(self) -> None:
+        # the port plan's M7: the APK template ships in its own
+        # per-platform archive - the same two-download shape, one platform
+        # more - and carries no ROM (the non-negotiable, as everywhere)
+        self.assertTrue(self.android_archive.is_file(), self.android_archive)
+        with tarfile.open(self.android_archive) as tar:
+            names = tar.getnames()
+        for member in ("DQIX-Enhanced/dqix-enhanced.apk",
+                       "DQIX-Enhanced/NOTICE",
+                       "DQIX-Enhanced/INSTALL-ANDROID.txt"):
+            self.assertIn(member, names, member)
+        for member in names:
+            self.assertNotIn(".nds", member, member)
+            self.assertNotIn(".sav", member, member)
+        # the flow is explained, and it says the game code is the
+        # player's own build (this fork never distributes any)
+        text = subprocess.run(
+            [sys.executable, "-c",
+             "import tarfile,sys; print(tarfile.open(sys.argv[1]).extractfile('DQIX-Enhanced/INSTALL-ANDROID.txt').read().decode())",
+             str(self.android_archive)],
+            capture_output=True, text=True, check=True,
+        ).stdout
+        self.assertIn("YOUR OWN ROM", text)
+        self.assertIn("make android", text)
+        # the checksum file names the archive, like the others
+        sums = self.outputs[0] / "SHA256SUMS-Android-arm64.txt"
+        self.assertTrue(sums.is_file(), sums)
 
     def test_linux_archive_no_longer_carries_the_source_snapshot(self) -> None:
         with tarfile.open(self.archive, "r:gz") as tar:

@@ -1,0 +1,37 @@
+android/ — attribution
+======================
+
+The Gradle project in this directory is after DQ9Recompiled's own
+android project (https://github.com/birabittoh/DQ9Recompiled, MIT
+licence), adapted for this fork: the application id and names
+(com.rakmahefa.dqix, "DQIX Enhanced"), SDL2 in place of SDL3, the
+version-from-tag and sideload-signing recipes kept and re-pointed, the
+Discord SDK and self-updater left out (this fork's updates are the
+sideload flow), and the payload flow replaced by this fork's own
+no-ROM rule: the APK template is public and the game's own code is
+built by the player from their own ROM (android/README.md).
+
+The MIT licence of the original, as it covers what was taken (the
+project shape, the build.gradle.kts structure and its comments):
+
+  Permission is hereby granted, free of charge, to any person obtaining a
+  copy of this software and associated documentation files (the
+  "Software"), to deal in the Software without restriction, including
+  without limitation the rights to use, copy, modify, merge, publish,
+  distribute, sublicense, and/or sell copies of the Software, and to
+  permit persons to whom the Software is furnished to do so, subject to
+  the following conditions:
+
+  The above copyright notice and this permission notice shall be
+  included in all copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+  OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+  MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+  NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+  LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+  OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+  WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+SDL2 (built by make android-sdl2 from its own source, not carried
+here) is zlib-licensed by the SDL community.

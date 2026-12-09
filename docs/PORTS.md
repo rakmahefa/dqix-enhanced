@@ -264,13 +264,82 @@ gl_render.c change, not a port), and this wave's display arbitration
 adds the final reason: the pixel-space pass is the port's to compose
 with (the UI size does), not to fork.
 
-### M7 — Android (a platform, not a hook port)
+### M7 — Android (the platform, landed 2026-12-09: the payload builds, the APK assembles, the GPU pass blocked with its named unblock)
 
-The payload built for Android (aarch64 NDK, the SDL2 frontend), a Gradle
-launcher APK (their `android/` as the MIT reference, attribution kept),
-the Enhanced 3D and HD text validated on an Android GPU, touch through
-the existing input layer — where the deferred input features (mouse
-menus' touch logic, the touch buttons, the virtual stylus) are decided.
+**Shipped** (each the CI android job proves, no ROM in it, as everywhere
+here):
+
+- **The payload on Android.** The same generated code and runtime,
+  compiled by the NDK's clang for aarch64 (`make android`: libdqix.so,
+  the shared library the SDL2 activity calls, holding SDL_main — the
+  same entry the desktop's dqix binary has; SDL2 for arm64 built from
+  its own pinned source by `make android-sdl2`). The one platform gap
+  bionic had — no `makecontext`/`swapcontext` (the NDK ships only
+  aborting stubs) — is closed in the fork's own coroutine switch
+  (runtime/coro.h: the naked aarch64 switch, the callee-saved set
+  ucontext itself saves, no frame of its own so the stack cannot drift),
+  and the session scheduler's hosted consoles ride it too (session.c's
+  aarch64 branches beside the fiber and ucontext ones). The proof runs
+  without a device: tests/coro, built for aarch64 and driven under qemu
+  in CI — a thousand switches with the callee-saved state held, and
+  switching from inside five-deep recursion with no drift, the same
+  shapes the game's scheduling runs on.
+- **The Gradle launcher APK** (android/, after their project, the MIT
+  attribution kept in android/NOTICE): the manifest (the session net's
+  one permission; touch and gamepad as optional features), the SDL2
+  activity wrapper naming the two libraries, the versioning from the
+  tags, the sideload-signing recipe. CI assembles it with the runtime
+  payload staged (the player's own ROM build stages the same slot), and
+  the artifact is uploaded.
+- **Touch through the existing input layer.** By construction: SDL2 on
+  Android delivers the touch as the mouse, the game's own input layer
+  feeds it as the DS's stylus (the walk-any-direction stick drag works
+  the same way), the gamepad rides SDL2's controller layer, and the
+  in-game menu is the menu. No separate control path anywhere.
+- **The APK joins the product archives.** package.py grows the platform
+  the way the contract says to: a third per-platform archive
+  (DQIX-Enhanced-<version>-Android-arm64.tar.gz — the APK template, the
+  install text, the notice), the same two-download shape, one platform
+  more; the tests hold it to the same names, contents, checksums and
+  determinism (tests/packaging/test_artifact_contract.py). No ROM, no
+  game code, in any of it — the first non-negotiable, kept: the APK
+  template carries the runtime and SDL2 only, and the game's own code
+  is built by the player from their own ROM (make android ROM=...,
+  staged into the same jniLibs slot before gradle runs).
+- **The saves, either way around.** The same files, the same formats:
+  the game's folder on the device is the app's external dir over USB
+  (data/dqix.nds, data/code, the saves beside them — the same layout
+  the desktop's own folder holds), so a save from the Linux payload
+  works on Android and back.
+
+**Blocked, with their named unblocks** (docs/REVIEW.md's M7 section):
+
+- **Enhanced 3D + HD text on an Android GPU.** The renderer is desktop
+  GLSL 330 core; Android speaks GLES 3.x. The pass (the version, the
+  precision qualifiers, the context attributes) is written against a
+  real device, not blind — the first Android pass runs Classic, the GL
+  context failing and the game falling back to its own software
+  renderer exactly as on a desktop without GL (frontend_sdl.c's own
+  fallback). Unblock: an Adreno 6xx / Mali-G7x class device, GLES 3.1+,
+  the shaders moved to ES and the capture compared.
+- **The end-to-end on hardware.** The CI runners have no GPU and no KVM
+  for an emulator (a software-emulated arm64 system image crawls past
+  usefulness — the emulator's limits recorded, not pretended away).
+  Unblock: the same device pass as above: install, boot, the touch
+  stylus, one battle, one save round-trip against the Linux payload's.
+
+**Decided** (the M6 strike record's deferred input features, dated
+2026-12-09): the on-screen touch buttons and the virtual stylus are
+struck for this pass — the single-touch stylus and the gamepad cover
+the controls, and a button layer would need the per-device layout work
+only real hardware can verify; the mouse menus' hover logic stays with
+them (a pointer over the window is a desktop's question). Re-decided
+when the Android UI pass lands with the GLES work.
+
+The old plan row follows: the payload built for Android (aarch64 NDK,
+the SDL2 frontend), a Gradle launcher APK (their `android/` as the MIT
+reference, attribution kept), the Enhanced 3D and HD text validated on
+an Android GPU, touch through the existing input layer.
 
 ## Struck: already covered here (not ported)
 
