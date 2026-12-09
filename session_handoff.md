@@ -75,45 +75,60 @@ Deux défauts distincts, tous deux reproduits en rendant les pages avec
 - État du build : vert, binaire 9.5 Mo (les assets ajoutent ~2.9 Mo),
   compilation en ~5 s. `python3 tools/ownership.py` : ok.
 
-## Ce qui reste à faire (le gros du travail UI)
+## Ce qui a été fait dans `launcher.cpp` (refonte terminée)
 
-`launcher.cpp` **n'a pas encore été modifié** : il affiche toujours l'ancienne
-interface. Le travail suivant était en cours de rédaction :
+1. **Assets chargés** dans `Launcher::initialize()` :
+   - polices : `AddFontFromMemoryTTF(..., FontDataOwnedByAtlas = false)` pour
+     Marcellus (titres 22-30 px) et Nunito (corps 17 px) ; `style.FontSizeBase = 17`,
+     la taille se choisit ensuite au `ImGui::PushFont(font, taille)` ;
+   - fond : texture `SDL_PIXELFORMAT_RGB24` statique depuis `assets::kBackgroundRgb`,
+     dessinée en « cover » + voile indigo avant `ImGui_ImplSDLRenderer2_RenderDrawData`.
+   L'illustration reste visible sous le panneau : le panneau est à 86 % d'opacité
+   et le voile à 104/255.
+2. **Palette DQ IX** appliquée dans `applyStyle()` : indigo profond, or `#F0C75C`,
+   or clair `#FFE8A8`, ivoire, texte `#F0F3FD`, secondaire `#96A2C5`, plus
+   `NavHighlight` et `TextSelectedBg` dorés.
+3. **Layout** : panneau flottant (marge 22 px), en-tête 116 px (emblème cerclé
+   « IX », titre Marcellus, pastilles « SOURCE FOUND » / « RELEASE PAYLOAD »),
+   barre latérale 268 px avec étapes numérotées (coche verte quand l'étape est
+   faite, cadenas quand elle est verrouillée), pied de page fixe 86 px. La hauteur
+   du corps vaut `GetWindowHeight() - kHeaderHeight - kFooterHeight - 2` : plus de
+   constante 184.
+4. **Boutons** : `goldButton()` dessine toujours (or ou gris) et écrit son label
+   avec `AddText` (pas de curseur déplacé, donc `SameLine` correct).
+   `advanceBlocker()` donne la raison affichée à gauche du bouton. Entrée avance,
+   Échap recule (`!io.WantTextInput`).
+5. **UX** : `checkTools()` dans le constructeur ; étapes déverrouillées au fur et à
+   mesure (Options : ROM lisible ; Build : ROM + source + outils ; Play : build
+   réussi) ; bannière d'erreur dans le contenu au lieu du toast sur le pied de
+   page ; ROM avec nom, taille et coche verte ; page Build avec 7 étapes, barre de
+   progression et journal colorisé ; page Play avec carte « héros ».
+6. **Piège rencontré** : dans ImGui, un enfant **sans bordure ignore
+   `WindowPadding`**. La barre latérale et la zone de contenu ont donc besoin de
+   `ImGuiChildFlags_AlwaysUseWindowPadding`, sinon tout colle aux bords.
+7. **Captures de démonstration** : `makePreview()` écrit un faux `.nds` de 4 Kio
+   dans le dossier de captures et le sélectionne pour les étapes 3 à 5, afin que
+   les captures montrent le vrai bouton doré actif et non un état vide.
 
-1. **Charger les assets** dans `Launcher::initialize()` :
-   - polices : `io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(assets::kHeadingFont), assets::kHeadingFontSize, 22.0f, &cfg)` avec
-     `cfg.FontDataOwnedByAtlas = false` ; corps en 17 px (`style.FontSizeBase = 17.0f`).
-     Avec ImGui 1.92, la taille se choisit au `ImGui::PushFont(font, taille)`.
-   - fond : `SDL_CreateTexture(m_renderer, SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STATIC, assets::kBackgroundWidth, assets::kBackgroundHeight)` +
-     `SDL_UpdateTexture(...)` depuis `assets::kBackgroundRgb`, dessiné en « cover »
-     avant `ImGui_ImplSDLRenderer2_RenderDrawData`.
-2. **Palette DQ IX** : indigo profond (fond), or `#F0C75C`, or clair `#FFE8A8`,
-   bleu céleste, ivoire ; texte `#F0F3FD`, secondaire `#96A2C5`.
-3. **Layout** : panneau flottant (marge 24 px), en-tête 116 px (emblème doré,
-   « DQIX Enhanced » en Marcellus, pastille payload/source), barre latérale
-   268 px avec étapes numérotées (cercle or, coche quand l'étape est faite,
-   verrou quand elle ne l'est pas), pied de page fixe 86 px **calculé**, jamais
-   rogné ; le corps défile si besoin.
-4. **Boutons** : « Continue » / « Play » or en dégradé, toujours dessiné
-   (`goldButton(label, size, enabled)` avec `InvisibleButton` + `AddRectFilledMultiColor`),
-   désactivé + raison affichée à gauche (`advanceBlocker()`), boutons secondaires
-   en contour ; Entrée avance, Échap recule (`!io.WantTextInput`).
-5. **UX** : `checkTools()` au démarrage ; étapes de la barre latérale
-   déverrouillées au fur et à mesure (Options exige un ROM lisible, Build exige
-   ROM + source + outils, Play exige un build réussi) ; bannière d'erreur en haut
-   du contenu au lieu du toast qui recouvrait le pied de page ; ROM affichée avec
-   nom, taille et pastille verte ; page Build avec étapes, barre de progression et
-   journal colorisé ; page Play avec carte « héros ».
-6. **Vérifier visuellement** chaque page avec la boucle `--preview` ci-dessus
-   (regarder réellement les PNG, pas seulement compiler), puis
-   `python3 -m unittest discover -s tests/packaging` (le test d'écran attend les
-   7 mêmes noms de captures, ≥ 1100×700).
+## Vérifications faites
+
+- `make -C tools/launcher` : vert, sans avertissement.
+- `--preview` puis `tools/launcher/convert-screenshots.py` : 7 PNG regardés un
+  par un (rom, tools ×2, options, build ×2, play). Le bouton doré est visible sur
+  Options/Build/Play et gris avec sa raison sur les étapes incomplètes ; le pied
+  de page n'est plus rogné ; le journal ne passe plus sous le pied de page.
+- `python3 -m unittest discover -s tests/packaging` : 66 tests, OK (2 skippés :
+  payload/source non construits).
+- `python3 tools/ownership.py` : ok, 527 chemins.
 
 ## Pièges connus
 
 - Le rendu `--preview` utilise le renderer **software** et une fenêtre cachée :
   les textures SDL y fonctionnent, mais tester le fond via ce chemin ne remplace
   pas un vrai écran.
+- La VM n'a pas de SDL2 système : le reconstruire en local avec le support
+  manette, sinon `SDL_Init(SDL_INIT_GAMECONTROLLER)` échoue
+  (`SDL not built with joystick support`).
 - `drawFrame(false)` ne présente pas : les captures viennent de
   `SDL_RenderReadPixels`.
 - Ne pas réintroduire de dépendance Python **au runtime** du launcher

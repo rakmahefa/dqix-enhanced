@@ -3,10 +3,13 @@
 #include <backends/imgui_impl_sdlrenderer2.h>
 #include <imgui.h>
 
+#include "assets.h"
+
 #include <algorithm>
 #include <array>
 #include <atomic>
 #include <cerrno>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -31,17 +34,32 @@ namespace {
 
 constexpr int kWidth = 1280;
 constexpr int kHeight = 820;
-const ImVec4 kWindow(9.0f / 255.0f, 13.0f / 255.0f, 36.0f / 255.0f, 0.96f);
-const ImVec4 kSolid(12.0f / 255.0f, 17.0f / 255.0f, 46.0f / 255.0f, 1.0f);
-const ImVec4 kBorder(242.0f / 255.0f, 243.0f / 255.0f, 252.0f / 255.0f, 0.94f);
-const ImVec4 kMuted(158.0f / 255.0f, 168.0f / 255.0f, 204.0f / 255.0f, 1.0f);
-const ImVec4 kGold(244.0f / 255.0f, 203.0f / 255.0f, 82.0f / 255.0f, 1.0f);
-const ImVec4 kSky(118.0f / 255.0f, 160.0f / 255.0f, 1.0f, 1.0f);
-const ImVec4 kGood(112.0f / 255.0f, 222.0f / 255.0f, 142.0f / 255.0f, 1.0f);
-const ImVec4 kWarn(246.0f / 255.0f, 182.0f / 255.0f, 64.0f / 255.0f, 1.0f);
-const ImVec4 kBad(238.0f / 255.0f, 96.0f / 255.0f, 96.0f / 255.0f, 1.0f);
+
+// Panel geometry, in logical pixels. The body height is never hard-coded: it is
+// what remains after the header and the footer, so the footer can never be
+// pushed out of the window.
+constexpr float kPanelMargin = 22.0f;
+constexpr float kPanelRounding = 18.0f;
+constexpr float kHeaderHeight = 116.0f;
+constexpr float kFooterHeight = 86.0f;
+constexpr float kSidebarWidth = 268.0f;
+
+// Dragon Quest IX palette: deep indigo night, parchment gold, celestial blue.
+const ImVec4 kText(240.0f / 255.0f, 243.0f / 255.0f, 253.0f / 255.0f, 1.0f);
+const ImVec4 kMuted(150.0f / 255.0f, 162.0f / 255.0f, 197.0f / 255.0f, 1.0f);
+const ImVec4 kIvory(247.0f / 255.0f, 243.0f / 255.0f, 232.0f / 255.0f, 1.0f);
+const ImVec4 kGold(240.0f / 255.0f, 199.0f / 255.0f, 92.0f / 255.0f, 1.0f);
+const ImVec4 kGoldLight(255.0f / 255.0f, 232.0f / 255.0f, 168.0f / 255.0f, 1.0f);
+const ImVec4 kSky(128.0f / 255.0f, 172.0f / 255.0f, 255.0f / 255.0f, 1.0f);
+const ImVec4 kGood(122.0f / 255.0f, 226.0f / 255.0f, 158.0f / 255.0f, 1.0f);
+const ImVec4 kWarn(248.0f / 255.0f, 190.0f / 255.0f, 92.0f / 255.0f, 1.0f);
+const ImVec4 kBad(244.0f / 255.0f, 116.0f / 255.0f, 116.0f / 255.0f, 1.0f);
+
+constexpr ImU32 kGoldU32 = IM_COL32(240, 199, 92, 255);
 
 enum class Page : int { Rom = 0, Tools, Options, Build, Play };
+
+constexpr int kPageCount = 5;
 
 struct Tool {
     std::string name;
@@ -168,6 +186,25 @@ bool gameArtifactsReady(const fs::path &workspace) {
     return fs::is_regular_file(game / "data/code/arm7/arm7.bin", ec) && !ec;
 }
 
+std::string fileSizeLabel(const std::string &path) {
+    std::error_code ec;
+    const auto size = fs::file_size(path, ec);
+    if (ec) return {};
+    char buffer[64];
+    const double value = static_cast<double>(size);
+    if (value >= 1024.0 * 1024.0)
+        std::snprintf(buffer, sizeof buffer, "%.1f MiB", value / (1024.0 * 1024.0));
+    else if (value >= 1024.0)
+        std::snprintf(buffer, sizeof buffer, "%.0f KiB", value / 1024.0);
+    else
+        std::snprintf(buffer, sizeof buffer, "%.0f bytes", value);
+    return buffer;
+}
+
+std::string fileNameOf(const std::string &path) {
+    return fs::path(path).filename().string();
+}
+
 class Launcher {
 public:
     Launcher()
@@ -184,6 +221,9 @@ public:
             std::lock_guard<std::mutex> lock(m_logMutex);
             m_log.clear();
         }
+        // Check the build tools now, not only when the Tools page is opened:
+        // the Continue button of every later step depends on this result.
+        m_tools = checkTools();
         if (m_source.empty())
             addLog("ERROR: The game source was not found beside the launcher. Extract the source archive (DQIX-Enhanced-<version>-source.tar.gz) from the same release into this folder, then check Tools.");
     }
@@ -227,9 +267,10 @@ public:
         m_imguiInitialized = true;
         ImGuiIO &io = ImGui::GetIO();
         io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
-        io.FontGlobalScale = 1.10f;
         io.IniFilename = nullptr;
         applyStyle();
+        loadFonts();
+        loadBackdrop();
         if (!ImGui_ImplSDL2_InitForSDLRenderer(m_window, m_renderer)) {
             setError("Dear ImGui's SDL2 platform backend could not initialize.");
             return false;
@@ -260,6 +301,8 @@ public:
         if (m_rendererBackendInitialized) ImGui_ImplSDLRenderer2_Shutdown();
         if (m_platformBackendInitialized) ImGui_ImplSDL2_Shutdown();
         if (m_imguiInitialized) ImGui::DestroyContext();
+        if (m_backdrop) SDL_DestroyTexture(m_backdrop);
+        m_backdrop = nullptr;
         if (m_renderer) SDL_DestroyRenderer(m_renderer);
         if (m_window) SDL_DestroyWindow(m_window);
         m_renderer = nullptr;
@@ -285,13 +328,12 @@ public:
                     }
                     SDL_free(event.drop.file);
                 }
-                if (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_ESCAPE) {
-                    if (m_page != Page::Rom && !m_buildRunning.load()) m_page = static_cast<Page>(std::max(0, static_cast<int>(m_page) - 1));
-                }
             }
             drawFrame();
         }
     }
+
+    std::string lastError() { return errorCopy(); }
 
     bool makePreview(const fs::path &directory) {
         std::error_code ec;
@@ -312,21 +354,33 @@ public:
             {"SDL2", "Window, sound and input", true, true, "SDL2 · bundled"}
         };
 
-        struct Snapshot { Page page; const char *name; bool failed; };
+        // A stand-in cartridge, so the Options, Build and Play captures show the
+        // real enabled state instead of an empty first step.
+        const fs::path standIn = directory / "preview-cartridge.nds";
+        {
+            std::ofstream file(standIn, std::ios::binary | std::ios::trunc);
+            std::array<char, 4096> zero{};
+            file.write(zero.data(), static_cast<std::streamsize>(zero.size()));
+        }
+
+        struct Snapshot { Page page; const char *name; bool failed; bool romReady; bool gameReady; };
         const std::array<Snapshot, 7> pages = {{
-            {Page::Rom, "launcher-disc-empty.bmp", false},
-            {Page::Tools, "launcher-tools-missing.bmp", false},
-            {Page::Tools, "launcher-tools-ready.bmp", true},
-            {Page::Options, "launcher-options.bmp", false},
-            {Page::Build, "launcher-building.bmp", false},
-            {Page::Build, "launcher-build-failed.bmp", true},
-            {Page::Play, "launcher-play.bmp", false}
+            {Page::Rom, "launcher-disc-empty.bmp", false, false, false},
+            {Page::Tools, "launcher-tools-missing.bmp", false, false, false},
+            {Page::Tools, "launcher-tools-ready.bmp", true, false, false},
+            {Page::Options, "launcher-options.bmp", false, true, false},
+            {Page::Build, "launcher-building.bmp", false, true, false},
+            {Page::Build, "launcher-build-failed.bmp", true, true, false},
+            {Page::Play, "launcher-play.bmp", false, true, true}
         }};
         bool ok = true;
         for (const auto &snapshot : pages) {
             m_page = snapshot.page;
             m_previewFailed = snapshot.failed && snapshot.page == Page::Build;
-            m_previewToolsReady = snapshot.page == Page::Tools && snapshot.failed;
+            m_previewToolsReady = snapshot.page == Page::Tools ? snapshot.failed : snapshot.romReady;
+            m_previewRomReady = snapshot.romReady;
+            m_previewGameReady = snapshot.gameReady;
+            m_rom = snapshot.romReady ? standIn.string() : std::string();
             if (m_previewToolsReady) {
                 for (auto &tool : m_tools) {
                     tool.ready = true;
@@ -344,7 +398,7 @@ public:
                                                "== Recompiling ARM9", "== Recompiling ARM7", "== Compiling game",
                                                "error: compiler returned exit code 1"}
                     : std::vector<std::string>{"== Checking ROM", "== Extracting game code", "== Mapping ROM region",
-                                               "== Recompiling ARM9", "== Recompiling ARM7"};
+                                               "== Recompiling ARM9", "== Recompiling ARM7", "== Compiling the game"};
             }
             drawFrame(false);
             SDL_Surface *surface = SDL_CreateRGBSurfaceWithFormat(0, kWidth, kHeight, 32, SDL_PIXELFORMAT_ARGB8888);
@@ -362,7 +416,10 @@ public:
             }
             SDL_FreeSurface(surface);
         }
+        fs::remove(standIn, ec);
         m_preview = false;
+        m_previewRomReady = false;
+        m_previewGameReady = false;
         m_buildRunning = false;
         return ok;
     }
@@ -376,11 +433,16 @@ private:
     std::array<char, 4096> m_romBuffer{};
     SDL_Window *m_window = nullptr;
     SDL_Renderer *m_renderer = nullptr;
+    SDL_Texture *m_backdrop = nullptr;
+    ImFont *m_headingFont = nullptr;
+    ImFont *m_bodyFont = nullptr;
     Page m_page = Page::Rom;
     bool m_payloadAvailable = false;
     bool m_preview = false;
     bool m_previewFailed = false;
     bool m_previewToolsReady = false;
+    bool m_previewRomReady = false;
+    bool m_previewGameReady = false;
     std::atomic<bool> m_buildRunning{false};
     std::atomic<bool> m_buildFinished{false};
     std::atomic<bool> m_buildSuccess{false};
@@ -446,45 +508,82 @@ private:
         return m_error;
     }
 
+    // ---------------------------------------------------------------- look ---
+
+    void loadFonts() {
+        ImGuiIO &io = ImGui::GetIO();
+        ImFontConfig headingConfig;
+        headingConfig.FontDataOwnedByAtlas = false;
+        headingConfig.OversampleH = 2;
+        headingConfig.OversampleV = 2;
+        m_headingFont = io.Fonts->AddFontFromMemoryTTF(
+            const_cast<unsigned char *>(assets::kHeadingFont),
+            static_cast<int>(assets::kHeadingFontSize), 24.0f, &headingConfig);
+        ImFontConfig bodyConfig;
+        bodyConfig.FontDataOwnedByAtlas = false;
+        bodyConfig.OversampleH = 2;
+        bodyConfig.OversampleV = 2;
+        m_bodyFont = io.Fonts->AddFontFromMemoryTTF(
+            const_cast<unsigned char *>(assets::kBodyFont),
+            static_cast<int>(assets::kBodyFontSize), 17.0f, &bodyConfig);
+        if (m_bodyFont) io.FontDefault = m_bodyFont;
+    }
+
+    void loadBackdrop() {
+        m_backdrop = SDL_CreateTexture(m_renderer, SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STATIC,
+                                       assets::kBackgroundWidth, assets::kBackgroundHeight);
+        if (!m_backdrop) {
+            std::fprintf(stderr, "launcher: backdrop texture unavailable: %s\n", SDL_GetError());
+            return;
+        }
+        SDL_UpdateTexture(m_backdrop, nullptr, assets::kBackgroundRgb, assets::kBackgroundWidth * 3);
+        SDL_SetTextureBlendMode(m_backdrop, SDL_BLENDMODE_NONE);
+        SDL_SetTextureScaleMode(m_backdrop, SDL_ScaleModeLinear);
+    }
+
     void applyStyle() {
         ImGuiStyle &style = ImGui::GetStyle();
-        style.ScaleAllSizes(1.04f);
-        style.WindowRounding = 19.0f;
-        style.ChildRounding = 13.0f;
-        style.FrameRounding = 8.0f;
+        style.WindowRounding = kPanelRounding;
+        style.ChildRounding = 12.0f;
+        style.FrameRounding = 10.0f;
         style.PopupRounding = 10.0f;
-        style.ScrollbarRounding = 12.0f;
+        style.ScrollbarRounding = 10.0f;
         style.GrabRounding = 8.0f;
         style.WindowPadding = ImVec2(0.0f, 0.0f);
-        style.FramePadding = ImVec2(13.0f, 9.0f);
+        style.FramePadding = ImVec2(14.0f, 9.0f);
         style.ItemSpacing = ImVec2(10.0f, 9.0f);
         style.ItemInnerSpacing = ImVec2(8.0f, 7.0f);
         style.IndentSpacing = 22.0f;
-        style.ScrollbarSize = 13.0f;
+        style.ScrollbarSize = 11.0f;
         style.WindowBorderSize = 0.0f;
         style.ChildBorderSize = 1.0f;
         style.FrameBorderSize = 0.0f;
-        style.Colors[ImGuiCol_Text] = ImVec4(0.965f, 0.969f, 1.0f, 1.0f);
+        style.FontSizeBase = 17.0f;
+        style.Colors[ImGuiCol_Text] = kText;
         style.Colors[ImGuiCol_TextDisabled] = kMuted;
-        style.Colors[ImGuiCol_WindowBg] = kWindow;
-        style.Colors[ImGuiCol_ChildBg] = kSolid;
-        style.Colors[ImGuiCol_PopupBg] = kSolid;
-        style.Colors[ImGuiCol_Border] = ImVec4(0.58f, 0.64f, 0.82f, 0.22f);
-        style.Colors[ImGuiCol_FrameBg] = ImVec4(1.0f, 1.0f, 1.0f, 0.065f);
-        style.Colors[ImGuiCol_FrameBgHovered] = ImVec4(0.43f, 0.55f, 1.0f, 0.16f);
-        style.Colors[ImGuiCol_FrameBgActive] = ImVec4(0.43f, 0.55f, 1.0f, 0.22f);
-        style.Colors[ImGuiCol_Button] = ImVec4(1.0f, 1.0f, 1.0f, 0.075f);
-        style.Colors[ImGuiCol_ButtonHovered] = ImVec4(0.43f, 0.55f, 1.0f, 0.22f);
-        style.Colors[ImGuiCol_ButtonActive] = ImVec4(0.43f, 0.55f, 1.0f, 0.30f);
-        style.Colors[ImGuiCol_Header] = ImVec4(0.43f, 0.55f, 1.0f, 0.16f);
-        style.Colors[ImGuiCol_HeaderHovered] = ImVec4(0.43f, 0.55f, 1.0f, 0.25f);
-        style.Colors[ImGuiCol_HeaderActive] = ImVec4(0.43f, 0.55f, 1.0f, 0.32f);
-        style.Colors[ImGuiCol_Separator] = ImVec4(0.82f, 0.86f, 1.0f, 0.12f);
-        style.Colors[ImGuiCol_ScrollbarBg] = ImVec4(0, 0, 0, 0.10f);
-        style.Colors[ImGuiCol_ScrollbarGrab] = ImVec4(0.68f, 0.74f, 0.91f, 0.25f);
+        style.Colors[ImGuiCol_WindowBg] = ImVec4(12.0f / 255.0f, 16.0f / 255.0f, 42.0f / 255.0f, 0.90f);
+        style.Colors[ImGuiCol_ChildBg] = ImVec4(1.0f, 1.0f, 1.0f, 0.035f);
+        style.Colors[ImGuiCol_PopupBg] = ImVec4(14.0f / 255.0f, 19.0f / 255.0f, 48.0f / 255.0f, 0.98f);
+        style.Colors[ImGuiCol_Border] = ImVec4(0.90f, 0.84f, 0.66f, 0.16f);
+        style.Colors[ImGuiCol_FrameBg] = ImVec4(1.0f, 1.0f, 1.0f, 0.055f);
+        style.Colors[ImGuiCol_FrameBgHovered] = ImVec4(240.0f / 255.0f, 199.0f / 255.0f, 92.0f / 255.0f, 0.14f);
+        style.Colors[ImGuiCol_FrameBgActive] = ImVec4(240.0f / 255.0f, 199.0f / 255.0f, 92.0f / 255.0f, 0.20f);
+        style.Colors[ImGuiCol_Button] = ImVec4(1.0f, 1.0f, 1.0f, 0.06f);
+        style.Colors[ImGuiCol_ButtonHovered] = ImVec4(240.0f / 255.0f, 199.0f / 255.0f, 92.0f / 255.0f, 0.20f);
+        style.Colors[ImGuiCol_ButtonActive] = ImVec4(240.0f / 255.0f, 199.0f / 255.0f, 92.0f / 255.0f, 0.28f);
+        style.Colors[ImGuiCol_Header] = ImVec4(240.0f / 255.0f, 199.0f / 255.0f, 92.0f / 255.0f, 0.12f);
+        style.Colors[ImGuiCol_HeaderHovered] = ImVec4(240.0f / 255.0f, 199.0f / 255.0f, 92.0f / 255.0f, 0.20f);
+        style.Colors[ImGuiCol_HeaderActive] = ImVec4(240.0f / 255.0f, 199.0f / 255.0f, 92.0f / 255.0f, 0.26f);
+        style.Colors[ImGuiCol_Separator] = ImVec4(0.90f, 0.84f, 0.66f, 0.14f);
+        style.Colors[ImGuiCol_ScrollbarBg] = ImVec4(0.0f, 0.0f, 0.0f, 0.10f);
+        style.Colors[ImGuiCol_ScrollbarGrab] = ImVec4(0.90f, 0.84f, 0.66f, 0.22f);
+        style.Colors[ImGuiCol_ScrollbarGrabHovered] = ImVec4(0.90f, 0.84f, 0.66f, 0.34f);
+        style.Colors[ImGuiCol_ScrollbarGrabActive] = ImVec4(0.90f, 0.84f, 0.66f, 0.46f);
         style.Colors[ImGuiCol_CheckMark] = kGold;
         style.Colors[ImGuiCol_SliderGrab] = kGold;
-        style.Colors[ImGuiCol_SliderGrabActive] = ImVec4(1.0f, 0.88f, 0.46f, 1.0f);
+        style.Colors[ImGuiCol_SliderGrabActive] = kGoldLight;
+        style.Colors[ImGuiCol_NavHighlight] = kGold;
+        style.Colors[ImGuiCol_TextSelectedBg] = ImVec4(240.0f / 255.0f, 199.0f / 255.0f, 92.0f / 255.0f, 0.28f);
     }
 
     void addLog(const std::string &line) {
@@ -774,6 +873,17 @@ private:
             std::all_of(m_tools.begin(), m_tools.end(), [](const Tool &tool) { return tool.ready; });
     }
 
+    bool romReady() const {
+        if (m_preview && m_previewRomReady) return true;
+        std::error_code romError;
+        return !m_rom.empty() && fs::is_regular_file(m_rom, romError) && !romError;
+    }
+
+    bool gameReady() const {
+        if (m_preview && m_previewGameReady) return true;
+        return gameArtifactsReady(fs::path(m_workspace));
+    }
+
     void installForMe() {
         if (m_installRunning) return;
         const std::string command = installCommand();
@@ -807,124 +917,337 @@ private:
         }
     }
 
-    bool primaryButton(const char *label, ImVec2 size = ImVec2(0, 44)) {
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(kGold.x, kGold.y, kGold.z, 1.0f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(1.0f, 0.88f, 0.48f, 1.0f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.91f, 0.69f, 0.22f, 1.0f));
-        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.08f, 0.10f, 0.18f, 1.0f));
-        const bool clicked = ImGui::Button(label, size);
-        ImGui::PopStyleColor(4);
+    // The reason why the current step cannot be left, or an empty string.
+    std::string advanceBlocker() {
+        switch (m_page) {
+        case Page::Rom:
+            return romReady() ? std::string() : "Choose a readable .nds ROM to continue.";
+        case Page::Tools:
+            return toolsReady() ? std::string() : "Install the missing build tools, then check again.";
+        case Page::Options:
+            if (!romReady()) return "Choose a readable .nds ROM first.";
+            if (m_source.empty()) return "The game source is missing beside the launcher.";
+            if (!toolsReady()) return "Install the missing build tools first.";
+            return {};
+        case Page::Build:
+            if (m_buildRunning) return "The build is running.";
+            return gameReady() ? std::string() : "Finish the build to continue.";
+        case Page::Play:
+            return gameReady() ? std::string() : "Finish the build first.";
+        }
+        return {};
+    }
+
+    void advance() {
+        if (m_buildRunning) return;
+        if (!advanceBlocker().empty()) return;
+        if (m_page == Page::Play) {
+            launchGame();
+            return;
+        }
+        m_page = static_cast<Page>(std::min(kPageCount - 1, static_cast<int>(m_page) + 1));
+    }
+
+    void goBack() {
+        if (m_buildRunning || m_page == Page::Rom) return;
+        m_page = static_cast<Page>(std::max(0, static_cast<int>(m_page) - 1));
+    }
+
+    bool stepUnlocked(Page target) {
+        if (m_buildRunning) return target == Page::Build;
+        switch (target) {
+        case Page::Rom:
+        case Page::Tools:
+            return true;
+        case Page::Options:
+            return romReady();
+        case Page::Build:
+            return romReady() && !m_source.empty() && toolsReady();
+        case Page::Play:
+            return gameReady();
+        }
+        return false;
+    }
+
+    // ------------------------------------------------------------- widgets ---
+
+    void pushHeading(float size) { ImGui::PushFont(m_headingFont, size); }
+    void pushSmall() { ImGui::PushFont(m_bodyFont, 15.0f); }
+
+    void caption(const char *text) {
+        pushSmall();
+        ImGui::TextColored(kGold, "%s", text);
+        ImGui::PopFont();
+    }
+
+    void centredText(const char *text, const ImVec4 &color, float fontSize, float width) {
+        ImGui::PushFont(m_bodyFont, fontSize);
+        const float textWidth = ImGui::CalcTextSize(text).x;
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0f, (width - textWidth) * 0.5f));
+        ImGui::TextColored(color, "%s", text);
+        ImGui::PopFont();
+    }
+
+    // A gold primary action with a soft gloss. It is drawn even when disabled,
+    // so the next step is always visible: only its colour changes.
+    bool goldButton(const char *label, const ImVec2 &size, bool enabled, float fontSize = 18.0f) {
+        ImGui::PushID(label);
+        const ImVec2 position = ImGui::GetCursorScreenPos();
+        const bool pressed = ImGui::InvisibleButton("##gold", size);
+        const bool hovered = enabled && ImGui::IsItemHovered();
+        const bool held = hovered && ImGui::IsMouseDown(ImGuiMouseButton_Left);
+        const bool clicked = pressed && enabled;
+
+        ImDrawList *draw = ImGui::GetWindowDrawList();
+        const ImVec2 max(position.x + size.x, position.y + size.y);
+        const float rounding = size.y * 0.5f;
+        const ImU32 face = enabled ? (held ? IM_COL32(200, 148, 40, 255)
+                                           : (hovered ? IM_COL32(247, 214, 118, 255) : IM_COL32(232, 185, 69, 255)))
+                                   : IM_COL32(58, 62, 86, 230);
+        draw->AddRectFilled(position, max, face, rounding);
+        // Gloss on the upper half, inset so the rounded edge stays clean.
+        draw->AddRectFilled(ImVec2(position.x + 3.0f, position.y + 2.0f),
+                            ImVec2(max.x - 3.0f, position.y + size.y * 0.46f),
+                            enabled ? IM_COL32(255, 246, 210, 46) : IM_COL32(255, 255, 255, 14),
+                            rounding * 0.8f);
+        draw->AddRect(ImVec2(position.x + 1, position.y + 1), ImVec2(max.x - 1, max.y - 1),
+                      enabled ? IM_COL32(255, 244, 200, 170) : IM_COL32(132, 138, 160, 110),
+                      rounding - 1.0f, 0, 1.2f);
+
+        // The label is drawn, not laid out, so the cursor keeps its place and
+        // the next widget on the same line starts after the button.
+        ImFont *font = m_bodyFont ? m_bodyFont : ImGui::GetFont();
+        const ImVec2 textSize = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, label);
+        draw->AddText(font, fontSize,
+                      ImVec2(position.x + (size.x - textSize.x) * 0.5f,
+                             position.y + (size.y - textSize.y) * 0.5f),
+                      enabled ? IM_COL32(26, 20, 6, 255) : IM_COL32(214, 218, 232, 255), label);
+        ImGui::PopID();
         return clicked;
     }
 
-    void drawSectionTitle(const char *title, const char *subtitle) {
-        ImGui::TextColored(kGold, "%s", title);
+    bool outlineButton(const char *label, const ImVec2 &size, bool enabled = true) {
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, size.y * 0.5f);
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(1.0f, 1.0f, 1.0f, 0.02f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(240.0f / 255.0f, 199.0f / 255.0f, 92.0f / 255.0f, 0.16f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(240.0f / 255.0f, 199.0f / 255.0f, 92.0f / 255.0f, 0.24f));
+        ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.90f, 0.84f, 0.66f, 0.32f));
+        ImGui::PushStyleColor(ImGuiCol_Text, enabled ? kText : kMuted);
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
+        ImGui::BeginDisabled(!enabled);
+        const bool clicked = ImGui::Button(label, size);
+        ImGui::EndDisabled();
+        ImGui::PopStyleVar(2);
+        ImGui::PopStyleColor(5);
+        return clicked;
+    }
+
+    void beginCard(const char *id, float height) {
+        ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 12.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(18.0f, 14.0f));
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(1.0f, 1.0f, 1.0f, 0.035f));
+        ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.90f, 0.84f, 0.66f, 0.13f));
+        ImGui::BeginChild(id, ImVec2(0, height), true, ImGuiWindowFlags_NoScrollbar);
+    }
+
+    void endCard() {
+        ImGui::EndChild();
+        ImGui::PopStyleColor(2);
+        ImGui::PopStyleVar(2);
+    }
+
+    void drawPageHeader(const char *title, const char *subtitle) {
+        const std::string step = "STEP " + std::to_string(static_cast<int>(m_page) + 1) + " OF " +
+                                 std::to_string(kPageCount);
+        caption(step.c_str());
         ImGui::Spacing();
-        ImGui::TextWrapped("%s", subtitle);
+        pushHeading(30.0f);
+        ImGui::TextColored(kIvory, "%s", title);
+        ImGui::PopFont();
         ImGui::Spacing();
-        ImGui::Separator();
+        ImGui::PushTextWrapPos(ImGui::GetContentRegionAvail().x);
+        ImGui::TextColored(kMuted, "%s", subtitle);
+        ImGui::PopTextWrapPos();
+        ImGui::Spacing();
+        ImGui::Dummy(ImVec2(0, 2));
+    }
+
+    void drawErrorBanner() {
+        const std::string message = errorCopy();
+        if (message.empty() || m_page == Page::Build) return;
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.42f, 0.10f, 0.12f, 0.55f));
+        ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.95f, 0.42f, 0.42f, 0.35f));
+        ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 10.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14.0f, 10.0f));
+        ImGui::BeginChild("error-banner", ImVec2(0, 0), true, ImGuiWindowFlags_NoScrollbar);
+        ImGui::PushTextWrapPos(ImGui::GetContentRegionAvail().x);
+        ImGui::TextColored(kBad, "%s", message.c_str());
+        ImGui::PopTextWrapPos();
+        ImGui::EndChild();
+        ImGui::PopStyleVar(2);
+        ImGui::PopStyleColor(2);
         ImGui::Spacing();
     }
 
+    // --------------------------------------------------------------- pages ---
+
     void drawRomPage() {
-        drawSectionTitle("Your Dragon Quest IX ROM", "Choose the .nds file dumped from your own Nintendo DS cartridge. The ROM stays on your computer and is never included in the release.");
-        ImGui::Spacing();
-        ImGui::BeginChild("rom-drop-zone", ImVec2(0, 205), true);
-        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 18);
-        ImGui::SetCursorPosX(26);
-        ImGui::TextColored(kGold, "DROP YOUR .NDS FILE HERE");
-        ImGui::Spacing();
-        ImGui::TextWrapped("Drag a ROM onto this window, or browse to its location.");
-        ImGui::Spacing();
-        if (!m_rom.empty()) {
-            ImGui::TextColored(kGood, "Selected file");
-            ImGui::TextWrapped("%s", m_rom.c_str());
+        drawPageHeader("Choose your cartridge",
+                       "Point the launcher at the .nds dump of your own Dragon Quest IX card. The file stays on this computer and is never uploaded or packed into a release.");
+
+        const float cardWidth = ImGui::GetContentRegionAvail().x;
+        beginCard("rom-drop-zone", 156.0f);
+        ImGui::Dummy(ImVec2(0, 6));
+        centredText("DROP YOUR .NDS FILE HERE", kGold, 22.0f, cardWidth - 36.0f);
+        ImGui::Dummy(ImVec2(0, 4));
+        centredText("Drag the cartridge dump onto this window, or browse for it.",
+                    kMuted, 15.0f, cardWidth - 36.0f);
+        ImGui::Dummy(ImVec2(0, 12));
+        if (romReady()) {
+            const std::string size = fileSizeLabel(m_rom);
+            const std::string line = fileNameOf(m_rom) + (size.empty() ? "" : "  ·  " + size);
+            centredText(line.c_str(), kGood, 17.0f, cardWidth - 36.0f);
         } else {
-            ImGui::TextDisabled("No ROM selected yet");
+            centredText("No cartridge selected yet", kMuted, 16.0f, cardWidth - 36.0f);
         }
-        ImGui::Spacing();
+        endCard();
+
+        ImGui::Dummy(ImVec2(0, 12));
         ImGui::BeginDisabled(m_buildRunning);
-        if (ImGui::Button("Browse for ROM", ImVec2(170, 40))) {
+        if (outlineButton("Browse for ROM", ImVec2(176, 42))) {
             const std::string selected = chooseFile();
             if (!selected.empty()) {
                 m_rom = selected;
                 std::snprintf(m_romBuffer.data(), m_romBuffer.size(), "%s", m_rom.c_str());
             }
         }
-        ImGui::SameLine();
-        if (!m_rom.empty() && ImGui::Button("Clear", ImVec2(90, 40))) {
-            m_rom.clear();
-            m_romBuffer[0] = '\0';
+        if (!m_rom.empty()) {
+            ImGui::SameLine();
+            if (outlineButton("Clear", ImVec2(96, 42))) {
+                m_rom.clear();
+                m_romBuffer[0] = '\0';
+                clearError();
+            }
         }
         ImGui::EndDisabled();
-        ImGui::EndChild();
-        ImGui::Spacing();
-        ImGui::Text("ROM path (you can paste or type it here)");
+        ImGui::Dummy(ImVec2(0, 10));
+
+        const std::string captionText = romReady() ? "ROM file" : "ROM path — paste or type it here";
+        caption(captionText.c_str());
         ImGui::SetNextItemWidth(-1);
         ImGui::BeginDisabled(m_buildRunning);
         if (ImGui::InputText("##rom-path", m_romBuffer.data(), m_romBuffer.size()))
             m_rom = trim(m_romBuffer.data());
         ImGui::EndDisabled();
-        ImGui::Spacing();
-        ImGui::TextColored(kMuted, "Supported cartridge versions");
-        ImGui::BulletText("USA (YDQE)");
-        ImGui::BulletText("Europe (YDQP)");
-        ImGui::TextWrapped("The Japanese revision may be attempted, but is not a supported target.");
-        std::error_code romError;
-        if (!m_rom.empty() && (!fs::is_regular_file(m_rom, romError) || romError))
-            ImGui::TextColored(kBad, "This ROM path does not point to a readable file.");
+        if (!m_rom.empty() && !romReady())
+            ImGui::TextColored(kBad, "This path does not point to a readable file.");
+        ImGui::Dummy(ImVec2(0, 6));
+        pushSmall();
+        ImGui::TextColored(kMuted, "Supported cartridges: USA (YDQE) and Europe (YDQP). The Japanese revision may work but is not a supported target.");
+        ImGui::PopFont();
     }
 
     void drawToolsPage() {
-        drawSectionTitle("Tools on this computer", "Python 3 and PyYAML are provided by your Linux distribution. The release carries SDL2; your system supplies a C compiler, GNU Make and OpenGL development headers.");
+        drawPageHeader("Build tools",
+                       "Your distribution supplies the C compiler, GNU Make, the OpenGL headers and PyYAML. The release carries SDL2. The launcher checked these when it started.");
+
         if (m_source.empty()) {
-            ImGui::TextColored(kWarn, "Game source: missing.");
-            ImGui::TextWrapped(
-                "This archive carries the launcher and SDL2 only. Download the source archive "
-                "(DQIX-Enhanced-<version>-source.tar.gz) from the same release, extract it beside this "
-                "launcher (both extract into the DQIX-Enhanced folder), and the game source will be found here.");
-            ImGui::Spacing();
-        }
-        for (const auto &tool : m_tools) {
-            ImGui::BeginChild(("tool-" + tool.name).c_str(), ImVec2(0, 66), true);
-            ImGui::TextColored(tool.ready ? kGood : kWarn, "%s", tool.ready ? "[+]" : "[-]");
-            ImGui::SameLine();
-            ImGui::BeginGroup();
-            ImGui::Text("%s", tool.name.c_str());
-            ImGui::TextDisabled("%s", tool.purpose.c_str());
-            ImGui::EndGroup();
-            ImGui::SameLine();
-            ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowWidth() - 225.0f));
-            ImGui::TextWrapped("%s", tool.detail.c_str());
+            ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.42f, 0.30f, 0.08f, 0.35f));
+            ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.97f, 0.74f, 0.36f, 0.35f));
+            ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 10.0f);
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14.0f, 10.0f));
+            ImGui::BeginChild("source-missing", ImVec2(0, 0), true, ImGuiWindowFlags_NoScrollbar);
+            ImGui::PushTextWrapPos(ImGui::GetContentRegionAvail().x);
+            ImGui::TextColored(kWarn, "Game source: missing");
+            ImGui::TextColored(kMuted, "This archive carries the launcher and SDL2 only. Download the source archive "
+                                       "(DQIX-Enhanced-<version>-source.tar.gz) from the same release and extract it beside "
+                                       "this launcher. The game source will then be found here.");
+            ImGui::PopTextWrapPos();
             ImGui::EndChild();
+            ImGui::PopStyleVar(2);
+            ImGui::PopStyleColor(2);
+            ImGui::Dummy(ImVec2(0, 10));
         }
-        ImGui::Spacing();
-        const bool ready = toolsReady();
-        if (!ready) {
-            ImGui::TextWrapped("Some build tools are missing. Install them through your distribution, then check again.");
-            if (ImGui::Button("Install for me", ImVec2(150, 40))) installForMe();
+
+        const float cardWidth = ImGui::GetContentRegionAvail().x;
+        for (const auto &tool : m_tools) {
+            ImGui::PushID(tool.name.c_str());
+            ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 10.0f);
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(16.0f, 11.0f));
+            ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(1.0f, 1.0f, 1.0f, 0.03f));
+            ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.90f, 0.84f, 0.66f, 0.10f));
+            ImGui::BeginChild("row", ImVec2(0, 56), true, ImGuiWindowFlags_NoScrollbar);
+            ImDrawList *draw = ImGui::GetWindowDrawList();
+            const ImVec2 origin = ImGui::GetWindowPos();
+            const ImU32 marker = tool.ready ? IM_COL32(122, 226, 158, 255) : IM_COL32(248, 190, 92, 255);
+            const ImVec2 centre(origin.x + 24, origin.y + 28);
+            if (tool.ready) {
+                draw->AddCircleFilled(centre, 10.0f, IM_COL32(122, 226, 158, 40), 20);
+                draw->AddLine(ImVec2(centre.x - 4, centre.y), ImVec2(centre.x, centre.y + 4), marker, 2.0f);
+                draw->AddLine(ImVec2(centre.x, centre.y + 4), ImVec2(centre.x + 6, centre.y - 5), marker, 2.0f);
+            } else {
+                draw->AddCircleFilled(centre, 10.0f, IM_COL32(248, 190, 92, 34), 20);
+                draw->AddLine(ImVec2(centre.x, centre.y - 5), ImVec2(centre.x, centre.y + 1), marker, 2.0f);
+                draw->AddCircleFilled(ImVec2(centre.x, centre.y + 5), 1.4f, marker, 8);
+            }
+            ImGui::SetCursorPos(ImVec2(44, 9));
+            ImGui::BeginGroup();
+            ImGui::TextColored(tool.ready ? kText : kMuted, "%s", tool.name.c_str());
+            pushSmall();
+            ImGui::TextColored(kMuted, "%s", tool.purpose.c_str());
+            ImGui::PopFont();
+            ImGui::EndGroup();
+            const float detailWidth = std::min(340.0f, cardWidth * 0.40f);
+            ImGui::SetCursorPos(ImVec2(std::max(300.0f, cardWidth - detailWidth - 24.0f), 18));
+            ImGui::PushTextWrapPos(cardWidth - 24.0f);
+            pushSmall();
+            ImGui::TextColored(tool.ready ? kMuted : kWarn, "%s", tool.detail.c_str());
+            ImGui::PopFont();
+            ImGui::PopTextWrapPos();
+            ImGui::EndChild();
+            ImGui::PopStyleColor(2);
+            ImGui::PopStyleVar(2);
+            ImGui::PopID();
+        }
+
+        ImGui::Dummy(ImVec2(0, 12));
+        if (!toolsReady()) {
+            if (outlineButton("Install for me", ImVec2(160, 42))) installForMe();
             ImGui::SameLine();
-            if (ImGui::Button("Check again", ImVec2(130, 40))) m_tools = checkTools();
+            if (outlineButton("Check again", ImVec2(140, 42))) m_tools = checkTools();
+            ImGui::SameLine();
+            pushSmall();
+            ImGui::TextColored(kMuted, "  Some tools are missing, so the build cannot start yet.");
+            ImGui::PopFont();
         } else {
-            ImGui::TextColored(kGood, "Everything needed for the Linux build is available.");
+            pushSmall();
+            ImGui::TextColored(kGood, "Every build tool is available on this computer.");
+            ImGui::PopFont();
         }
     }
 
     void drawOptionsPage() {
-        drawSectionTitle("Where should the game live?", "The ROM copy, generated C code, compiled game and save files stay in this workspace. You can move or back it up like any other folder.");
+        drawPageHeader("Where should the game live?",
+                       "The ROM copy, the generated C code, the compiled game and your saves stay in this workspace. Move or back it up like any other folder.");
+
         static std::array<char, 4096> workspaceBuffer{};
         static bool initialized = false;
         if (!initialized) {
             std::snprintf(workspaceBuffer.data(), workspaceBuffer.size(), "%s", m_workspace.c_str());
             initialized = true;
         }
-        ImGui::Text("Workspace folder");
+
+        beginCard("workspace-card", 126.0f);
+        caption("WORKSPACE FOLDER");
         ImGui::SetNextItemWidth(-1);
         ImGui::BeginDisabled(m_buildRunning);
         if (ImGui::InputText("##workspace", workspaceBuffer.data(), workspaceBuffer.size()))
             m_workspace = workspaceBuffer.data();
         if (ImGui::IsItemDeactivatedAfterEdit()) openLogFile(m_workspace, false);
-        if (ImGui::Button("Choose folder", ImVec2(145, 38))) {
+        ImGui::EndDisabled();
+        ImGui::Dummy(ImVec2(0, 4));
+        ImGui::BeginDisabled(m_buildRunning);
+        if (outlineButton("Choose folder", ImVec2(158, 38))) {
             const std::string selected = chooseDirectory();
             if (!selected.empty()) {
                 m_workspace = selected;
@@ -933,28 +1256,41 @@ private:
             }
         }
         ImGui::EndDisabled();
-        ImGui::Spacing();
-        ImGui::Text("Native compile jobs");
+        ImGui::SameLine();
+        pushSmall();
+        ImGui::TextColored(kMuted, "  Default: your XDG data folder");
+        ImGui::PopFont();
+        endCard();
+
+        ImGui::Dummy(ImVec2(0, 12));
+        beginCard("jobs-card", 134.0f);
+        caption("PARALLEL COMPILE JOBS");
+        const int maximum = std::max(2, static_cast<int>(std::thread::hardware_concurrency()));
         ImGui::SetNextItemWidth(-1);
         ImGui::BeginDisabled(m_buildRunning);
-        ImGui::SliderInt("##jobs", &m_jobs, 1, std::max(2, static_cast<int>(std::thread::hardware_concurrency())));
+        ImGui::SliderInt("##jobs", &m_jobs, 1, maximum);
         ImGui::EndDisabled();
-        ImGui::TextDisabled("%d parallel C compiler jobs", m_jobs);
-        ImGui::TextWrapped("ARM9 and ARM7 code generation currently runs sequentially; this setting controls native C compilation.");
-        ImGui::Spacing();
-        ImGui::TextWrapped("The default workspace is in your XDG data folder. Choose a different location if you want the game and saves elsewhere.");
+        ImGui::Dummy(ImVec2(0, 2));
+        pushSmall();
+        ImGui::TextColored(kMuted, "%d jobs · this computer offers %d. ARM9 and ARM7 code generation runs one step at a time; this sets the native C compile jobs.",
+                           m_jobs, maximum);
+        ImGui::PopFont();
+        endCard();
     }
 
     void drawBuildPage() {
         const bool buildFailed = m_previewFailed || (m_buildFinished && !m_buildSuccess && !m_buildCancelled);
         const char *title = m_buildRunning ? "Building DQIX Enhanced" :
-            (buildFailed ? "Build failed" : (m_buildCancelled ? "Build cancelled" :
+            (buildFailed ? "The build stopped" : (m_buildCancelled ? "Build cancelled" :
              (m_buildFinished && m_buildSuccess ? "Build complete" : "Build your game")));
-        drawSectionTitle(title, "The launcher checks your ROM, extracts both DS CPUs, generates native C code and compiles the game. The first build takes longer; later builds reuse unchanged outputs.");
+        drawPageHeader(title,
+                       "The launcher checks the ROM, extracts both DS CPUs, generates native C code and compiles the game. The first build is the long one; later builds reuse unchanged output.");
+
         static const std::array<const char *, 7> names = {
-            "Check the ROM", "Extract game code", "Map the region", "Recompile ARM9", "Recompile ARM7", "Compile the game", "Assemble the game folder"
+            "Check the ROM", "Extract game code", "Map the region", "Recompile ARM9",
+            "Recompile ARM7", "Compile the game", "Assemble the game folder"
         };
-        ImGui::BeginChild("build-progress", ImVec2(0, 196), true);
+        beginCard("build-progress", 212.0f);
         for (int i = 0; i < static_cast<int>(names.size()); ++i) {
             const bool done = (m_buildFinished && m_buildSuccess) || i < m_stage;
             const bool current = m_buildRunning && i == m_stage;
@@ -963,129 +1299,321 @@ private:
                 (m_previewFailed || (m_buildFinished && !m_buildSuccess)) && i == m_stage;
             const ImVec4 statusColor = done ? kGood : ((current || cancelled) ? kGold : (failed ? kBad : kMuted));
             const char *status = done ? "Done" : (current ? "Working" : (cancelled ? "Cancelled" : (failed ? "Failed" : "Waiting")));
-            ImGui::TextColored(statusColor, "%s", done ? "[x]" : (current ? "[>]" : (cancelled ? "[!]" : (failed ? "[x]" : "[ ]"))));
+
+            ImDrawList *draw = ImGui::GetWindowDrawList();
+            const ImVec2 row = ImGui::GetCursorScreenPos();
+            const ImVec2 centre(row.x + 9.0f, row.y + 8.0f);
+            if (done) {
+                draw->AddCircleFilled(centre, 7.0f, IM_COL32(122, 226, 158, 220), 16);
+            } else if (current) {
+                draw->AddCircleFilled(centre, 7.0f, IM_COL32(240, 199, 92, 230), 16);
+            } else {
+                draw->AddCircle(centre, 6.0f, failed ? IM_COL32(244, 116, 116, 200)
+                                                     : IM_COL32(150, 162, 197, 140), 16, 1.4f);
+            }
+            ImGui::Dummy(ImVec2(24, 16));
             ImGui::SameLine();
-            ImGui::Text("%s", names[static_cast<size_t>(i)]);
+            ImGui::TextColored(done ? kText : (current ? kGoldLight : kMuted), "%s", names[static_cast<size_t>(i)]);
             ImGui::SameLine();
-            ImGui::SetCursorPosX(ImGui::GetWindowWidth() - 120.0f);
+            const float textWidth = ImGui::CalcTextSize(status).x;
+            ImGui::SetCursorPosX(ImGui::GetWindowWidth() - textWidth - 18.0f);
             ImGui::TextColored(statusColor, "%s", status);
         }
-        ImGui::EndChild();
-        ImGui::Spacing();
+        ImGui::Dummy(ImVec2(0, 4));
+        const float progress = (m_buildFinished && m_buildSuccess) ? 1.0f
+            : ((m_buildFinished && !m_buildSuccess) ? std::min(0.97f, (static_cast<float>(m_stage) + 0.4f) / 7.0f)
+                                                    : std::min(0.97f, (static_cast<float>(m_stage) + 0.45f) / 7.0f));
+        ImGui::PushStyleColor(ImGuiCol_PlotHistogram, m_buildFinished && !m_buildSuccess ? kBad : kGold);
+        ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(1.0f, 1.0f, 1.0f, 0.06f));
+        ImGui::ProgressBar(progress, ImVec2(-1, 8), "");
+        ImGui::PopStyleColor(2);
+        endCard();
+
+        ImGui::Dummy(ImVec2(0, 10));
         if (m_buildRunning) {
-            ImGui::TextColored(kGold, "The build is running. You can cancel it without closing the launcher.");
-            ImGui::ProgressBar(std::min(0.97f, (static_cast<float>(m_stage) + 0.45f) / 7.0f), ImVec2(-1, 10), "");
-            if (ImGui::Button("Cancel build", ImVec2(135, 38))) cancelBuild();
+            if (outlineButton("Cancel build", ImVec2(142, 40))) cancelBuild();
+            ImGui::SameLine();
+            pushSmall();
+            ImGui::TextColored(kMuted, "  You can cancel without closing the launcher.");
+            ImGui::PopFont();
         } else if (m_buildFinished && m_buildSuccess) {
-            ImGui::TextColored(kGood, "Build finished. Your game is ready.");
-            if (ImGui::Button("Open game folder", ImVec2(160, 38))) openGameFolder();
+            if (outlineButton("Build again", ImVec2(132, 40))) startBuild();
+            ImGui::SameLine();
+            if (outlineButton("Open game folder", ImVec2(176, 40))) openGameFolder();
         } else if (m_buildFinished || m_previewFailed) {
             const std::string buildError = errorCopy();
             const std::string failureDetail = buildFailureSummary();
+            ImGui::PushTextWrapPos(ImGui::GetContentRegionAvail().x);
             ImGui::TextColored(m_buildCancelled ? kWarn : kBad, "%s",
-                               m_buildCancelled ? "Build cancelled. Some workspace files may be incomplete; run Build again before Play."
+                               m_buildCancelled ? "Build cancelled. Some workspace files may be incomplete; run the build again before Play."
                                                 : (failureDetail.empty()
                                                     ? (buildError.empty() ? "The build failed. Check log.txt below." : buildError.c_str())
                                                     : failureDetail.c_str()));
-            if (ImGui::Button("Build again", ImVec2(135, 38))) startBuild();
+            ImGui::PopTextWrapPos();
+            ImGui::Dummy(ImVec2(0, 4));
+            if (outlineButton("Build again", ImVec2(132, 40))) startBuild();
+            ImGui::SameLine();
+            if (outlineButton("Copy build log", ImVec2(158, 40))) copyBuildLog();
         } else {
-            ImGui::TextWrapped("Ready to build. Your ROM and workspace are not uploaded anywhere.");
-            if (primaryButton("Start building", ImVec2(180, 44))) startBuild();
+            if (goldButton("Start building", ImVec2(196, 44), true)) startBuild();
+            ImGui::SameLine();
+            pushSmall();
+            ImGui::TextColored(kMuted, "  Nothing is uploaded: the ROM, the build and the game stay here.");
+            ImGui::PopFont();
         }
-        ImGui::Spacing();
-        ImGui::Text("Build log");
+
+        ImGui::Dummy(ImVec2(0, 8));
+        caption("BUILD LOG");
         ImGui::SameLine();
-        ImGui::SetCursorPosX(ImGui::GetWindowWidth() - 172.0f);
-        const auto availableLog = logCopy();
-        ImGui::BeginDisabled(availableLog.empty());
-        if (ImGui::Button("Copy build log", ImVec2(142, 32))) copyBuildLog();
-        ImGui::EndDisabled();
-        ImGui::TextDisabled("Complete log saved in the selected workspace as log.txt.");
-        if (!m_logFeedback.empty())
+        if (!m_logFeedback.empty()) {
+            pushSmall();
             ImGui::TextColored(m_logFeedback.find("Could not") != std::string::npos ? kWarn : kGood,
-                               "%s", m_logFeedback.c_str());
-        ImGui::BeginChild("build-log", ImVec2(0, 0), true, ImGuiWindowFlags_HorizontalScrollbar);
+                               "   %s", m_logFeedback.c_str());
+            ImGui::PopFont();
+        }
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.0f, 10.0f));
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.0f, 0.0f, 0.0f, 0.24f));
+        // Measured from the window, so the log never slips under the footer.
+        const float logHeight = std::max(90.0f, ImGui::GetWindowHeight() - ImGui::GetCursorPosY() - 30.0f);
+        ImGui::BeginChild("build-log", ImVec2(0, logHeight), true, ImGuiWindowFlags_HorizontalScrollbar);
         const auto lines = logCopy();
-        for (const auto &line : lines) ImGui::TextUnformatted(line.c_str());
+        pushSmall();
+        for (const auto &line : lines) {
+            const ImVec4 color = line.rfind("ERROR:", 0) == 0 || line.find("error:") != std::string::npos ? kBad
+                : (line.rfind("==", 0) == 0 ? kGold : kMuted);
+            ImGui::TextColored(color, "%s", line.c_str());
+        }
+        if (lines.empty()) ImGui::TextColored(kMuted, "Build output appears here. The full log is saved as log.txt in the workspace.");
+        ImGui::PopFont();
         if (ImGui::GetScrollY() >= ImGui::GetScrollMaxY()) ImGui::SetScrollHereY(1.0f);
         ImGui::EndChild();
+        ImGui::PopStyleColor();
+        ImGui::PopStyleVar();
     }
 
     void drawPlayPage() {
-        const bool gameReady = gameArtifactsReady(fs::path(m_workspace));
-        drawSectionTitle(gameReady ? "Ready to play" : "Game not built yet",
-                         gameReady
-                             ? "Your compiled game and save files live in the workspace you chose. The launcher does not upload or share them."
-                             : "Complete the Build step to generate the game files. Nothing can be launched until the executable, core library and ROM data are present.");
-        ImGui::BeginChild("play-card", ImVec2(0, 220), true);
-        ImGui::TextColored(gameReady ? kGood : kGold, "%s", gameReady ? "Your game is ready" : "No built game in this workspace yet");
-        ImGui::Spacing();
-        ImGui::TextWrapped("%s", (fs::path(m_workspace) / "game").string().c_str());
-        ImGui::Spacing();
-        if (gameReady && primaryButton("Play Dragon Quest IX", ImVec2(240, 48))) launchGame();
-        if (!gameReady && ImGui::Button("Go to Build", ImVec2(140, 40))) m_page = Page::Build;
+        const bool ready = gameReady();
+        drawPageHeader(ready ? "Ready to play" : "Not built yet",
+                       ready
+                           ? "Your compiled game and save files live in the workspace you chose. The launcher does not upload or share them."
+                           : "Finish the Build step to create the game. The executable, the core library and the ROM data must all be present.");
+
+        const float cardWidth = ImGui::GetContentRegionAvail().x;
+        ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 14.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(24.0f, 20.0f));
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(240.0f / 255.0f, 199.0f / 255.0f, 92.0f / 255.0f, 0.07f));
+        ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.90f, 0.84f, 0.66f, 0.22f));
+        ImGui::BeginChild("play-card", ImVec2(0, 232), true, ImGuiWindowFlags_NoScrollbar);
+        ImGui::Dummy(ImVec2(0, 6));
+        pushHeading(26.0f);
+        ImGui::TextColored(ready ? kIvory : kMuted, "%s",
+                           ready ? "Dragon Quest IX Enhanced" : "No game in this workspace yet");
+        ImGui::PopFont();
+        ImGui::Dummy(ImVec2(0, 2));
+        pushSmall();
+        ImGui::TextColored(ready ? kGood : kMuted, "%s",
+                           ready ? "The native build is complete." : "Complete the Build step first.");
+        ImGui::PopFont();
+        ImGui::Dummy(ImVec2(0, 10));
+        ImGui::PushTextWrapPos(cardWidth - 48.0f);
+        pushSmall();
+        ImGui::TextColored(kMuted, "%s", (fs::path(m_workspace) / "game").string().c_str());
+        ImGui::PopFont();
+        ImGui::PopTextWrapPos();
+        ImGui::Dummy(ImVec2(0, 14));
+        if (ready) {
+            if (goldButton("Play Dragon Quest IX", ImVec2(258, 48), true, 19.0f)) launchGame();
+            ImGui::SameLine();
+            if (outlineButton("Open folder", ImVec2(146, 48))) openGameFolder();
+        } else if (outlineButton("Go to Build", ImVec2(156, 46))) {
+            m_page = Page::Build;
+        }
         ImGui::EndChild();
-        ImGui::Spacing();
-        ImGui::TextDisabled("To report a problem, attach log.txt from the workspace root and describe what happened.");
+        ImGui::PopStyleColor(2);
+        ImGui::PopStyleVar(2);
+
+        ImGui::Dummy(ImVec2(0, 12));
+        pushSmall();
+        ImGui::PushTextWrapPos(ImGui::GetContentRegionAvail().x);
+        ImGui::TextColored(kMuted, "To report a problem, attach log.txt from the workspace and say what happened.");
+        ImGui::PopTextWrapPos();
+        ImGui::PopFont();
     }
 
+    // -------------------------------------------------------------- chrome ---
+
     void drawSidebar() {
-        ImGui::BeginChild("sidebar", ImVec2(218, 0), false);
-        ImGui::SetCursorPos(ImVec2(22, 18));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(18.0f, 18.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(10.0f, 6.0f));
+        ImGui::BeginChild("sidebar", ImVec2(kSidebarWidth, 0), ImGuiChildFlags_AlwaysUseWindowPadding,
+                          ImGuiWindowFlags_NoScrollbar);
+
+        pushSmall();
         ImGui::TextColored(kMuted, "SETUP");
-        ImGui::Spacing();
-        static const std::array<const char *, 5> names = {"Your ROM", "Tools", "Options", "Build", "Play"};
-        static const std::array<const char *, 5> subtitles = {"Choose the cartridge", "Check requirements", "Choose workspace", "Compile the game", "Start playing"};
-        for (int i = 0; i < 5; ++i) {
-            const bool selected = static_cast<int>(m_page) == i;
-            ImGui::PushID(i);
-            if (selected) {
-                ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.43f, 0.55f, 1.0f, 0.14f));
-                ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(0.43f, 0.55f, 1.0f, 0.14f));
-            }
-            ImGui::SetCursorPosX(12);
-            ImGui::BeginChild("nav-item", ImVec2(194, 60), false);
+        ImGui::PopFont();
+        ImGui::Dummy(ImVec2(0, 6));
+
+        static const std::array<const char *, kPageCount> names = {
+            "Cartridge", "Tools", "Workspace", "Build", "Play"
+        };
+        static const std::array<const char *, kPageCount> subtitles = {
+            "Choose the ROM", "Check requirements", "Choose the folder", "Compile the game", "Start the game"
+        };
+        const float rowWidth = kSidebarWidth - 36.0f;
+        const float rowHeight = 58.0f;
+        for (int i = 0; i < kPageCount; ++i) {
             const Page target = static_cast<Page>(i);
-            const bool requirementsMet =
-                target != Page::Build ||
-                (!m_source.empty() && !m_rom.empty() && fs::is_regular_file(m_rom) && toolsReady());
-            const bool enabled = !m_buildRunning ? (requirementsMet &&
-                (target != Page::Play || gameArtifactsReady(fs::path(m_workspace)))) : target == Page::Build;
-            ImGui::BeginDisabled(!enabled);
+            const bool selected = static_cast<int>(m_page) == i;
+            const bool unlocked = stepUnlocked(target);
+            const bool done = (i == 0 && romReady()) || (i == 1 && toolsReady()) ||
+                              (i == 3 && gameReady()) || (i == 4 && gameReady());
+
+            ImGui::PushID(i);
+            ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 10.0f);
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+            ImGui::PushStyleColor(ImGuiCol_ChildBg, selected ? ImVec4(240.0f / 255.0f, 199.0f / 255.0f, 92.0f / 255.0f, 0.12f)
+                                                            : ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+            ImGui::PushStyleColor(ImGuiCol_Border, selected ? ImVec4(0.90f, 0.84f, 0.66f, 0.26f)
+                                                            : ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+            ImGui::BeginChild("step", ImVec2(rowWidth, rowHeight), selected,
+                              ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+            const ImVec2 origin = ImGui::GetWindowPos();
             ImDrawList *draw = ImGui::GetWindowDrawList();
-            const ImVec2 p = ImGui::GetWindowPos();
-            if (selected) {
-                draw->AddRectFilled(ImVec2(p.x + 1, p.y + 4), ImVec2(p.x + 4, p.y + 56),
-                                    IM_COL32(244, 203, 82, 255), 2.0f);
-                draw->AddTriangleFilled(ImVec2(p.x + 17, p.y + 24), ImVec2(p.x + 28, p.y + 30),
-                                        ImVec2(p.x + 17, p.y + 36), IM_COL32(255, 255, 255, 255));
+            const ImVec2 centre(origin.x + 26, origin.y + rowHeight * 0.5f);
+            if (done && !selected) {
+                draw->AddCircleFilled(centre, 12.0f, IM_COL32(122, 226, 158, 46), 24);
+                draw->AddCircle(centre, 12.0f, IM_COL32(122, 226, 158, 170), 24, 1.3f);
+                draw->AddLine(ImVec2(centre.x - 5, centre.y), ImVec2(centre.x - 1, centre.y + 4),
+                              IM_COL32(122, 226, 158, 255), 2.0f);
+                draw->AddLine(ImVec2(centre.x - 1, centre.y + 4), ImVec2(centre.x + 5, centre.y - 5),
+                              IM_COL32(122, 226, 158, 255), 2.0f);
             } else {
-                draw->AddCircleFilled(ImVec2(p.x + 22, p.y + 30), 3.5f, IM_COL32(158, 168, 204, 150));
+                const ImU32 ring = selected ? kGoldU32 : (unlocked ? IM_COL32(150, 162, 197, 150)
+                                                                  : IM_COL32(150, 162, 197, 70));
+                draw->AddCircleFilled(centre, 12.0f, selected ? IM_COL32(240, 199, 92, 230)
+                                                              : IM_COL32(255, 255, 255, 12), 24);
+                draw->AddCircle(centre, 12.0f, ring, 24, 1.3f);
+                char number[4];
+                std::snprintf(number, sizeof number, "%d", i + 1);
+                ImGui::PushFont(m_bodyFont, 14.0f);
+                const ImVec2 size = ImGui::CalcTextSize(number);
+                ImGui::SetCursorScreenPos(ImVec2(centre.x - size.x * 0.5f, centre.y - size.y * 0.5f));
+                ImGui::TextColored(selected ? ImVec4(26.0f / 255.0f, 20.0f / 255.0f, 6.0f / 255.0f, 1.0f)
+                                            : (unlocked ? kMuted : ImVec4(150.0f / 255.0f, 162.0f / 255.0f, 197.0f / 255.0f, 0.45f)),
+                                   "%s", number);
+                ImGui::PopFont();
             }
-            ImGui::SetCursorPos(ImVec2(selected ? 42 : 42, 10));
-            ImGui::TextColored(selected ? kGold : ImVec4(0.93f, 0.95f, 1.0f, 1.0f), "%s", names[static_cast<size_t>(i)]);
-            ImGui::SetCursorPos(ImVec2(42, 32));
-            ImGui::TextDisabled("%s", subtitles[static_cast<size_t>(i)]);
+            ImGui::SetCursorPos(ImVec2(48, 10));
+            ImGui::TextColored(selected ? kGold : (unlocked ? kText : ImVec4(150.0f / 255.0f, 162.0f / 255.0f, 197.0f / 255.0f, 0.55f)),
+                               "%s", names[static_cast<size_t>(i)]);
+            ImGui::SetCursorPos(ImVec2(48, 31));
+            pushSmall();
+            ImGui::TextColored(unlocked ? ImVec4(150.0f / 255.0f, 162.0f / 255.0f, 197.0f / 255.0f, 1.0f)
+                                        : ImVec4(150.0f / 255.0f, 162.0f / 255.0f, 197.0f / 255.0f, 0.38f),
+                               "%s", subtitles[static_cast<size_t>(i)]);
+            ImGui::PopFont();
+            if (!unlocked && !m_buildRunning) {
+                // Small padlock on the right of the row.
+                const ImU32 lock = IM_COL32(150, 162, 197, 90);
+                const float lockX = origin.x + rowWidth - 22.0f;
+                draw->AddRectFilled(ImVec2(lockX - 5, centre.y - 1), ImVec2(lockX + 5, centre.y + 7), lock, 2.0f);
+                draw->AddCircle(ImVec2(lockX, centre.y - 2), 4.0f, lock, 12, 1.6f);
+            }
             ImGui::SetCursorPos(ImVec2(0, 0));
-            if (ImGui::InvisibleButton("hitbox", ImVec2(194, 60))) m_page = target;
-            ImGui::EndDisabled();
+            if (ImGui::InvisibleButton("hit", ImVec2(rowWidth, rowHeight)) && unlocked)
+                m_page = target;
+            if (!unlocked && ImGui::IsItemHovered())
+                ImGui::SetTooltip("Finish the earlier steps to unlock this one.");
             ImGui::EndChild();
-            ImGui::PopStyleColor(selected ? 2 : 0);
+            ImGui::PopStyleColor(2);
+            ImGui::PopStyleVar(2);
             ImGui::PopID();
         }
-        ImGui::SetCursorPosY(ImGui::GetWindowHeight() - 70.0f);
+
+        // Push the footer line to the bottom of the sidebar, whatever its height.
+        const float remaining = ImGui::GetContentRegionAvail().y - 34.0f;
+        if (remaining > 0.0f) ImGui::Dummy(ImVec2(0, remaining));
+        ImGui::PushStyleColor(ImGuiCol_Separator, ImVec4(0.90f, 0.84f, 0.66f, 0.12f));
         ImGui::Separator();
-        ImGui::TextDisabled("DQIX ENHANCED");
-        ImGui::TextDisabled("Linux Builder");
+        ImGui::PopStyleColor();
+        pushSmall();
+        ImGui::TextColored(ImVec4(150.0f / 255.0f, 162.0f / 255.0f, 197.0f / 255.0f, 0.75f),
+                           "DQIX ENHANCED · LINUX BUILDER");
+        ImGui::PopFont();
         ImGui::EndChild();
+        ImGui::PopStyleVar(2);
+    }
+
+    void drawHeader() {
+        ImGui::SetCursorPos(ImVec2(0, 0));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(32.0f, 0.0f));
+        ImGui::BeginChild("header", ImVec2(0, kHeaderHeight), false, ImGuiWindowFlags_NoScrollbar);
+
+        ImDrawList *draw = ImGui::GetWindowDrawList();
+        const ImVec2 origin = ImGui::GetWindowPos();
+        // Emblem: a gold ring with the numeral, like the crest of a DQ menu.
+        const ImVec2 crest(origin.x + 64.0f, origin.y + 58.0f);
+        draw->AddCircleFilled(crest, 27.0f, IM_COL32(240, 199, 92, 20), 40);
+        draw->AddCircle(crest, 27.0f, IM_COL32(240, 199, 92, 210), 40, 1.6f);
+        draw->AddCircle(crest, 21.0f, IM_COL32(240, 199, 92, 90), 40, 1.0f);
+        ImGui::PushFont(m_headingFont, 24.0f);
+        const ImVec2 crestSize = ImGui::CalcTextSize("IX");
+        ImGui::SetCursorScreenPos(ImVec2(crest.x - crestSize.x * 0.5f, crest.y - crestSize.y * 0.5f + 1.0f));
+        ImGui::TextColored(kGoldLight, "IX");
+        ImGui::PopFont();
+
+        ImGui::SetCursorPos(ImVec2(108, 30));
+        pushHeading(30.0f);
+        ImGui::TextColored(kIvory, "Dragon Quest IX");
+        ImGui::PopFont();
+        ImGui::SetCursorPos(ImVec2(109, 66));
+        pushSmall();
+        ImGui::TextColored(kGold, "ENHANCED  ·  NATIVE LINUX BUILD");
+        ImGui::PopFont();
+
+        // Status pills, right aligned.
+        const char *payloadText = m_payloadAvailable ? "RELEASE PAYLOAD" : "SOURCE BUILD";
+        const std::string sourceText = m_source.empty() ? "SOURCE MISSING" : "SOURCE FOUND";
+        ImGui::PushFont(m_bodyFont, 14.0f);
+        const ImVec2 sourceSize = ImGui::CalcTextSize(sourceText.c_str());
+        const ImVec2 payloadSize = ImGui::CalcTextSize(payloadText);
+        const float rightEdge = ImGui::GetWindowWidth() - 30.0f;
+        const float pillPadding = 14.0f;
+        const float payloadWidth = payloadSize.x + pillPadding * 2.0f;
+        const float sourceWidth = sourceSize.x + pillPadding * 2.0f;
+        const float gap = 10.0f;
+        const float left = rightEdge - payloadWidth - gap - sourceWidth;
+
+        auto pill = [&](const char *text, const ImVec2 &textSize, ImVec2 position, float width, ImU32 tint, ImU32 fill) {
+            draw->AddRectFilled(position, ImVec2(position.x + width, position.y + 27.0f), fill, 13.5f);
+            draw->AddRect(position, ImVec2(position.x + width, position.y + 27.0f), tint, 13.5f, 0, 1.0f);
+            ImGui::SetCursorScreenPos(ImVec2(position.x + (width - textSize.x) * 0.5f, position.y + 4.0f));
+            ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(tint), "%s", text);
+        };
+        const float pillY = origin.y + 44.0f;
+        pill(sourceText.c_str(), sourceSize, ImVec2(origin.x + left, pillY), sourceWidth,
+             m_source.empty() ? IM_COL32(248, 190, 92, 255) : IM_COL32(122, 226, 158, 255),
+             m_source.empty() ? IM_COL32(248, 190, 92, 22) : IM_COL32(122, 226, 158, 20));
+        pill(payloadText, payloadSize, ImVec2(origin.x + left + sourceWidth + gap, pillY), payloadWidth,
+             IM_COL32(150, 162, 197, 255), IM_COL32(255, 255, 255, 16));
+        ImGui::PopFont();
+
+        ImGui::EndChild();
+        ImGui::PopStyleVar();
+
+        // Gold hairline under the header, inset so the panel corners stay clean.
+        const ImVec2 panel = ImGui::GetWindowPos();
+        const float width = ImGui::GetWindowSize().x;
+        draw->AddRectFilledMultiColor(ImVec2(panel.x + 1.0f, panel.y + kHeaderHeight),
+                                      ImVec2(panel.x + width - 1.0f, panel.y + kHeaderHeight + 1.0f),
+                                      IM_COL32(240, 199, 92, 0), IM_COL32(240, 199, 92, 0),
+                                      IM_COL32(240, 199, 92, 120), IM_COL32(240, 199, 92, 120));
     }
 
     void drawContent() {
-        ImGui::BeginChild("page-content", ImVec2(0, 0), false);
-        ImGui::SetCursorPos(ImVec2(34, 27));
-        ImGui::BeginGroup();
-        ImGui::TextColored(kMuted, "STEP %02d / 05", static_cast<int>(m_page) + 1);
-        ImGui::Spacing();
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(34.0f, 24.0f));
+        ImGui::BeginChild("main", ImVec2(0, 0), ImGuiChildFlags_AlwaysUseWindowPadding, 0);
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(10.0f, 7.0f));
         switch (m_page) {
         case Page::Rom: drawRomPage(); break;
         case Page::Tools: drawToolsPage(); break;
@@ -1093,42 +1621,91 @@ private:
         case Page::Build: drawBuildPage(); break;
         case Page::Play: drawPlayPage(); break;
         }
-        ImGui::EndGroup();
+        ImGui::Dummy(ImVec2(0, 6));
+        drawErrorBanner();
+        ImGui::PopStyleVar();
         ImGui::EndChild();
+        ImGui::PopStyleVar();
     }
 
+    // The footer is measured from the window, so nothing can push it out. The
+    // Continue button is always drawn; when the step is not ready it is dim and
+    // the reason sits beside it.
     void drawFooter() {
-        ImGui::BeginChild("footer", ImVec2(0, 78), false);
-        ImGui::SetCursorPos(ImVec2(25, 15));
-        if (m_page != Page::Rom && !m_buildRunning && ImGui::Button("Back", ImVec2(100, 42)))
-            m_page = static_cast<Page>(std::max(0, static_cast<int>(m_page) - 1));
-        if (m_page != Page::Rom) ImGui::SameLine();
-        ImGui::SetCursorPosX(ImGui::GetWindowWidth() - 210.0f);
-        bool canContinue = false;
-        std::error_code romError;
-        const bool romReady = !m_rom.empty() && fs::is_regular_file(m_rom, romError) && !romError;
-        if (!m_buildRunning) {
-            switch (m_page) {
-            case Page::Rom: canContinue = romReady; break;
-            case Page::Tools: canContinue = toolsReady(); break;
-            case Page::Options: canContinue = romReady && !m_source.empty() && toolsReady(); break;
-            case Page::Build: canContinue = gameArtifactsReady(fs::path(m_workspace)); break;
-            case Page::Play: break;
-            }
-        }
-        if (m_page != Page::Play) {
-            if (canContinue) {
-                if (primaryButton(m_page == Page::Build ? "Continue to Play" : "Continue", ImVec2(185, 44)))
-                    m_page = static_cast<Page>(std::min(4, static_cast<int>(m_page) + 1));
-            } else {
-                ImGui::Dummy(ImVec2(185, 44));
-            }
-        } else if (gameArtifactsReady(fs::path(m_workspace))) {
-            if (primaryButton("Play", ImVec2(185, 44))) launchGame();
+        ImGui::SetCursorPos(ImVec2(0, ImGui::GetWindowHeight() - kFooterHeight));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(32.0f, 0.0f));
+        ImGui::BeginChild("footer", ImVec2(0, kFooterHeight), false, ImGuiWindowFlags_NoScrollbar);
+
+        ImDrawList *draw = ImGui::GetWindowDrawList();
+        const ImVec2 origin = ImGui::GetWindowPos();
+        const float width = ImGui::GetWindowWidth();
+        draw->AddRectFilledMultiColor(ImVec2(origin.x + 1.0f, origin.y),
+                                      ImVec2(origin.x + width - 1.0f, origin.y + 1.0f),
+                                      IM_COL32(240, 199, 92, 0), IM_COL32(240, 199, 92, 0),
+                                      IM_COL32(240, 199, 92, 80), IM_COL32(240, 199, 92, 80));
+
+        const float buttonHeight = 46.0f;
+        const float buttonWidth = m_page == Page::Build ? 196.0f : 190.0f;
+        const float buttonY = (kFooterHeight - buttonHeight) * 0.5f;
+        const std::string blocker = advanceBlocker();
+        const bool enabled = !m_buildRunning && blocker.empty();
+        const bool playMode = m_page == Page::Play;
+
+        ImGui::SetCursorPos(ImVec2(32.0f, buttonY + 2.0f));
+        if (m_page != Page::Rom) {
+            if (outlineButton("< Back", ImVec2(112, buttonHeight - 4.0f))) goBack();
         } else {
-            ImGui::Dummy(ImVec2(185, 44));
+            pushSmall();
+            ImGui::SetCursorPos(ImVec2(32.0f, buttonY + 14.0f));
+            ImGui::TextColored(kMuted, "Your ROM is never uploaded.");
+            ImGui::PopFont();
         }
+
+        const char *label = m_page == Page::Build ? "Continue to Play"
+            : (m_page == Page::Play ? "Play" : (m_page == Page::Tools ? "Continue" : "Continue"));
+        const ImVec2 buttonPosition(origin.x + width - 32.0f - buttonWidth, origin.y + buttonY);
+        ImGui::SetCursorScreenPos(buttonPosition);
+        if (goldButton(label, ImVec2(buttonWidth, buttonHeight), enabled))
+            advance();
+
+        if (!blocker.empty()) {
+            pushSmall();
+            const float textWidth = ImGui::CalcTextSize(blocker.c_str()).x;
+            ImGui::SetCursorScreenPos(ImVec2(buttonPosition.x - 16.0f - textWidth, origin.y + buttonY + 15.0f));
+            ImGui::TextColored(kMuted, "%s", blocker.c_str());
+            ImGui::PopFont();
+        } else if (!playMode) {
+            pushSmall();
+            const char *hint = "Press Enter";
+            const float textWidth = ImGui::CalcTextSize(hint).x;
+            ImGui::SetCursorScreenPos(ImVec2(buttonPosition.x - 16.0f - textWidth, origin.y + buttonY + 15.0f));
+            ImGui::TextColored(ImVec4(150.0f / 255.0f, 162.0f / 255.0f, 197.0f / 255.0f, 0.7f), "%s", hint);
+            ImGui::PopFont();
+        }
+
         ImGui::EndChild();
+        ImGui::PopStyleVar();
+    }
+
+    void drawBackdrop(const ImVec2 &display) {
+        if (m_backdrop) {
+            const float imageWidth = static_cast<float>(assets::kBackgroundWidth);
+            const float imageHeight = static_cast<float>(assets::kBackgroundHeight);
+            if (imageWidth > 0.0f && imageHeight > 0.0f) {
+                const float scale = std::max(display.x / imageWidth, display.y / imageHeight);
+                SDL_Rect destination{};
+                destination.w = static_cast<int>(std::ceil(imageWidth * scale));
+                destination.h = static_cast<int>(std::ceil(imageHeight * scale));
+                destination.x = (static_cast<int>(display.x) - destination.w) / 2;
+                destination.y = (static_cast<int>(display.y) - destination.h) / 2;
+                SDL_RenderCopy(m_renderer, m_backdrop, nullptr, &destination);
+            }
+        }
+        // Blue-black veil, so the gold text keeps its contrast over the artwork.
+        SDL_SetRenderDrawBlendMode(m_renderer, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(m_renderer, 7, 10, 28, 104);
+        SDL_Rect full{0, 0, static_cast<int>(display.x), static_cast<int>(display.y)};
+        SDL_RenderFillRect(m_renderer, &full);
     }
 
     void drawFrame(bool present = true) {
@@ -1138,73 +1715,69 @@ private:
 
         ImGuiIO &io = ImGui::GetIO();
         const ImVec2 display = io.DisplaySize;
-        const ImVec2 origin(20.0f, 20.0f);
-        const ImVec2 size(std::max(740.0f, display.x - 40.0f), std::max(600.0f, display.y - 40.0f));
+
+        // Keyboard shortcuts. Text fields keep their own keys.
+        if (!io.WantTextInput) {
+            if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) goBack();
+            if (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false))
+                advance();
+        }
+
+        const ImVec2 origin(kPanelMargin, kPanelMargin);
+        const ImVec2 size(std::max(760.0f, display.x - kPanelMargin * 2.0f),
+                          std::max(560.0f, display.y - kPanelMargin * 2.0f));
         ImDrawList *background = ImGui::GetBackgroundDrawList();
-        background->AddRectFilled(ImVec2(origin.x + 2, origin.y + 5), ImVec2(origin.x + size.x + 2, origin.y + size.y + 7),
-                                  IM_COL32(0, 0, 0, 105), 20.0f);
+        background->AddRectFilled(ImVec2(origin.x + 3, origin.y + 6), ImVec2(origin.x + size.x + 3, origin.y + size.y + 8),
+                                  IM_COL32(0, 0, 0, 120), kPanelRounding + 2.0f);
+
         ImGui::SetNextWindowPos(origin, ImGuiCond_Always);
         ImGui::SetNextWindowSize(size, ImGuiCond_Always);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 19.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, kPanelRounding);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
-        ImGui::PushStyleColor(ImGuiCol_WindowBg, kWindow);
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(11.0f / 255.0f, 15.0f / 255.0f, 40.0f / 255.0f, 0.86f));
+        ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.90f, 0.84f, 0.66f, 0.22f));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
         ImGui::Begin("##dqix-launcher", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
-                     ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings);
+                     ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings |
+                     ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+
         const ImVec2 panelMin = ImGui::GetWindowPos();
         const ImVec2 panelMax(panelMin.x + ImGui::GetWindowSize().x, panelMin.y + ImGui::GetWindowSize().y);
         ImDrawList *draw = ImGui::GetWindowDrawList();
-        draw->AddRect(panelMin, panelMax, IM_COL32(242, 243, 252, 240), 19.0f, 0, 1.25f);
+        // Warm glow behind the header, kept inside the rounded panel.
+        draw->AddRectFilledMultiColor(ImVec2(panelMin.x + 2, panelMin.y + 2),
+                                      ImVec2(panelMax.x - 2, panelMin.y + kHeaderHeight + 40.0f),
+                                      IM_COL32(48, 62, 132, 120), IM_COL32(30, 40, 96, 90),
+                                      IM_COL32(11, 15, 40, 0), IM_COL32(11, 15, 40, 0));
         draw->AddRect(ImVec2(panelMin.x + 3, panelMin.y + 3), ImVec2(panelMax.x - 3, panelMax.y - 3),
-                      IM_COL32(255, 255, 255, 42), 16.0f, 0, 1.0f);
+                      IM_COL32(255, 255, 255, 22), kPanelRounding - 3.0f, 0, 1.0f);
 
-        // DQ8's fixed header: emblem, project name and one-line explanation.
-        ImGui::BeginChild("header", ImVec2(0, 104), false);
-        ImGui::SetCursorPos(ImVec2(31, 38));
-        ImDrawList *headerDraw = ImGui::GetWindowDrawList();
-        const ImVec2 logo(ImGui::GetWindowPos().x + 42, ImGui::GetWindowPos().y + 47);
-        headerDraw->AddCircleFilled(logo, 24.0f, IM_COL32(244, 203, 82, 34), 36);
-        headerDraw->AddCircle(logo, 24.0f, IM_COL32(244, 203, 82, 220), 36, 1.5f);
-        ImGui::TextColored(kGold, "DQ");
-        ImGui::SetCursorPos(ImVec2(80, 18));
-        ImGui::BeginGroup();
-        ImGui::Text("DQIX Enhanced");
-        ImGui::TextDisabled("Build Dragon Quest IX natively from your own Nintendo DS ROM");
-        ImGui::EndGroup();
-        ImGui::SetCursorPos(ImVec2(ImGui::GetWindowWidth() - 210.0f, 34));
-        ImGui::TextColored(kMuted, "LINUX · %s", m_payloadAvailable ? "RELEASE PAYLOAD" : "SOURCE BUILD");
-        ImGui::EndChild();
-        ImGui::Separator();
+        drawHeader();
 
-        const float bodyHeight = ImGui::GetWindowHeight() - 184.0f;
-        ImGui::BeginChild("body", ImVec2(0, bodyHeight), false);
-        // The body child starts at local (0, 0): WindowPadding is explicitly zero above.
-        // Avoid a redundant SetCursorPos() here; child windows follow immediately.
+        // The body takes exactly what is left: the footer can never be clipped.
+        const float bodyHeight = ImGui::GetWindowHeight() - kHeaderHeight - kFooterHeight - 2.0f;
+        ImGui::SetCursorPos(ImVec2(0, kHeaderHeight + 1.0f));
+        ImGui::BeginChild("body", ImVec2(0, bodyHeight), false, ImGuiWindowFlags_NoScrollbar);
+        // Faint veil behind the sidebar to separate the steps from the page.
+        const ImVec2 bodyOrigin = ImGui::GetWindowPos();
+        ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(bodyOrigin.x, bodyOrigin.y),
+                                                  ImVec2(bodyOrigin.x + kSidebarWidth, bodyOrigin.y + bodyHeight),
+                                                  IM_COL32(6, 9, 26, 70));
         drawSidebar();
-        ImGui::SameLine(0, 0);
-        ImGui::BeginChild("main", ImVec2(0, 0), false);
+        ImGui::SameLine(0.0f, 0.0f);
         drawContent();
         ImGui::EndChild();
-        ImGui::EndChild();
-        ImGui::Separator();
+
         drawFooter();
 
-        const std::string displayedError = errorCopy();
-        if (!displayedError.empty() && m_page != Page::Build) {
-            ImGui::SetNextWindowPos(ImVec2(36, display.y - 112), ImGuiCond_Always);
-            ImGui::SetNextWindowSize(ImVec2(display.x - 72, 54), ImGuiCond_Always);
-            ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.40f, 0.08f, 0.10f, 0.96f));
-            ImGui::Begin("##error-toast", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings);
-            ImGui::TextWrapped("%s", displayedError.c_str());
-            ImGui::End();
-            ImGui::PopStyleColor();
-        }
-
         ImGui::End();
-        ImGui::PopStyleColor();
-        ImGui::PopStyleVar(2);
+        ImGui::PopStyleVar(3);
+        ImGui::PopStyleColor(2);
+
         ImGui::Render();
-        SDL_SetRenderDrawColor(m_renderer, 7, 10, 27, 255);
+        SDL_SetRenderDrawColor(m_renderer, 5, 7, 20, 255);
         SDL_RenderClear(m_renderer);
+        drawBackdrop(display);
         ImGui_ImplSDLRenderer2_RenderDrawData(ImGui::GetDrawData(), m_renderer);
         if (present) SDL_RenderPresent(m_renderer);
     }
@@ -1241,7 +1814,8 @@ int main(int argc, char **argv) {
 
     Launcher app;
     if (!app.initialize(preview)) {
-        std::fprintf(stderr, "launcher: initialization failed\n");
+        const std::string why = app.lastError();
+        std::fprintf(stderr, "launcher: initialization failed: %s\n", why.c_str());
         app.shutdown();
         return 1;
     }
