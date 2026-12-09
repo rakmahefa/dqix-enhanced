@@ -195,6 +195,21 @@ int air_init(const char* name, int index, int count) {
     g_air = (AirShared*)MapViewOfFile(h, FILE_MAP_ALL_ACCESS, 0, 0, size);
 #else
     snprintf(nm, sizeof nm, "/dqix-air-%s", name);
+#ifdef __ANDROID__
+    /* bionic has no POSIX shm below API 26, and the payload builds at 24 —
+     * and the gap is deeper than a missing declare: the named block is what
+     * the fork+exec'd hidden consoles and the dqixcore copies rejoin the
+     * session by (session.c), and nothing in-process stands in for that on
+     * a phone. One phone is one console, so there is no air on Android:
+     * every call below guards on it, the wireless layer has its own solo
+     * path (wifi.c), the relay touches none of it, and a linked-console
+     * session fails its own honest start instead ("could not set up the
+     * shared memory"). Re-decided when the device floor passes 26 or
+     * dqixcore ships for Android (docs/PORTS.md's M7 record). */
+    (void)size;
+    LOG_WARN("air: no POSIX shm on Android (bionic below 26): the linked-console session needs it\n");
+    return 0;
+#else
     int fd = shm_open(nm, O_CREAT | O_RDWR, 0600);
     if (fd < 0) { LOG_WARN("air: cannot open shared memory %s\n", nm); return 0; }
     /* macOS sizes a POSIX shared memory object only once: the second console's
@@ -203,6 +218,7 @@ int air_init(const char* name, int index, int count) {
     void* p = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     close(fd);
     g_air = p == MAP_FAILED ? NULL : (AirShared*)p;
+#endif
 #endif
     if (!g_air) return 0;
     if (g_air->magic != AIR_MAGIC) { g_air->count = (uint32_t)count; g_air->magic = AIR_MAGIC; }

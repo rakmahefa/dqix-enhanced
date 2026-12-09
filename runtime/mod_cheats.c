@@ -105,6 +105,16 @@ __attribute__((constructor)) static void mc_start(void) {
 /* a named block of memory of this process (/dev/shm): the other players' consoles in it (copies of dqixcore.so) and the tests find it by the name.
  * /dev/shm is open to every user of the PC and the name can be guessed: only a block that is this user's own and closed to others is used */
 static void* shared_block(const char* what, size_t size) {
+#ifdef __ANDROID__
+    /* bionic has no POSIX shm below API 26 (the payload builds at 24), and
+     * on a phone nothing would find the block by name anyway: no dqixcore
+     * copies share the process, and the tests don't run there. This
+     * process's own anonymous block is the whole mailbox — private by
+     * construction, so /dev/shm's ownership checks aren't needed either. */
+    (void)what;
+    void* m = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+    return m == MAP_FAILED ? NULL : m;
+#else
     char name[64]; snprintf(name, sizeof name, "/dqix-mod-%s-%ld", what, (long)getpid());
     int fd = shm_open(name, O_CREAT | O_EXCL | O_RDWR, 0600);
     if (fd < 0 && errno == EEXIST) fd = shm_open(name, O_RDWR, 0);           /* made by another copy in this process */
@@ -115,11 +125,14 @@ static void* shared_block(const char* what, size_t size) {
         p = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     close(fd);
     return p == MAP_FAILED ? NULL : p;
+#endif
 }
 static void shared_gone(void) {
+#ifndef __ANDROID__                    /* nothing is named there to unlink: the block dies with the process */
     char name[64];
     snprintf(name, sizeof name, "/dqix-mod-cheats-%ld", (long)getpid()); shm_unlink(name);
     snprintf(name, sizeof name, "/dqix-mod-hostcheats-%ld", (long)getpid()); shm_unlink(name);
+#endif
 }
 static void mc_start_here(void) {
     shared_gone();                  /* what is there under this process number already (a restart keeps the number) */

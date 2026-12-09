@@ -280,6 +280,8 @@ class SkipIntrosHarnessTests(unittest.TestCase):
         build_mk = (ROOT / "build.mk").read_text(encoding="utf-8")
         coro = (ROOT / "runtime" / "coro.h").read_text(encoding="utf-8")
         session = (ROOT / "runtime" / "session.c").read_text(encoding="utf-8")
+        air = (ROOT / "runtime" / "air.c").read_text(encoding="utf-8")
+        cheats = (ROOT / "runtime" / "mod_cheats.c").read_text(encoding="utf-8")
         exe_main = (ROOT / "runtime" / "exe_main.c").read_text(encoding="utf-8")
         manifest = (ROOT / "android" / "app" / "src" / "main" / "AndroidManifest.xml").read_text(encoding="utf-8")
         activity = (ROOT / "android" / "app" / "src" / "main" / "java" / "com" / "rakmahefa" / "dqix" / "DQIXActivity.java").read_text(encoding="utf-8")
@@ -305,6 +307,17 @@ class SkipIntrosHarnessTests(unittest.TestCase):
             self.assertIn("#elif defined(__ANDROID__) && defined(__aarch64__)", session)   # the hosted consoles ride it too (Android only: macOS/Linux arm64 keep ucontext)
             self.assertIn("SDL_main", exe_main)                      # the activity's entry
             self.assertIn("SDL_AndroidGetExternalStoragePath", exe_main)   # the game's folder, over USB
+        with self.subTest(mark="bionic has no POSIX shm below 26"):
+            # the Android job's first compile found the gap (the payload
+            # builds at API 24): the linked-console session strikes on a
+            # phone - the air's named block is what the hidden consoles
+            # rejoin the session by - and the cheats mailbox stays, one
+            # process's own anonymous block
+            self.assertIn("no POSIX shm on Android", air)            # the limit named, not pretended
+            self.assertIn("bionic below 26", air)
+            self.assertIn("__ANDROID__", cheats)                    # the mailbox: anonymous, private by construction
+            self.assertIn("MAP_ANONYMOUS", cheats)
+            self.assertIn("shm_open", cheats)                       # the desktop's own path, kept as it was
         with self.subTest(mark="the Gradle launcher APK, after their project"):
             for path in (
                 ROOT / "android" / "settings.gradle.kts",

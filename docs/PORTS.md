@@ -336,6 +336,19 @@ only real hardware can verify; the mouse menus' hover logic stays with
 them (a pointer over the window is a desktop's question). Re-decided
 when the Android UI pass lands with the GLES work.
 
+**Decided** (the Android job's first compile found it, dated 2026-12-09):
+bionic below API 26 has no POSIX `shm_open`, and the payload builds at
+API 24 — so the linked-console session strikes on Android this pass.
+The air's named block (runtime/air.c) is what the fork+exec'd hidden
+consoles and the dqixcore copies rejoin the session by, and nothing
+in-process stands in for that on a phone, which is one console anyway:
+the session start fails its own honest way ("could not set up the
+shared memory"), the wireless layer takes its solo path, and the relay
+is untouched (it never used the air). The cheats mailboxes stay — one
+process's own anonymous block (runtime/mod_cheats.c), private by
+construction. Re-decided when the device floor passes 26 or dqixcore
+ships for Android; both ride the blocked hardware pass.
+
 The old plan row follows: the payload built for Android (aarch64 NDK,
 the SDL2 frontend), a Gradle launcher APK (their `android/` as the MIT
 reference, attribution kept), the Enhanced 3D and HD text validated on
