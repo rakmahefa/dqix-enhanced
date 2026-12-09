@@ -1,0 +1,194 @@
+# This is the only workflow selected by pushes to bot-android.
+# Scope is intentionally limited to Android arm64 and Linux x86_64.
+name: Bot Android + Linux CI
+
+on:
+  push:
+    branches: [bot-android]
+  pull_request:
+    branches: [bot-android]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bot-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-arm64:
+    name: Android arm64 (runtime + QEMU tests + APK)
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/bot-android'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install QEMU and build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y qemu-user cmake ninja-build
+          qemu-aarch64 --version | head -1
+
+      - name: Locate Android NDK
+        run: |
+          set -euo pipefail
+          if [[ -n "${ANDROID_HOME:-}" ]] && ls "${ANDROID_HOME}"/ndk/* >/dev/null 2>&1; then
+            NDK="$(ls -d "${ANDROID_HOME}"/ndk/* | sort -V | tail -1)"
+          else
+            SDKMANAGER="$(find "${ANDROID_HOME}/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -1)"
+            test -x "$SDKMANAGER"
+            yes | "$SDKMANAGER" --install "ndk;30.0.16248370" >/dev/null
+            NDK="${ANDROID_HOME}/ndk/30.0.16248370"
+          fi
+          echo "ANDROID_NDK_HOME=$NDK" >> "$GITHUB_ENV"
+          test -x "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Build SDL2 for arm64
+        run: make android-sdl2 ANDROID_NDK_HOME="$ANDROID_NDK_HOME" JOBS=$(nproc)
+
+      - name: Run AArch64 coroutine harness in QEMU
+        run: |
+          set -euo pipefail
+          CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang"
+          mkdir -p build/coro
+          "$CC" -O2 -static -Iruntime tests/coro/harness.c runtime/coro_aarch64.c -o build/coro/harness
+          qemu-aarch64 build/coro/harness
+
+      - name: Run native HLE dispatcher tests in QEMU
+        run: |
+          set -euo pipefail
+          CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang"
+          CC="$CC" CFLAGS_EXTRA=-static LDFLAGS_EXTRA=-static RUNNER=qemu-aarch64 tests/threads_hle/run.sh
+
+      - name: Run interpreter-to-HLE call path in QEMU
+        run: |
+          set -euo pipefail
+          CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang"
+          mkdir -p build/interp
+          "$CC" -O2 -static -Wall -Wextra -Wno-unused-parameter -Iruntime \
+            tests/interp/harness.c runtime/interp.c runtime/threads_hle.c \
+            -o build/interp/harness
+          qemu-aarch64 build/interp/harness
+
+      - name: Compile and link Android runtime
+        run: |
+          set -euo pipefail
+          CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang"
+          SDL2="$(pwd)/build/sdl2-android/prefix"
+          mkdir -p build/android/obj
+          objs=$(ls runtime/*.c | grep -v -E 'stub_runtime|frontend_none' | sed 's#runtime/\(.*\)\.c#build/android/obj/rt/\1.o#')
+          objs="$objs $(ls third_party/libslirp/src/*.c | sed 's#third_party/libslirp/\(.*\)\.c#build/android/obj/slirp/\1.o#') build/android/obj/slirp/glib/glib.o"
+          make -j"$(nproc)" -f build.mk OBJ=build/android/obj FRONTEND=sdl GEN=build/recomp PIC=-fPIC \
+            ANDROID=1 DEFS=-DRECOMP_TRACE CC="$CC" \
+            SDL_CFLAGS="-I$SDL2/include/SDL2" SDL_LIBS="-L$SDL2/lib -lSDL2 -llog" $objs
+          OUT=android/app/jniLibs/arm64-v8a
+          mkdir -p "$OUT"
+          "$CC" -shared -o "$OUT/libdqix.so" $objs \
+            -L"$SDL2/lib" -lSDL2 -llog -lm -Wl,-soname,libdqix.so -Wl,--no-undefined
+          "$(dirname "$CC")/llvm-nm" -D --defined-only "$OUT/libdqix.so" > /tmp/payload-symbols
+          for symbol in g_recomp_funcs g_recomp_func_count g_recomp7_funcs g_recomp7_func_count wrap_memcpy_orig threads_hle_find; do
+            grep -q "$symbol" /tmp/payload-symbols || { echo "missing payload symbol: $symbol"; exit 1; }
+          done
+          cp -f "$SDL2/lib/libSDL2.so" "$OUT/libSDL2.so"
+
+      - name: Embed source and assemble APK
+        run: |
+          set -euo pipefail
+          make android-source
+          cd android
+          gradle assembleRelease --no-daemon \
+            -PsdlJavaDir="$(cd .. && pwd)/build/sdl2-android/src/android-project/app/src/main/java"
+          APK="$(find app/build/outputs/apk -name '*.apk' | head -1)"
+          test -n "$APK"
+          unzip -l "$APK" | grep -q 'assets/source.zip'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dqix-android-arm64-bot-android
+          path: android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  linux-x64:
+    name: Linux x86_64 (tests + launcher)
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/bot-android'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Install Linux build and test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            build-essential clang lld llvm g++ make pkg-config \
+            libsdl2-dev libgl-dev glslang-tools \
+            python3 python3-yaml python3-pil xvfb xauth
+          test "$(uname -m)" = x86_64
+          pkg-config --modversion sdl2
+          glslangValidator --version | head -1
+
+      - name: Run Linux checks
+        run: |
+          set -euo pipefail
+          python3 -m compileall -q recomp tools tests
+          sh -n tools/play.sh
+          python3 tools/options_model.py
+          python3 tools/ownership.py
+          python3 tests/semantics/run.py 2000
+          python3 -m unittest discover -s tests/packaging -v
+
+      - name: Build the portable payload
+        run: |
+          python3 tools/launcher/payload.py \
+            --repo "$GITHUB_WORKSPACE" \
+            --out "$GITHUB_WORKSPACE/build/payload" \
+            --source-out "$GITHUB_WORKSPACE/build/source" \
+            --version "${GITHUB_SHA:0:12}"
+
+      - name: Build and verify Linux launcher
+        run: |
+          set -euo pipefail
+          make launcher PAYLOAD="$GITHUB_WORKSPACE/build/payload"
+          readelf -d build/launcher/dqix-launcher | grep -F '$ORIGIN/payload/lib'
+          build/launcher/dqix-launcher --version
+          build/launcher/dqix-launcher --help
+          mkdir -p build/launcher-screenshots
+          xvfb-run -a build/launcher/dqix-launcher --preview "$GITHUB_WORKSPACE/build/launcher-screenshots"
+          python3 tools/launcher/convert-screenshots.py build/launcher-screenshots
+          test -n "$(find build/launcher-screenshots -name '*.png' -print -quit)"
+
+      - name: Run artifact-aware packaging tests
+        env:
+          DQIX_PAYLOAD_DIR: ${{ github.workspace }}/build/payload
+          DQIX_SOURCE_DIR: ${{ github.workspace }}/build/source
+          DQIX_LAUNCHER_SCREENSHOTS: ${{ github.workspace }}/build/launcher-screenshots
+        run: python3 -m unittest discover -s tests/packaging -v
+
+      - name: Build Linux release archives
+        run: make release PAYLOAD="$GITHUB_WORKSPACE/build/payload" SOURCE="$GITHUB_WORKSPACE/build/source"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dqix-linux-x86_64-bot-android
+          path: |
+            build/release/DQIX-Enhanced-*-Linux-x86_64.tar.gz
+            build/release/SHA256SUMS-Linux-x86_64.txt
+            build/release/DQIX-Enhanced-*-source.tar.gz
+            build/release/SHA256SUMS-source.txt
+          if-no-files-found: error
+          retention-days: 14

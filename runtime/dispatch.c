@@ -6,6 +6,7 @@
 #include <string.h>
 #include "nds.h"
 #include "dispatch.h"
+#include "threads_hle.h"
 
 extern const RecompFunc g_recomp7_funcs[];
 extern const unsigned g_recomp7_func_count;
@@ -297,7 +298,12 @@ const RecompFunc* dispatch_find(Core* k, uint32_t addr) {
         if (f->ovl_id >= 0 && !overlay_is_loaded(f->ovl_id)) continue;
         return f;
     }
-    return NULL;
+    /* Keep generated entries authoritative: size == 0 deliberately selects
+     * interpretation. Only addresses absent from the generated table use
+     * this native Nitro SDK HLE fallback. The Android template has empty
+     * tables, so OSContext save/load and IRQ thread switching must remain
+     * native to drive the runtime's coroutine scheduler. */
+    return threads_hle_find(k, key);
 }
 
 static void dispatch_any(Core* k, Cpu* c, uint32_t target, uint32_t from) {

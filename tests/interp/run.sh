@@ -10,5 +10,5 @@ cd "$(dirname "$0")"
 C=${CC:-cc}
 W=${TMPDIR:-/tmp}/m8interp.$$; mkdir -p $W; trap 'rm -rf $W' EXIT
 $C -O2 -g -Wall -Wextra -Wno-unused-parameter -I../../runtime \
-    harness.c ../../runtime/interp.c -o $W/harness
+    harness.c ../../runtime/interp.c ../../runtime/threads_hle.c -o $W/harness
 cd $W && $W/harness

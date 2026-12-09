@@ -27,6 +27,7 @@
 
 #include "nds.h"
 #include "dispatch.h"
+#include "threads_hle.h"
 
 /* ---------------------------------------------------------------- fakes */
 
@@ -49,6 +50,22 @@ static Cpu g_cpu;
 static Core g_core9 = { 0, "ARM9", &g_cpu, &g_bus9, 0, 0, 0, 0, {{0}}, {{0}}, NULL, NULL, 0 };
 static Core g_core7 = { 1, "ARM7", &g_cpu, &g_bus7, 0, 0, 0, 0, {{0}}, {{0}}, NULL, NULL, 0 };
 
+static uint8_t g_rom_header[16];
+uint8_t* g_rom = g_rom_header;
+size_t g_rom_size = sizeof g_rom_header;
+static unsigned g_hle_hits[6];
+
+static void hle_hit(unsigned slot, Cpu* c) {
+    g_hle_hits[slot]++;
+    c->r[0] = 0xA9000000u | slot;
+}
+void hle_OS_SaveContext(Cpu* c) { hle_hit(0, c); }
+void hle_OS_LoadContext(Cpu* c) { hle_hit(1, c); }
+void hle_OS_IrqHandler_ThreadSwitch(Cpu* c) { hle_hit(2, c); }
+void fn_a7w_037fca58(Cpu* c) { hle_hit(3, c); }
+void fn_a7w_037fca8c(Cpu* c) { hle_hit(4, c); }
+void fn_a7w_037fb528(Cpu* c) { hle_hit(5, c); }
+
 /* the counters dispatch.c owns, and the budget it receives */
 uint32_t g_cyc, g_cyc7;
 static int g_budget_fires;
@@ -60,8 +77,11 @@ void recomp_budget_expired(Cpu* c) {
     if (g_cyc7 >= 2048u) g_cyc7 = 0;     /* what the ARM7's yield does */
 }
 
-/* no recompiled functions: exactly the launcher's empty tables */
-const RecompFunc* dispatch_find(Core* k, uint32_t addr) { (void)k; (void)addr; return NULL; }
+/* Empty generated tables still resolve native thread HLE before interpreting
+ * ordinary game code. Production generated-table ordering is tested separately. */
+const RecompFunc* dispatch_find(Core* k, uint32_t addr) {
+    return threads_hle_find(k, addr);
+}
 
 void rt_log(int level, const char* fmt, ...) { (void)level; (void)fmt; }
 void rt_fatal(const char* fmt, ...) {
@@ -105,6 +125,28 @@ static void reset_cpu(uint32_t pc, uint32_t lr) {
     g_cpu.r[15] = pc;
     g_cyc = g_cyc7 = 0;
     g_budget_fires = 0;
+}
+
+static uint32_t arm_bl(uint32_t from, uint32_t target) {
+    int32_t delta = (int32_t)(target - (from + 8u));
+    CHECK((delta & 3) == 0);
+    CHECK(delta >= -0x02000000 && delta <= 0x01FFFFFC);
+    return 0xEB000000u | (((uint32_t)(delta >> 2)) & 0x00FFFFFFu);
+}
+
+static void test_hle_call(Core* core, uint32_t target, unsigned slot, uint32_t at) {
+    uint32_t code[] = {
+        0xE1A0400Eu,             /* mov r4, lr */
+        arm_bl(at + 4u, target), /* bl native HLE */
+        0xE1A0E004u,             /* mov lr, r4 */
+        0xE12FFF1Eu,             /* bx lr */
+    };
+    put(at, code, 4);
+    memset(g_hle_hits, 0, sizeof g_hle_hits);
+    reset_cpu(at, RAM_BASE + 0x3F00);
+    interp_call(core, at);
+    CHECK(g_hle_hits[slot] == 1);
+    CHECK(g_cpu.r[0] == (0xA9000000u | slot));
 }
 
 int main(void) {
@@ -168,6 +210,26 @@ int main(void) {
     CHECK(g_cpu.r[0] == 0);
     CHECK(g_budget_fires == 1);
     CHECK(g_cyc == 511);
+
+    /* ARM BL -> interpreter -> native HLE -> return, with empty game tables. */
+    memset(g_rom_header, 0, sizeof g_rom_header); /* USA */
+    test_hle_call(&g_core9, 0x020C7D34u, 0, RAM_BASE + 0x1000);
+    test_hle_call(&g_core9, 0x020C7D80u, 1, RAM_BASE + 0x1020);
+    test_hle_call(&g_core9, 0x01FF8068u, 2, RAM_BASE + 0x1040);
+    test_hle_call(&g_core7, 0x037FCA58u, 3, RAM_BASE + 0x1060);
+    test_hle_call(&g_core7, 0x037FCA8Cu, 4, RAM_BASE + 0x1080);
+    test_hle_call(&g_core7, 0x037FB528u, 5, RAM_BASE + 0x10A0);
+
+    /* EU shifts ARM9 main addresses by 0x10; ITCM and ARM7 stay invariant. */
+    g_rom_header[12] = 'Y'; g_rom_header[13] = 'D';
+    g_rom_header[14] = 'Q'; g_rom_header[15] = 'P';
+    CHECK(rom_is_eur());
+    test_hle_call(&g_core9, 0x020C7D44u, 0, RAM_BASE + 0x1100);
+    test_hle_call(&g_core9, 0x020C7D90u, 1, RAM_BASE + 0x1120);
+    test_hle_call(&g_core9, 0x01FF8068u, 2, RAM_BASE + 0x1140);
+    test_hle_call(&g_core7, 0x037FCA58u, 3, RAM_BASE + 0x1160);
+    test_hle_call(&g_core7, 0x037FCA8Cu, 4, RAM_BASE + 0x1180);
+    test_hle_call(&g_core7, 0x037FB528u, 5, RAM_BASE + 0x11A0);
 
     if (g_fail) { printf("%d FAILURES\n", g_fail); return 1; }
     printf("interp timing: all OK\n");
