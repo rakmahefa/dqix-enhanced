@@ -367,6 +367,18 @@ pre-emptive-shaped: the whole runtime now compiles and strictly links
 for aarch64 against the NDK's API-24 bionic locally, so no further
 bionic gap is left to find one CI run at a time.
 
+**Decided** (the Android job's first link reached Gradle, dated
+2026-12-09): the compile-and-link bionic gaps closed, the APK step ran
+for the first time and AAPT refused the launcher icon — adaptive icons
+need API 26 and the payload's floor is 24. The adaptive star moved
+under `mipmap-anydpi-v26/` (26+ keeps the adaptive shape), and API
+24/25 take the same nine-pointed star rasterised into the classic
+`mipmap-mdpi..xxxhdpi/ic_launcher.png` set — ours drawn from shapes
+either way, never ROM-derived art (the first non-negotiable). With it,
+the ownership map's regeneration was made honest too: the coro switch's
+new file had gone untracked when `--write` last ran, so the doc was
+stale against the tree — the check caught it, as the check is there to.
+
 The old plan row follows: the payload built for Android (aarch64 NDK,
 the SDL2 frontend), a Gradle launcher APK (their `android/` as the MIT
 reference, attribution kept), the Enhanced 3D and HD text validated on

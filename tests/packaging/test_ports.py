@@ -340,6 +340,13 @@ class SkipIntrosHarnessTests(unittest.TestCase):
             self.assertIn('"dqix"', activity)
             self.assertIn("SDL2_JAVA_DIR", gradle)                   # the glue from the SDL2 source
             self.assertIn("birabittoh", notice)                       # the MIT attribution, kept
+            # the launcher icon's API gate: adaptive icons need 26, the
+            # payload's floor is 24 (AAPT refuses the ungated XML) - so
+            # 26+ takes the adaptive star, 24/25 the same star rasterised
+            self.assertTrue((ROOT / "android" / "app" / "src" / "main" / "res" / "mipmap-anydpi-v26" / "ic_launcher.xml").is_file())
+            self.assertFalse((ROOT / "android" / "app" / "src" / "main" / "res" / "mipmap-anydpi").exists())
+            for dpi in ("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi"):
+                self.assertTrue((ROOT / "android" / "app" / "src" / "main" / "res" / f"mipmap-{dpi}" / "ic_launcher.png").is_file(), dpi)
         with self.subTest(mark="the APK in the product archives, no ROM"):
             self.assertIn("--android-apk", package)
             self.assertIn("Android-arm64.tar.gz", package)
