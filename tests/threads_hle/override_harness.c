@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include "nds.h"
 #include "dispatch.h"
+#include "threads_hle.h"
 
 static uint8_t rom_header[16];
 uint8_t* g_rom = rom_header;
