@@ -567,7 +567,7 @@ typedef struct {
     char argbuf[3][300];
 #ifdef _WIN32
     void* fiber; void* resume;
-#elif defined(__aarch64__)          /* Android: bionic has no makecontext, so aarch64 has its own (coro.h) */
+#elif defined(__ANDROID__) && defined(__aarch64__)          /* Android: bionic has no makecontext, so aarch64 has its own (coro.h) */
     Coro co;
 #else
     ucontext_t ctx; void* stack;
@@ -579,7 +579,7 @@ static int g_nhosted, g_hosted_cur;
 static uint8_t* g_shared_rom; static size_t g_shared_rom_size;
 #ifdef _WIN32
 static void* g_sched_fiber;
-#elif defined(__aarch64__)
+#elif defined(__ANDROID__) && defined(__aarch64__)
 static Coro g_sched_coro;
 #else
 static ucontext_t g_sched_ctx;
@@ -590,7 +590,7 @@ static void hosted_yield(void) {
 #ifdef _WIN32
     h->resume = GetCurrentFiber();
     SwitchToFiber(g_sched_fiber);
-#elif defined(__aarch64__)
+#elif defined(__ANDROID__) && defined(__aarch64__)
     coro_switch(&h->co, &g_sched_coro);
 #else
     swapcontext(&h->ctx, &g_sched_ctx);
@@ -602,7 +602,7 @@ static void hosted_exit(int code) {
     LOG_WARN("session: player %d's console stopped (%d)\n", h->k + 1, code);
 #ifdef _WIN32
     SwitchToFiber(g_sched_fiber);
-#elif defined(__aarch64__)
+#elif defined(__ANDROID__) && defined(__aarch64__)
     coro_switch(&h->co, &g_sched_coro);   /* never resumed: the scheduler skips the dead */
 #else
     setcontext(&g_sched_ctx);
@@ -712,7 +712,7 @@ static void* hosted_thread(void* u)
     g_sched_fiber = ConvertThreadToFiber(NULL);
     for (int i = 0; i < g_nhosted; i++)       /* the game's own code wants a deep stack (64 MB, reserved, not used) */
         g_hosted[i].fiber = CreateFiberEx(64 * 1024, 64 * 1024 * 1024, FIBER_FLAG_FLOAT_SWITCH, hosted_entry, &g_hosted[i]);
-#elif defined(__aarch64__)          /* Android: bionic has no makecontext, so aarch64 has its own (coro.h) */
+#elif defined(__ANDROID__) && defined(__aarch64__)          /* Android: bionic has no makecontext, so aarch64 has its own (coro.h) */
     coro_init_main(&g_sched_coro);
     for (int i = 0; i < g_nhosted; i++)
         coro_create(&g_hosted[i].co, hosted_entry, 64u * 1024 * 1024);
@@ -736,7 +736,7 @@ static void* hosted_thread(void* u)
             g_hosted_cur = i;
 #ifdef _WIN32
             SwitchToFiber(h->resume ? h->resume : h->fiber);
-#elif defined(__aarch64__)
+#elif defined(__ANDROID__) && defined(__aarch64__)
             coro_switch(&g_sched_coro, &h->co);
 #else
             swapcontext(&g_sched_ctx, &h->ctx);

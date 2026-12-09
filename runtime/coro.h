@@ -14,24 +14,26 @@ static inline void coro_create(Coro* c, void (*fn)(void), size_t stack) {
     c->fiber = CreateFiber(stack, (LPFIBER_START_ROUTINE)(void*)fn, NULL);
 }
 static inline void coro_switch(Coro* from, Coro* to) { (void)from; SwitchToFiber(to->fiber); }
-#elif defined(__aarch64__)
+#elif defined(__ANDROID__) && defined(__aarch64__)
 /*
- * The aarch64 switch, used on Android (bionic's ucontext stubs abort)
- * and on any aarch64 system the same way. The saved set is exactly
+ * The aarch64 switch for Android, where bionic's ucontext stubs abort.
+ * (macOS and Linux arm64 keep the working ucontext path above; this one
+ * opts in only where it is needed, until it is proven on metal.) The saved set is exactly
  * ucontext's own for this architecture: the callee-saved x19-x30 and
  * d8-d15, the stack pointer, and a resume address. The switcher is a
  * naked function - no frame of its own - so the stack it saves is the
  * caller's own, and the resume returns through it with no drift: a
  * switch is one store-pair pass, one load-pair pass and two branches.
  *
- * coro_create plants the thread's function in x19 and the trampoline
- * below as the resume address; the first switch into a new coroutine
- * jumps to the trampoline, which branches to x19 with the fresh stack
- * already in place. The switcher passes the target's context pointer
- * in x10 across the branch, so the resume path needs no register the
- * compiler allocated; the smoke test (tests/coro) drives both a new
- * coroutine and the ping-pong under qemu-aarch64 in CI, for the same
- * struct the game's threads run on.
+ * coro_create plants the thread's function in the context's x19 slot
+ * and the trampoline below as the resume address; the first switch into
+ * a new coroutine jumps to the trampoline, which loads x19 from the
+ * context (x10, set by the switcher) and branches to it with the fresh
+ * stack already in place. The switcher passes the target's context
+ * pointer in x10 across the branch, so the resume path needs no
+ * register the compiler allocated; the smoke test (tests/coro) drives
+ * both a new coroutine and the ping-pong under qemu-aarch64 in CI, for
+ * the same struct the game's threads run on.
  */
 typedef struct {
     uint64_t x[12];              /* x19..x30, the callee-saved GPRs */
@@ -76,16 +78,15 @@ __asm__(
     "    ldp x23, x24, [x10, #32]\n"
     "    ldp x21, x22, [x10, #16]\n"
     "    ldp x19, x20, [x10, #0]\n"
-    "    ret\n"
-    ".size coro_aarch64_switch, .-coro_aarch64_switch\n");
+    "    ret\n");
 
 extern void coro_aarch64_entry(void);
 __asm__(
     ".text\n"
     ".globl coro_aarch64_entry\n"
     "coro_aarch64_entry:\n"
-    "    br x19\n"                       /* the new thread's function, planted by coro_create */
-    ".size coro_aarch64_entry, .-coro_aarch64_entry\n");
+    "    ldr x19, [x10, #0]\n"           /* the new thread's function, from its context (x10, set by the switcher) */
+    "    br x19\n");
 
 static inline void coro_init_main(Coro* c) { memset(c, 0, sizeof *c); c->stack = NULL; }
 static inline void coro_create(Coro* c, void (*fn)(void), size_t stack) {
