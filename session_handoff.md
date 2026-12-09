@@ -110,6 +110,36 @@ Deux défauts distincts, tous deux reproduits en rendant les pages avec
    dans le dossier de captures et le sélectionne pour les étapes 3 à 5, afin que
    les captures montrent le vrai bouton doré actif et non un état vide.
 
+## Segfault de l'artefact de release (cause trouvée)
+
+Le backtrace du propriétaire (gdb, binaire de release) donne :
+
+```
+#0  libSDL2-2.0.so.0 (payload)      <- faute, deux frames dans SDL
+#1  libSDL2-2.0.so.0 (payload)
+#2  Launcher::loadBackdrop  launcher.cpp:541
+```
+
+Ligne 541 = `SDL_SetTextureScaleMode(m_backdrop, SDL_ScaleModeLinear)`.
+
+Cause : le fond était une texture **RGB24**. Ce format n'est pas celui que le
+renderer OpenGL/GLES prend directement : SDL le passe alors dans une texture de
+conversion interne (`texture->native`). Dans le SDL du payload, `SDL_SetTextureScaleMode`
+commence par demander au renderer de régler le mode sur la texture *enveloppe*,
+dont les données de backend sont nulles → SIGSEGV à l'intérieur de libSDL2, pas
+dans le launcher. Le chemin software de `--preview` ne crée pas cet enveloppe,
+donc le bug ne se voit pas en local.
+
+Correctif : la texture est maintenant en **ARGB8888** (acceptée par tous les
+renderers, plus d'enveloppe), et le lissage se demande par
+`SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1")` **avant** la création de la
+texture. Le launcher n'appelle plus `SDL_SetTextureScaleMode` du tout. Le
+renderer utilisé et la révision SDL sont écrits dans `log.txt`.
+
+Les polices ne sont pour rien dans ce crash : elles sont compilées dans
+l'exécutable (`embed_assets.py`), rien à ajouter au payload. Le backtrace passe
+par `loadBackdrop`, pas par `loadFonts`.
+
 ## Vérifications faites
 
 - `make -C tools/launcher` : vert, sans avertissement.
@@ -126,6 +156,9 @@ Deux défauts distincts, tous deux reproduits en rendant les pages avec
 - Le rendu `--preview` utilise le renderer **software** et une fenêtre cachée :
   les textures SDL y fonctionnent, mais tester le fond via ce chemin ne remplace
   pas un vrai écran.
+- Le fond doit rester en **ARGB8888**. Une texture dans un format que le renderer
+  ne prend pas directement (RGB24, YUV) est enveloppée par SDL, et régler le mode
+  d'échelle sur cette enveloppe a planté dans libSDL2.
 - La VM n'a pas de SDL2 système : le reconstruire en local avec le support
   manette, sinon `SDL_Init(SDL_INIT_GAMECONTROLLER)` échoue
   (`SDL not built with joystick support`).

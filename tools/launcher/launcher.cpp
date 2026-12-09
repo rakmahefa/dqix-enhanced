@@ -261,6 +261,14 @@ public:
             return false;
         }
         SDL_SetRenderDrawBlendMode(m_renderer, SDL_BLENDMODE_BLEND);
+        {
+            // Recorded in log.txt, so a report of a broken window names the
+            // renderer that was actually used.
+            SDL_RendererInfo info{};
+            if (SDL_GetRendererInfo(m_renderer, &info) == 0)
+                addLog(std::string("Renderer: ") + (info.name ? info.name : "unknown") +
+                       " (SDL " + SDL_GetRevision() + ")");
+        }
 
         IMGUI_CHECKVERSION();
         ImGui::CreateContext();
@@ -530,15 +538,39 @@ private:
     }
 
     void loadBackdrop() {
-        m_backdrop = SDL_CreateTexture(m_renderer, SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STATIC,
+        // Smooth scaling is asked for before the texture exists: SDL reads this
+        // hint when it creates the texture. Do not set the scale mode on the
+        // texture afterwards (see the comment below).
+        SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
+
+        // The artwork is stored as RGB, but the texture is ARGB8888: every
+        // renderer accepts that format directly. A texture in a format the
+        // renderer does not take (RGB24 on OpenGL) is wrapped in a hidden
+        // conversion texture, and the SDL2 in the release payload crashed
+        // inside libSDL2 when the scale mode was set on that wrapper.
+        const size_t count = static_cast<size_t>(assets::kBackgroundWidth) *
+                             static_cast<size_t>(assets::kBackgroundHeight);
+        std::vector<Uint32> pixels(count);
+        for (size_t i = 0; i < count; ++i) {
+            const unsigned char *rgb = assets::kBackgroundRgb + i * 3;
+            pixels[i] = 0xFF000000u | (static_cast<Uint32>(rgb[0]) << 16) |
+                        (static_cast<Uint32>(rgb[1]) << 8) | static_cast<Uint32>(rgb[2]);
+        }
+
+        m_backdrop = SDL_CreateTexture(m_renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC,
                                        assets::kBackgroundWidth, assets::kBackgroundHeight);
         if (!m_backdrop) {
             std::fprintf(stderr, "launcher: backdrop texture unavailable: %s\n", SDL_GetError());
             return;
         }
-        SDL_UpdateTexture(m_backdrop, nullptr, assets::kBackgroundRgb, assets::kBackgroundWidth * 3);
+        if (SDL_UpdateTexture(m_backdrop, nullptr, pixels.data(),
+                              assets::kBackgroundWidth * static_cast<int>(sizeof(Uint32))) != 0) {
+            std::fprintf(stderr, "launcher: backdrop pixels rejected: %s\n", SDL_GetError());
+            SDL_DestroyTexture(m_backdrop);
+            m_backdrop = nullptr;
+            return;
+        }
         SDL_SetTextureBlendMode(m_backdrop, SDL_BLENDMODE_NONE);
-        SDL_SetTextureScaleMode(m_backdrop, SDL_ScaleModeLinear);
     }
 
     void applyStyle() {
@@ -1096,13 +1128,15 @@ private:
                        "Point the launcher at the .nds dump of your own Dragon Quest IX card. The file stays on this computer and is never uploaded or packed into a release.");
 
         const float cardWidth = ImGui::GetContentRegionAvail().x;
-        beginCard("rom-drop-zone", 156.0f);
-        ImGui::Dummy(ImVec2(0, 6));
-        centredText("DROP YOUR .NDS FILE HERE", kGold, 22.0f, cardWidth - 36.0f);
+        // Tight enough for the three lines it holds, so the zone reads as a
+        // target and not as an empty panel.
+        beginCard("rom-drop-zone", 130.0f);
         ImGui::Dummy(ImVec2(0, 4));
+        centredText("DROP YOUR .NDS FILE HERE", kGold, 22.0f, cardWidth - 36.0f);
+        ImGui::Dummy(ImVec2(0, 3));
         centredText("Drag the cartridge dump onto this window, or browse for it.",
                     kMuted, 15.0f, cardWidth - 36.0f);
-        ImGui::Dummy(ImVec2(0, 12));
+        ImGui::Dummy(ImVec2(0, 8));
         if (romReady()) {
             const std::string size = fileSizeLabel(m_rom);
             const std::string line = fileNameOf(m_rom) + (size.empty() ? "" : "  ·  " + size);
@@ -1170,17 +1204,28 @@ private:
         }
 
         const float cardWidth = ImGui::GetContentRegionAvail().x;
+        // The rows share the height of the column, so the actions below them end
+        // near the footer instead of leaving a band of empty space.
+        const int rowCount = static_cast<int>(m_tools.size());
+        const float rowGap = ImGui::GetStyle().ItemSpacing.y;
+        const float actionHeight = 42.0f;
+        float rowHeight = 56.0f;
+        if (rowCount > 0) {
+            const float room = ImGui::GetContentRegionAvail().y - actionHeight - 24.0f -
+                               rowGap * static_cast<float>(rowCount);
+            rowHeight = std::min(70.0f, std::max(54.0f, room / static_cast<float>(rowCount)));
+        }
         for (const auto &tool : m_tools) {
             ImGui::PushID(tool.name.c_str());
             ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 10.0f);
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(16.0f, 11.0f));
             ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(1.0f, 1.0f, 1.0f, 0.03f));
             ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.90f, 0.84f, 0.66f, 0.10f));
-            ImGui::BeginChild("row", ImVec2(0, 56), true, ImGuiWindowFlags_NoScrollbar);
+            ImGui::BeginChild("row", ImVec2(0, rowHeight), true, ImGuiWindowFlags_NoScrollbar);
             ImDrawList *draw = ImGui::GetWindowDrawList();
             const ImVec2 origin = ImGui::GetWindowPos();
             const ImU32 marker = tool.ready ? IM_COL32(122, 226, 158, 255) : IM_COL32(248, 190, 92, 255);
-            const ImVec2 centre(origin.x + 24, origin.y + 28);
+            const ImVec2 centre(origin.x + 24.0f, origin.y + rowHeight * 0.5f);
             if (tool.ready) {
                 draw->AddCircleFilled(centre, 10.0f, IM_COL32(122, 226, 158, 40), 20);
                 draw->AddLine(ImVec2(centre.x - 4, centre.y), ImVec2(centre.x, centre.y + 4), marker, 2.0f);
@@ -1190,7 +1235,7 @@ private:
                 draw->AddLine(ImVec2(centre.x, centre.y - 5), ImVec2(centre.x, centre.y + 1), marker, 2.0f);
                 draw->AddCircleFilled(ImVec2(centre.x, centre.y + 5), 1.4f, marker, 8);
             }
-            ImGui::SetCursorPos(ImVec2(44, 9));
+            ImGui::SetCursorPos(ImVec2(44.0f, std::max(6.0f, (rowHeight - 40.0f) * 0.5f)));
             ImGui::BeginGroup();
             ImGui::TextColored(tool.ready ? kText : kMuted, "%s", tool.name.c_str());
             pushSmall();
@@ -1198,7 +1243,8 @@ private:
             ImGui::PopFont();
             ImGui::EndGroup();
             const float detailWidth = std::min(340.0f, cardWidth * 0.40f);
-            ImGui::SetCursorPos(ImVec2(std::max(300.0f, cardWidth - detailWidth - 24.0f), 18));
+            ImGui::SetCursorPos(ImVec2(std::max(300.0f, cardWidth - detailWidth - 24.0f),
+                                       std::max(8.0f, rowHeight * 0.5f - 10.0f)));
             ImGui::PushTextWrapPos(cardWidth - 24.0f);
             pushSmall();
             ImGui::TextColored(tool.ready ? kMuted : kWarn, "%s", tool.detail.c_str());
@@ -1210,7 +1256,9 @@ private:
             ImGui::PopID();
         }
 
-        ImGui::Dummy(ImVec2(0, 12));
+        // Push the action row down to the lower edge of the column.
+        const float slack = ImGui::GetContentRegionAvail().y - actionHeight - 6.0f;
+        ImGui::Dummy(ImVec2(0, std::max(10.0f, slack)));
         if (!toolsReady()) {
             if (outlineButton("Install for me", ImVec2(160, 42))) installForMe();
             ImGui::SameLine();
@@ -1220,6 +1268,8 @@ private:
             ImGui::TextColored(kMuted, "  Some tools are missing, so the build cannot start yet.");
             ImGui::PopFont();
         } else {
+            // Same 42 px band as the buttons above, so the line sits level with them.
+            ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 12.0f);
             pushSmall();
             ImGui::TextColored(kGood, "Every build tool is available on this computer.");
             ImGui::PopFont();
@@ -1403,8 +1453,8 @@ private:
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(24.0f, 20.0f));
         ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(240.0f / 255.0f, 199.0f / 255.0f, 92.0f / 255.0f, 0.07f));
         ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.90f, 0.84f, 0.66f, 0.22f));
-        ImGui::BeginChild("play-card", ImVec2(0, 232), true, ImGuiWindowFlags_NoScrollbar);
-        ImGui::Dummy(ImVec2(0, 6));
+        ImGui::BeginChild("play-card", ImVec2(0, 216), true, ImGuiWindowFlags_NoScrollbar);
+        ImGui::Dummy(ImVec2(0, 2));
         pushHeading(26.0f);
         ImGui::TextColored(ready ? kIvory : kMuted, "%s",
                            ready ? "Dragon Quest IX Enhanced" : "No game in this workspace yet");
@@ -1420,7 +1470,7 @@ private:
         ImGui::TextColored(kMuted, "%s", (fs::path(m_workspace) / "game").string().c_str());
         ImGui::PopFont();
         ImGui::PopTextWrapPos();
-        ImGui::Dummy(ImVec2(0, 14));
+        ImGui::Dummy(ImVec2(0, 12));
         if (ready) {
             if (goldButton("Play Dragon Quest IX", ImVec2(258, 48), true, 19.0f)) launchGame();
             ImGui::SameLine();
