@@ -18,9 +18,32 @@
         android:appCategory="game"
         android:isGame="true">
 
+        <!-- The launcher (the port plan's M8): the product's own first
+             screen. The player picks their ROM and the workspace folder
+             here; the app prepares the game folder with the payload's
+             own extractor (runtime/rom_extract.c through the JNI in
+             runtime/android_launcher.c) and launches the game below —
+             the same launcher + payload system the desktop ships, the
+             payload and the source integrated in this one APK. -->
+        <activity
+            android:name="com.rakmahefa.dqix.LauncherActivity"
+            android:label="DQIX Enhanced"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|uiMode"
+            android:screenOrientation="fullSensor"
+            android:exported="true"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
         <!-- DQIXActivity extends SDL2's SDLActivity and names the native
-             libraries to load (see DQIXActivity.getLibraries()). The
-             game's own folder is the app's external dir, over USB. -->
+             libraries to load (see DQIXActivity.getLibraries()); the
+             launcher starts it once the workspace is prepared, and a
+             player's own PC build (make android ROM=...) replaces the
+             whole payload for the full-speed recompiled game. -->
         <activity
             android:name="com.rakmahefa.dqix.DQIXActivity"
             android:label="DQIX Enhanced"
@@ -28,11 +51,6 @@
             android:screenOrientation="fullSensor"
             android:exported="true"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
-
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
 
             <!-- Tells SDL2's Android glue which symbol is the entry point -->
             <meta-data android:name="SDL_MAIN_ENTRY_FUNCTION" android:value="SDL_main" />

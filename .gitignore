@@ -70,3 +70,6 @@ tools/relay/research-key.txt
 /android/keystore/
 /android/.gradle/
 /android/local.properties
+
+# the APK source asset (make android-source): a build output, never tracked
+android/app/src/main/assets/source.zip

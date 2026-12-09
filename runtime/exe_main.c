@@ -78,7 +78,10 @@ int main(int argc, char** argv) {
         if (r == 2) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION,
             "DQIX Enhanced",
             "The game's folder on this device is empty.\n\n"
-            "Connect over USB and put your ROM's files under\n"
+            "Open the app's launcher (the DQIX Enhanced icon) and choose\n"
+            "your ROM and the workspace folder there — it prepares the\n"
+            "game folder itself, no PC needed.\n\n"
+            "Or connect over USB and put the files under\n"
             "Android/data/com.rakmahefa.dqix/files/data/\n"
             "(data/dqix.nds and data/code - the same files the\n"
             "PC build makes).\n\n"

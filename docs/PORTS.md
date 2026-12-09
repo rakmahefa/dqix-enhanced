@@ -410,6 +410,92 @@ the SDL2 frontend), a Gradle launcher APK (their `android/` as the MIT
 reference, attribution kept), the Enhanced 3D and HD text validated on
 an Android GPU, touch through the existing input layer.
 
+### M8 — Android, the launcher in the APK (the product's own first screen, landed 2026-12-09: the same launcher + payload system, the payload and the source directly integrated in the one download, Android in the RecompLauncher zips)
+
+The owner's call after the first device install: the template APK
+starts (the M7 fix-up's empty surface) and explains itself over USB —
+and the USB step is the PC-shaped hole in the product. M8 closes it
+the way the desktop is closed: the same launcher + payload system, the
+player picking the ROM and the workspace folder **on the phone**. One
+download, the whole product — the launcher, the payload, and the
+source the contract ships, all integrated in the APK.
+
+**Shipped** (each the CI android job and the local suites prove, no
+ROM in any of it, as everywhere here):
+
+- **The launcher** (android/.../LauncherActivity.java): the app's own
+  first screen. Choose the ROM (the system picker, .nds or a .zip with
+  one inside — the same rule the desktop's BUILD scripts hold), choose
+  the workspace folder (the app's own external dirs per mounted volume
+  plus the internal one — the folders the game's files can live in as
+  plain paths, which is what the runtime's I/O is; the choice persists,
+  the free space is shown, USB still reaches them all), then Prepare
+  and Play. DQIXActivity (the SDL2 game) is launched by the launcher,
+  not the home screen; its empty-folder message re-aims at the
+  launcher first (exe_main.c).
+- **The prepare, on the device** (runtime/rom_extract.c +
+  runtime/android_launcher.c): the payload's own extractor — the C
+  port of tools/extract_rom.py, **byte for byte** (tests/packaging/
+  test_rom_extract.py: a synthetic ROM, built by the test from the
+  public NDS format — never a real one — through both extractors, the
+  trees compared file for file, byte for byte), with the header check
+  of tools/check-rom.py (the game named in the launcher, YDQE/YDQP
+  known, YDQJ warned, unknown codes passed as the legacy script did).
+  A folder a phone prepares is the desktop build's own game folder —
+  and a malformed ROM fails with one human line, never a crash.
+- **The game runs with no compiled generated code.** The template's
+  empty tables were an M7 packaging fact; dispatch.c always fell to
+  the interpreter for any address outside them, so the all-interpreted
+  game runs by construction. The one thing it could not do was pass
+  time: generated code feeds each instruction's cycle estimate to
+  g_cyc/g_cyc7 and hands the budget over at function entries and loop
+  heads (RECOMP_CYC/RECOMP_ENTER/RECOMP_LOOP), and interpreted code
+  did neither — an all-interpreted game waits on its first VBlank
+  forever. interp.c now feeds the same estimate (the same classes:
+  data-processing 1, loads 2, ldm/stm 1 + 1 per register, multiplies
+  3, control transfers +2) into the same counters, per CPU, and
+  hands the budget over between instructions (tests/interp: the exact
+  totals pinned — the loop's 1024, the failed conditional's counted
+  cycle, both CPUs' horizons, 512 and the ARM7's 2048). The desktop's
+  own anti-piracy functions ride the same counter now — a strictly
+  more faithful estimate, their cycles were simply missing before.
+- **The source, directly integrated in the APK** (make
+  android-source: git archive of HEAD under `source/`, the same
+  tracked tree the source archive ships): the two-download contract,
+  one download on Android — the launcher's "Export the source"
+  writes it into the workspace, the layout the desktop launcher
+  searches beside itself. CI builds it into every APK and asserts it
+  is there (unzip -l on the artifact); a local build without it gets
+  an honest message, not a broken button.
+- **Android in the RecompLauncher zips** (tools/make-release.py
+  --apk): DQIX-Enhanced-\<version\>-Android-arm64.zip — the APK (named
+  for the family), ANDROID.txt (the five-step install), and
+  recomplauncher.json, the same manifest beside it. The release
+  workflow builds the APK at the tag — the same recipe the android CI
+  job proves on every push, SDL2 from source, the strict payload
+  link, the source asset, gradle — because the APK is a build output,
+  and what the zips carry is what the tag's own tree builds
+  (tests/packaging/test_android_launcher.py: the zip's exact shape,
+  and no ROM or game code in it).
+
+**Blocked, with their named unblocks** (docs/REVIEW.md's M8 section):
+
+- **The interpreter's speed on a device.** The all-interpreted game
+  is correct by construction (the interpreter was always the
+  fallback; the semantics suite runs whole programs through it against
+  native-compiled results), and now it passes time — but whether a
+  phone plays it at full speed is the device's own number. The
+  full-speed path stays open beside it: build the payload from the
+  ROM on the PC (make android ROM=...) and install your own APK over
+  the launcher's — the same workspace, the same saves. Unblock: one
+  boot-to-title with the frame rate read on the owner's device.
+- **The launcher's own hardware pass.** Pick the ROM, pick the
+  workspace, prepare, play, a save round-trip — the whole flow on a
+  real phone. Unblock: the same device pass.
+
+The old plan row follows: the Android job in CI green; the release
+published — or the relay gate carrying a dated owner task.
+
 ## Struck: already covered here (not ported)
 
 | Feature | There | Here | Reason (2026-12-08, M1) |

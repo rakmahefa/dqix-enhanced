@@ -60,7 +60,7 @@ void cpu_unhandled(Cpu* c, uint32_t a, uint32_t w) { (void)c; fprintf(stderr, "u
 void cpu_exception_return(Cpu* c, uint32_t a) { (void)c; (void)a; exit(4); }
 int overlay_is_loaded(int id) { (void)id; return 0; }
 uint32_t g_call_budget = 1u << 30, g_loop_budget = 1u << 30;
-void recomp_budget_expired(Cpu* c) { (void)c; g_call_budget = 1u << 30; }
+void recomp_budget_expired(Cpu* c) { (void)c; g_call_budget = 1u << 30; g_cyc = 0; }
 void recomp_loop_expired(Cpu* c) { (void)c; g_loop_budget = 1u << 30; }
 void dispatch_call(Cpu* c, uint32_t t, uint32_t from) {
     for (unsigned i = 0; i < g_recomp_func_count; i++)
@@ -126,6 +126,10 @@ static const Bus g_bus = { mem_read8, mem_read16, mem_read32, mem_write8, mem_wr
 Core g_c9 = { 0, "ARM9", &g_arm9, &g_bus };
 Core g_c7 = { 1, "ARM7", &g_arm7, &g_bus };
 int g_log_level = 0;
+/* the interpreter's other counter (M8): the head defines g_cyc and the
+ * budget hand-over; interpreted instructions feed g_cyc themselves
+ * since M8, and the ARM7's counter is this suite's to carry */
+uint32_t g_cyc7;
 void rt_log(int l, const char* f, ...) { (void)l; (void)f; }
 _Noreturn void rt_fatal(const char* f, ...) { fprintf(stderr, "fatal: %s\n", f); exit(6); }
 const RecompFunc* dispatch_find(Core* k, uint32_t a) { (void)k; (void)a; return NULL; }

@@ -826,3 +826,44 @@ itself on an empty launch) plus the player's own `make android
 ROM=...` build staged into the same slot — no game code in any
 distributed file, the generated arm64 C built on the player's own PC
 from their own ROM, exactly as the desktop product does it.
+
+## The port plan's M8 — Android, the launcher in the APK
+
+The owner's first device install settled the shape of it: the template
+starts and explains itself over USB — and the USB step is the
+PC-shaped hole. M8's launcher closes it on the phone itself: pick the
+ROM, pick the workspace, prepare, play, the payload and the source
+integrated in the one download. The records are docs/PORTS.md's M8
+section; the two things not yet verified are here, with their unblocks:
+
+- **The interpreter's speed on a device.** The all-interpreted game is
+  the M8 launcher's own path: the runtime's interpreter was always the
+  universal fallback (dispatch.c sends every address outside the
+  recompiled tables to it), and since M8 it passes emulated time the
+  way the generated code does (interp.c: the per-instruction cycle
+  estimate into g_cyc/g_cyc7, the budget handed over between
+  instructions — tests/interp pins the exact totals; the semantics
+  suite runs whole programs through the interpreter against
+  native-compiled results on every push). Correct, yes; full speed,
+  the device's own number to take. Unlock: one boot-to-title on the
+  owner's phone with the frame rate read — and if the number is not
+  enough, the PC-built payload path (make android ROM=...) stays open
+  beside it, the same workspace and the same saves.
+- **The launcher's own hardware pass.** Choose the ROM through the
+  system picker, choose the workspace folder among the app's own
+  volumes, prepare (the on-device extraction — proven byte-identical
+  to the build's own Python extractor on a synthetic ROM, but never
+  yet on a real cartridge dump), play, and a save round-trip against
+  the Linux payload's. Unlock: the same device pass, an
+  install-over-update kept (the saves survive it) as one of the
+  checks.
+- **The desktop's timing delta.** interp.c now counts cycles for the
+  desktop's own interpreted functions too (the six anti-piracy ones,
+  overlay 29) — a strictly more faithful estimate, those cycles were
+  simply missing before — but the CPI calibration (CPI_DEFAULT 31,
+  calibrated so the frame-by-frame progress matches a reference DS
+  emulator) was taken without them. The replay fingerprint and the
+  golden capture on a GL machine with a ROM are the standing gate's
+  own checks, and they re-run with this change on them. Unlock: the
+  owner's next golden-capture run (the standing rule: blocked with the
+  hardware, never skipped).

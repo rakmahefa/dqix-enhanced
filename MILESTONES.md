@@ -84,7 +84,7 @@ newer than v36.5 was merged at cycle-2 close. M1 is closed (skip intros,
 all six marks); M2 is closed (three ports shipped, four re-classed with
 dated reasons); M3 is closed (three ports shipped — battle multipliers,
 zoom indoors, billboard quads — six re-classed with the blockers the
-wave's dive found, docs/PORTS.md); M4 is closed (camera zoom shipped with all six marks on the fork's own three seams — the M-class port; camera rotation re-classed on the clamp branches, analog movement struck as already covered); M5 is closed (fast forward's cap and 60 FPS Accurate shipped — the frame-locked guest clock answered their whole runner half by construction; the Fast mode, the sound catchup and the 2D half-rate struck with dated reasons; the carried M4.3 row closed); M6 is closed (the exact battle-HUD read, UI size's 3D half and the language hot-switch shipped with all six marks, each arbitrated against this fork's own mechanisms — the layouts, HD text, the fork's own firmware; the strike record final: mouse menus, touch buttons and the virtual stylus with M7's input layer, the netplay relay this fork's own, the JP half off its region set; the camp menu, the actions' names and the title reload re-classed with their named unblocks; no `?` cell left in the matrix). M7 is closed (the payload builds for aarch64 — the NDK clang, the fork's own aarch64 coroutine switch where bionic has none, proven under qemu in CI — and the Gradle APK assembles, the APK template joining the product archives with no game code in any of it; the Enhanced-on-Android-GPU pass and the hardware end-to-end blocked with their named unblocks, the touch buttons and the virtual stylus decided against for the pass). M8, the CI and distribution close, is next.
+wave's dive found, docs/PORTS.md); M4 is closed (camera zoom shipped with all six marks on the fork's own three seams — the M-class port; camera rotation re-classed on the clamp branches, analog movement struck as already covered); M5 is closed (fast forward's cap and 60 FPS Accurate shipped — the frame-locked guest clock answered their whole runner half by construction; the Fast mode, the sound catchup and the 2D half-rate struck with dated reasons; the carried M4.3 row closed); M6 is closed (the exact battle-HUD read, UI size's 3D half and the language hot-switch shipped with all six marks, each arbitrated against this fork's own mechanisms — the layouts, HD text, the fork's own firmware; the strike record final: mouse menus, touch buttons and the virtual stylus with M7's input layer, the netplay relay this fork's own, the JP half off its region set; the camp menu, the actions' names and the title reload re-classed with their named unblocks; no `?` cell left in the matrix). M7 is closed (the payload builds for aarch64 — the NDK clang, the fork's own aarch64 coroutine switch where bionic has none, proven under qemu in CI — and the Gradle APK assembles, the APK template joining the product archives with no game code in any of it; the owner's first device install caught the template dying inside its own load, and the sixth fix-up's empty game surface closed it — the template starts and explains itself now; the Enhanced-on-Android-GPU pass and the hardware end-to-end blocked with their named unblocks, the touch buttons and the virtual stylus decided against for the pass). M8 is open — widened by the owner's call to the launcher itself: the same launcher + payload system on the phone, the payload and the source directly integrated in the one APK, and Android in the RecompLauncher zips.
 
 ### The fork's own layer, carried into the plan
 
@@ -335,8 +335,27 @@ controls.
 
 ## M8 — CI and distribution close
 
-**Goal:** publish right, on evidence; everything green.
+**Goal:** publish right, on evidence; everything green — and, the
+owner's call after the first device install, the launcher + payload
+system on Android itself: the same product, one download, the player
+picking the ROM and the workspace folder on the phone.
 
+- [ ] **The launcher in the APK** — the same launcher + payload system
+      the desktop ships, directly integrated: LauncherActivity (the
+      app's first screen: choose the ROM, choose the workspace folder,
+      prepare, play, export the source), the on-device extractor
+      (runtime/rom_extract.c, the C port of tools/extract_rom.py held
+      byte-identical by a synthetic-ROM test — never a real one), the
+      game running through the interpreter with its own timing
+      (runtime/interp.c, the estimate the generated code always fed
+      the same counters), the source riding in the APK (make
+      android-source). Blocked only on the hardware pass: the
+      interpreter's speed and the flow itself on the owner's device
+      (docs/REVIEW.md's M8 rows).
+- [ ] **Android in the RecompLauncher zips** — make-release.py --apk:
+      DQIX-Enhanced-\<version\>-Android-arm64.zip (the APK built at the
+      tag, ANDROID.txt, recomplauncher.json), the two-download contract
+      grown one platform more — one download on Android.
 - [ ] **The Android job in CI** — green on `dev` and `upstream-dev`.
 - [ ] **The release published** — or the relay gate carrying a dated owner
       task: the fork's worker deployed, `DQIX_RELAY_URL` set, then

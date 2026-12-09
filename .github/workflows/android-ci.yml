@@ -1,4 +1,5 @@
-# android-ci.yml — the Android platform job (the port plan's M7).
+# android-ci.yml — the Android platform job (the port plan's M7, the
+# launcher since M8).
 #
 # No ROM in CI, as everywhere else in this fork (the first
 # non-negotiable): this job proves the Android surface itself —
@@ -19,8 +20,13 @@
 #      the runtime imports, so the template starts and explains itself
 #      on a device instead of dying inside its own load; the owner's
 #      first install caught that one) and the link strict, so a payload
-#      that cannot load fails here, never on a phone;
+#      that cannot load fails here, never on a phone. The launcher's
+#      prepare step rides in the same payload (runtime/rom_extract.c +
+#      runtime/android_launcher.c, the M8 launcher's JNI surface);
 #   5. the APK assembles (android/, after DQ9Recompiled's project):
+#      the launcher first (LauncherActivity: the player picks the ROM
+#      and the workspace on the phone), the source asset in it (make
+#      android-source — the two-download contract, one download), and
 #      the packaging proof, uploaded as the artifact.
 #
 # The GPU validation (Enhanced 3D + HD text on an Android GPU) and the
@@ -156,13 +162,23 @@ jobs:
           cp -f "$SDL2/lib/libSDL2.so" "$OUT/libSDL2.so"
           ls -lh "$OUT"
 
+      - name: The source asset (the APK carries the source)
+        run: |
+          set -euo pipefail
+          make android-source
+          ls -lh android/app/src/main/assets/source.zip
+
       - name: Assemble the APK (the Gradle project)
         run: |
           set -euo pipefail
           cd android
           gradle assembleRelease --no-daemon \
             -PsdlJavaDir="$(cd .. && pwd)/build/sdl2-android/src/android-project/app/src/main/java"
-          find app/build/outputs/apk -name '*.apk' -exec ls -lh {} \;
+          APK=$(find app/build/outputs/apk -name '*.apk' | head -1)
+          test -n "$APK" && ls -lh "$APK"
+          # the launcher's "Export the source" rides in (the release
+          # APK's shape: what CI assembles is what the zips carry)
+          unzip -l "$APK" | grep -q 'assets/source.zip' || { echo "the source asset is missing from the APK"; exit 1; }
 
       - name: Upload the APK
         uses: actions/upload-artifact@v4

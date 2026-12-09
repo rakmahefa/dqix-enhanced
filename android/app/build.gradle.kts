@@ -3,20 +3,25 @@ plugins {
 }
 
 /*
- * The port plan's M7: the Gradle launcher APK, after DQ9Recompiled's
- * android/ project (birabittoh, MIT — the NOTICE beside this file
- * carries the attribution). This Gradle project does NOT drive CMake or
- * the recompiler: the payload (libdqix.so, holding SDL_main) is built
- * separately — on the player's PC, from their own ROM, because this
- * fork distributes no game code ever (MILESTONES.md's first
- * non-negotiable):
+ * The port plan's M7, the launcher M8: the Gradle launcher APK, after
+ * DQ9Recompiled's android/ project (birabittoh, MIT — the NOTICE beside
+ * this file carries the attribution). This Gradle project does NOT
+ * drive CMake or the recompiler: the payload (libdqix.so, holding
+ * SDL_main) is built separately — the template by CI, a player's own
+ * full-speed one from their own ROM on their PC (this fork distributes
+ * no game code ever, MILESTONES.md's first non-negotiable):
  *
  *     make android-sdl2          # SDL2 for arm64, the NDK (once)
  *     make android ROM=...       # the payload, staged into jniLibs
+ *     make android-source        # the source asset (the launcher's Export)
  *     gradle assembleRelease     # this project, into the installable APK
  *
- * Without a payload staged, the APK still assembles (CI does exactly
- * that, with the stub under android/stub), so the packaging is provable
+ * The launcher (LauncherActivity, M8) is the app's first screen: the
+ * player picks their ROM and the workspace folder on the phone, the
+ * app prepares the game folder itself, and the game runs through the
+ * runtime's interpreter — no PC needed for the template flow. The APK
+ * assembles without a payload staged too (CI does exactly that, with
+ * the empty game surface riding in), so the packaging is provable
  * without a ROM. See android/README.md for the whole flow.
  */
 

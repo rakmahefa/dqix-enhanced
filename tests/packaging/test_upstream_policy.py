@@ -81,6 +81,7 @@ class UpstreamPolicyTests(unittest.TestCase):
             [
                 ".github/workflows/linux-release.yml",
                 ".github/workflows/macos-ci.yml",
+                ".github/workflows/recomplauncher-zips.yml",
                 ".gitignore",
                 "Makefile",
                 "README.md",
@@ -91,7 +92,9 @@ class UpstreamPolicyTests(unittest.TestCase):
                 "runtime/mod_cheats.c",
                 "runtime/relay.c",
                 "runtime/relay_url.h",
+                "tests/semantics/run.py",
                 "tools/launcher/package.py",
+                "tools/make-release.py",
                 "wrap.txt",
             ],
             "the set of files this fork edits upstream-side changed; update docs/OWNERSHIP.md and the policy",

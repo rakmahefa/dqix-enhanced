@@ -247,6 +247,16 @@ android: recompile-arm9 recompile-arm7
 		|| cp -f "$(SDL2_ANDROID)/lib/arm64-v8a/libSDL2.so" "$(ANDROID_OUT)/libSDL2.so"
 	@echo "== Android payload: $(ANDROID_OUT)/libdqix.so with libSDL2.so beside it"
 
+# The source in the APK (the port plan's M8): the same tracked tree the
+# source archive ships (payload.py --source-out's set), one zip in the
+# Gradle project's assets, where the launcher's "Export the source"
+# writes it into the workspace - the two-download contract, one
+# download on Android. Deterministic (git archive of HEAD) and never in
+# git: it is a build output, like build/ itself.
+android-source:
+	git archive --format=zip --prefix=source/ -o android/app/src/main/assets/source.zip HEAD
+	@echo "== The source asset: android/app/src/main/assets/source.zip"
+
 test:
 	$(PYTHON) "$(ROOT)/tools/options_model.py"
 	$(PYTHON) "$(ROOT)/tools/ownership.py"

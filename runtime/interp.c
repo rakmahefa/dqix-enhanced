@@ -1,6 +1,9 @@
 /* ARMv5TE interpreter (ARM + Thumb) for code that isn't recompiled: code the
  * game decrypts or writes at run time (DQIX's anti-piracy in overlay 29 is
- * encrypted in the ROM and decrypted in place before it runs).
+ * encrypted in the ROM and decrypted in place before it runs) — and, on
+ * Android (the port plan's M8), the whole game: the launcher's payload
+ * carries the runtime with the template's empty tables, so every address
+ * falls here.
  *
  * interp_call() runs from `target` until control comes back to the return
  * address that was in lr on entry. Whenever interpreted code reaches the
@@ -11,6 +14,65 @@
 
 /* from dispatch.c */
 const RecompFunc* dispatch_find(Core* k, uint32_t addr);
+extern uint32_t g_cyc7;
+
+/* The interpreter's time (M8): generated code adds each instruction's
+ * estimated cycles (RECOMP_CYC, cpu.h) and hands the built-up budget to
+ * the runtime at function entries and loop heads (RECOMP_ENTER/LOOP),
+ * and interpreted code used to do neither — a few anti-piracy functions
+ * could ride that, an all-interpreted game cannot: it would wait on its
+ * first VBlank forever, the interrupts never having a chance to fire.
+ * So the interpreter feeds the same estimate into the same counters —
+ * the classes are recomp/build.py's insn_cycles (data-processing 1;
+ * loads 2; load/store multiple 1 + 1 per register; multiplies 3; a
+ * taken control transfer refills the pipeline: +2), simplified where
+ * the encoding makes the exact mnemonic expensive — and checks the
+ * budget once per instruction, between instructions being at least as
+ * fine as the generated code's entries and loop heads. The ARM7 runs
+ * on its own counter and its own horizon (g_cyc7; arm7.py redefines
+ * CYC_SYNC to 2048 before cpu.h, and this rides the same numbers). */
+#define INTERP_CYC_SYNC7 2048u
+
+static uint32_t popcount16(uint32_t v) {
+    v = (v & 0x5555u) + ((v >> 1) & 0x5555u);
+    v = (v & 0x3333u) + ((v >> 2) & 0x3333u);
+    v = (v & 0x0F0Fu) + ((v >> 4) & 0x0F0Fu);
+    return (v + (v >> 8)) & 0xFF;
+}
+
+static uint32_t interp_cost_arm(uint32_t w) {
+    uint32_t op = (w >> 25) & 7, c;
+    if (op == 4)                                          /* ldm/stm */
+        c = 1 + popcount16(w & 0xFFFFu);
+    else if (op == 0 && (w & 0x0FFFFFF0u) == 0x00000090u)  /* mul/mla (and friends) */
+        c = 3;
+    else if (op == 2 || op == 3)                           /* single load/store */
+        c = ((w >> 20) & 1) ? 2 : 1;                       /* ldr 2, str 1 */
+    else if (op == 5)                                      /* b/bl */
+        c = 3;
+    else if ((w & 0x0FFFFFF0u) == 0x012FFF10u)             /* bx/blx reg */
+        c = 3;
+    else
+        c = 1;
+    if (op == 4 && (w & 0x8000u)) c += 2;                  /* ldm {pc}: a return */
+    return c;
+}
+
+static uint32_t interp_cost_thumb(uint32_t w) {
+    uint32_t c;
+    if ((w >> 12) >= 0xD || (w >> 8) == 0x47)              /* b, swi, bl halves; bx/blx reg */
+        c = 3;
+    else if ((w & 0xF600u) == 0xB400u)                      /* push/pop (bit 11 either) */
+        c = 1 + popcount16(w & 0xFFu) + ((w >> 8) & 1);
+    else if ((w >> 12) == 6 || (w >> 11) == 0x0B || (w >> 11) == 0x0E) /* ldr imm/reg; ldrh/ldrsh */
+        c = 2;
+    else
+        c = 1;
+    return c;
+}
+
+static uint32_t* interp_cyc(Core* k) { return k->id == 0 ? &g_cyc : &g_cyc7; }
+static uint32_t interp_sync_at(Core* k) { return k->id == 0 ? CYC_SYNC : INTERP_CYC_SYNC7; }
 
 typedef struct { Core* k; Cpu* c; const Bus* b; uint32_t pc; int thumb; uint32_t cur; } St;
 
@@ -109,6 +171,7 @@ static int step_arm(St* s, uint32_t exit_lr) {
     uint32_t cond = w >> 28;
     s->cur = a;
     s->pc = a + 4;
+    *interp_cyc(s->k) += interp_cost_arm(w);                /* the instruction's time, even when its condition fails */
     if (cond == 0xF) {
         if (((w >> 25) & 7) == 5) {                                   /* blx imm */
             uint32_t t = a + 8 + (sx(w & 0xFFFFFF, 24) << 2) + (((w >> 24) & 1) << 1);
@@ -303,6 +366,7 @@ static int step_arm(St* s, uint32_t exit_lr) {
 static int step_thumb(St* s, uint32_t exit_lr) {
     Cpu* c = s->c; const Bus* b = s->b;
     uint32_t a = s->pc, w = b->r16(a), pc = a + 4;
+    *interp_cyc(s->k) += interp_cost_thumb(w);
     s->cur = a;
     s->pc = a + 2;
     uint32_t top5 = w >> 11;
@@ -455,5 +519,7 @@ void interp_call(Core* k, uint32_t target) {
         g_interp_steps++;
         if (s.thumb ? step_thumb(&s, exit_lr) : step_arm(&s, exit_lr)) return;
         if (s.pc == exit_lr) return;
+        if (*interp_cyc(k) >= interp_sync_at(k))            /* the budget the generated code checks at its entries and loop heads */
+            recomp_budget_expired(s.c);
     }
 }

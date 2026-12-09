@@ -1,92 +1,124 @@
-# The Android port (the port plan's M7)
+# The Android port (the port plan's M7, the launcher M8)
 
-The product on Android: the same game — the same generated code, the same
-runtime, the SDL2 frontend — as an arm64 shared library an SDL2 activity
-calls, packaged into an installable APK. The Enhanced mode needs the
-GPU validation pass (below); Classic runs by construction.
+The product on Android: the same game — the same runtime, the same SDL2
+frontend — as one APK that is the whole product: the launcher, the
+payload, and the source, all integrated. The player picks their ROM and
+the workspace folder **on the phone**, the app prepares the game folder
+itself, and the game runs. No PC, no USB push, no game code in the
+download (the plan's first non-negotiable, kept: your own cartridge
+dump becomes the game on your own device).
 
-**This fork distributes no game code, ever** (the plan's first
-non-negotiable): the APK template is public, the payload is built on
-your own PC from your own ROM, and the two never meet in a download.
+## Play it (your phone, your ROM)
 
-## Build it (your PC, your ROM)
+1. Install the APK (allow "unknown sources" for your browser or file
+   app when asked).
+2. Open **DQIX Enhanced** — the launcher is the app's own first screen.
+3. **Choose the ROM**: your own Dragon Quest IX dump (.nds, or a .zip
+   with one inside) — the USA (YDQE) or European (YDQP) version.
+4. **Choose the workspace folder**: the app offers the folders its
+   files can live in as plain paths (its own external dir on each
+   mounted volume — the one over-USB reachable — plus the internal
+   one). The saves, the settings and everything else the game writes
+   live there; the choice persists.
+5. **Prepare the game folder**, then **Play**.
 
-Once, the toolchain: the [Android NDK](https://developer.android.com/ndk)
-(any r26+), CMake, and a JDK 17 + Gradle 8.7+ for the APK.
+The prepare step is the payload's own extractor (runtime/rom_extract.c,
+the C port of the build's `tools/extract_rom.py`, held byte-identical
+to it by a test), so the folder your phone prepares is the desktop
+build's own game folder: a save from the Linux payload works here and
+back, over USB or not.
+
+The game runs through the runtime's own interpreter this way (the
+template's tables are empty — no game code in the download — and the
+interpreter is the runtime's fallback for any address outside them).
+Whether your phone plays it at full speed is the device's own number
+(docs/REVIEW.md's M8 row); the full-speed recompiled game is the PC path
+below, installing over this one with the same workspace and the same
+saves.
+
+**Export the source** (the launcher's button) writes the source the
+contract ships into the workspace (`source/`, the same tracked tree the
+source archive carries — the two-download contract, one download on
+Android).
+
+## The other two paths (kept open)
+
+**Over USB** — the workspace folders are the app's own external dirs
+(`Android/data/com.rakmahefa.dqix/files/...`), reachable over MTP: put
+`data/dqix.nds` and `data/code` (from any desktop build) into the
+workspace the launcher chose, and the launcher sees them as prepared.
+
+**The full-speed APK, built on your PC** — the recompiled game at the
+desktop's own speed:
 
 ```sh
 make android-sdl2              # SDL2 for arm64, the NDK (downloaded, built, installed)
 make android ROM=path/to/dq9.nds   # the payload: libdqix.so, staged into the APK's jniLibs
+make android-source            # the source asset (the launcher's Export button)
 cd android && gradle assembleRelease   # the installable APK
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
-Then put the game's folder on the device, over USB (MTP), under
-`Android/data/com.rakmahefa.dqix/files/`:
-
-```
-data/dqix.nds     your ROM (any region; the USA build is the default)
-data/code/        the extracted code (make android builds it beside the payload)
-```
-
-The saves, settings.ini and everything else the game writes live beside
-them, in the same folder — the same files the Linux payload writes, the
-same formats, so a save from either side works on the other.
-
-- No ROM in any artifact, ever: the APK carries the runtime and SDL2;
-  the game's own code is only ever in a payload you built yourself.
-- The signature: create `android/keystore/sideload.jks` (the recipe is in
-  `app/build.gradle.kts`) so an update installs over the old copy and the
-  saves stay; without it, debug signing makes every build a different
-  signer.
+- No ROM in any artifact, ever: the APK template is public, the game's
+  own code is only ever in a payload built yourself — and the launcher
+  runs either way (a prepared workspace is a prepared workspace).
+- The signature: create `android/keystore/sideload.jks` (the recipe is
+  in `app/build.gradle.kts`) so an update installs over the old copy
+  and the saves stay; without it, debug signing makes every build a
+  different signer.
 
 ## The touch and the controls
 
 Touch is the stylus, one finger: SDL2 delivers it as the mouse, the
 game's existing input layer feeds it as the DS's own touch, and the
 stick-walk (a stylus drag at the field's middle, `walk_any_direction`)
-works the same way. A gamepad works without any touch at all — the D-pad
-walks, the buttons press, the menus open (Select + Start or the guide
-button): SDL2's controller layer, the game's own mappings. The in-game
-menu (the one the desktop uses without a menu bar) is the menu on
-Android.
+works the same way. A gamepad works without any touch at all — the
+D-pad walks, the buttons press, the menus open (Select + Start or the
+guide button): SDL2's controller layer, the game's own mappings. The
+in-game menu (the one the desktop uses without a menu bar) is the menu
+on Android.
 
 ## The state of it (what works, what waits)
 
 What is verified: the whole runtime compiles for aarch64 with the NDK
 and links into a `libdqix.so` that loads (CI, the android job — the
-link strict, `--no-undefined`, the empty game surface
-`runtime/stub_game.c` riding in: no ROM in CI, so both CPUs' function
-tables are empty and the template APK starts on a device, showing its
-own empty-folder message instead of dying inside its own load — the
-owner's first device install caught that exact death, a dlopen that
-could not locate `g_recomp_func_count`, before the surface existed);
-the coroutine switch that carries the game's threads (runtime/coro.h —
-bionic has no `makecontext`, so aarch64 has its own; proven by
-tests/coro under qemu, the same shape the game's scheduling runs on);
-the APK assembles (CI, the packaging template, its payload loadable
-by construction).
+link strict, `--no-undefined`, the empty game surface riding in: no
+ROM in CI, so both CPUs' function tables are empty and the template
+APK starts on a device, showing its own message instead of dying
+inside its own load — the owner's first device install caught that
+exact death before the surface existed); the coroutine switch that
+carries the game's threads (runtime/coro.h — bionic has no
+`makecontext`, so aarch64 has its own; proven by tests/coro under
+qemu); the on-device extractor byte-identical to the build's own
+(tests/packaging/test_rom_extract.py, a synthetic ROM — never a real
+one); the interpreter's timing (tests/interp: the exact totals, both
+CPUs' counters and horizons); the launcher's own surface and the
+Android zip's contract (tests/packaging/test_android_launcher.py); the
+APK assembles with the source asset in it (CI, asserted on the
+artifact).
 
-What is blocked, each with its unblock (docs/REVIEW.md's M7 section):
-the **Enhanced 3D + HD text on an Android GPU** — the renderer is
-desktop GLSL 330 core; Android speaks GLES 3.x, and that pass (the
-version, the precision qualifiers, the context attributes) is written
-against a real device, not blind. The first Android pass runs Classic
-(the GL context fails, the game falls back to its own software
-renderer, exactly as on a desktop without GL). The unblock: an Adreno
-6xx / Mali-G7x class device, GLES 3.1+, the shaders moved to ES and
-the capture compared. The **end-to-end on hardware**: the same device
-pass (an emulator without KVM — the CI runners — crawls; the limits
-are recorded rather than pretended away). The on-screen touch buttons
-and the virtual stylus: decided against for this pass — the stylus and
-the gamepad cover the controls, and a button layer would need the
-per-device layout work only a real device can verify (the M6 strike
-record's decision, dated).
+What is blocked, each with its unblock (docs/REVIEW.md's M7 and M8
+sections): the **Enhanced 3D + HD text on an Android GPU** — the
+renderer is desktop GLSL 330 core; Android speaks GLES 3.x, and that
+pass (the version, the precision qualifiers, the context attributes)
+is written against a real device, not blind. The first Android pass
+runs Classic (the GL context fails, the game falls back to its own
+software renderer, exactly as on a desktop without GL). The unblock:
+an Adreno 6xx / Mali-G7x class device, GLES 3.1+, the shaders moved
+to ES and the capture compared. The **end-to-end on hardware** — the
+launcher's own flow (pick the ROM, pick the workspace, prepare, play,
+a save round-trip) and the interpreter's speed on the device: the same
+device pass, the frame rate read, the limits recorded rather than
+pretended. The on-screen touch buttons and the virtual stylus:
+decided against for this pass — the stylus and the gamepad cover the
+controls, and a button layer would need the per-device layout work
+only a real device can verify (the M6 strike record's decision, dated).
 
 ## Attribution
 
 `android/` is after DQ9Recompiled's own android project
 (birabittoh, MIT — NOTICE beside this file), with the fork's own
-package, SDL2 in place of SDL3, the versioning and signing recipe, and
-the no-ROM payload flow that is this fork's rule. SDL2 is zlib-licensed
-and built from its own source by `make android-sdl2`.
+package, SDL2 in place of SDL3, the versioning and signing recipe, the
+launcher (the port plan's M8), and the no-ROM payload flow that is
+this fork's rule. SDL2 is zlib-licensed and built from its own source
+by `make android-sdl2`.

@@ -4,6 +4,14 @@
 # no game code, no programs). RecompLauncher installs the newest release that
 # has one and builds the game on the player's PC from their own ROM.
 #
+# Android joins the family (the port plan's M8): the same script's
+# --apk adds DQIX-Enhanced-<version>-Android-arm64.zip — the launcher APK
+# (the product there: the launcher, the payload and the source integrated
+# in one download) built here, at the tag, the same recipe the Android CI
+# job proves on every push. The APK is a build output, so the release
+# reproduces it rather than shipping a cached artifact: what the zips
+# carry is what the tag's own tree builds.
+#
 # Nightlies are skipped (pre-releases, or "nightly" in the version), so
 # launcher players only ever get stable versions.
 name: RecompLauncher zips
@@ -16,15 +24,91 @@ jobs:
   zips:
     if: ${{ !github.event.release.prerelease && !contains(github.event.release.tag_name, 'nightly') }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.release.tag_name }}
-      - name: Make the zips
-        run: python3 tools/make-release.py out
+
+      - name: Set up JDK 17 (the APK)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 8.11 (the APK)
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Install the host tools (cmake, for SDL2)
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y cmake
+
+      - name: Locate the NDK (or install one)
+        run: |
+          set -euo pipefail
+          if [[ -n "${ANDROID_HOME:-}" && -d "${ANDROID_HOME}/ndk" ]] && ls "${ANDROID_HOME}"/ndk/* >/dev/null 2>&1; then
+            NDK="$(ls -d "${ANDROID_HOME}"/ndk/* | sort -V | tail -1)"
+          else
+            SDKMANAGER="$(ls "${ANDROID_HOME}"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)"
+            yes | "$SDKMANAGER" --install "ndk;27.1.12297029" > /dev/null
+            NDK="${ANDROID_HOME}/ndk/27.1.12297029"
+          fi
+          echo "ANDROID_NDK_HOME=$NDK" >> "$GITHUB_ENV"
+          echo "NDK: $NDK"
+
+      - name: Build SDL2 for arm64 (the NDK)
+        run: make android-sdl2 ANDROID_NDK_HOME="$ANDROID_NDK_HOME" JOBS=$(nproc)
+
+      - name: Link the payload (libdqix.so, the loadable template shape)
+        run: |
+          set -euo pipefail
+          CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang"
+          SDL2="$(pwd)/build/sdl2-android/prefix"
+          OUT=android/app/jniLibs/arm64-v8a
+          mkdir -p "$OUT" build/android/obj
+          # the android job's own recipe: the whole runtime (the empty
+          # game surface riding in, stub_game.c among the ls below), the
+          # strict link (--no-undefined: an unloadable payload fails
+          # here, never on a phone), the tables and a named chain
+          # advance asserted defined
+          objs=$(ls runtime/*.c | grep -v -E 'stub_runtime|frontend_none' | sed 's#runtime/\(.*\)\.c#build/android/obj/rt/\1.o#')
+          objs="$objs $(ls third_party/libslirp/src/*.c | sed 's#third_party/libslirp/\(.*\)\.c#build/android/obj/slirp/\1.o#') build/android/obj/slirp/glib/glib.o"
+          make -j"$(nproc)" -f build.mk OBJ=build/android/obj FRONTEND=sdl GEN=build/recomp PIC=-fPIC \
+            ANDROID=1 DEFS=-DRECOMP_TRACE CC="$CC" \
+            SDL_CFLAGS="-I$SDL2/include/SDL2" SDL_LIBS="-L$SDL2/lib -lSDL2 -llog" \
+            $objs
+          "$CC" -shared -o "$OUT/libdqix.so" $objs \
+            -L"$SDL2/lib" -lSDL2 -llog -lm -Wl,-soname,libdqix.so -Wl,--no-undefined
+          "$(dirname "$CC")/llvm-nm" -D --defined-only "$OUT/libdqix.so" | awk '{print $NF}' > /tmp/payload-syms
+          for s in g_recomp_funcs g_recomp_func_count g_recomp7_funcs g_recomp7_func_count wrap_memcpy_orig; do
+            grep -qx "$s" /tmp/payload-syms || { echo "the empty game surface is missing $s"; exit 1; }
+          done
+          cp -f "$SDL2/lib/libSDL2.so" "$OUT/libSDL2.so"
+
+      - name: The source asset (the APK carries the source)
+        run: make android-source
+
+      - name: Assemble the APK (the Gradle project)
+        run: |
+          set -euo pipefail
+          cd android
+          gradle assembleRelease --no-daemon \
+            -PsdlJavaDir="$(cd .. && pwd)/build/sdl2-android/src/android-project/app/src/main/java"
+          APK=$(find app/build/outputs/apk -name '*.apk' | head -1)
+          test -n "$APK" && ls -lh "$APK"
+          unzip -l "$APK" | grep -q 'assets/source.zip' || { echo "the source asset is missing from the APK"; exit 1; }
+
+      - name: Make the zips (the Android one from the APK just built)
+        run: |
+          set -euo pipefail
+          APK=$(find android/app/build/outputs/apk -name '*.apk' | head -1)
+          python3 tools/make-release.py out --apk "$APK"
+
       - name: Attach them to the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ls out/stable/DQIX-Enhanced-*-x64.zip
-          gh release upload "${{ github.event.release.tag_name }}" out/stable/DQIX-Enhanced-*-x64.zip --clobber
+          ls out/stable/DQIX-Enhanced-*-x64.zip out/stable/DQIX-Enhanced-*-Android-arm64.zip
+          gh release upload "${{ github.event.release.tag_name }}" \
+            out/stable/DQIX-Enhanced-*-x64.zip out/stable/DQIX-Enhanced-*-Android-arm64.zip --clobber
