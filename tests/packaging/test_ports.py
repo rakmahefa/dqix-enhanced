@@ -302,7 +302,7 @@ class SkipIntrosHarnessTests(unittest.TestCase):
             self.assertIn("__aarch64__", coro)                       # bionic has no makecontext
             self.assertIn("coro_aarch64_switch", coro)               # the naked switch, no drift
             self.assertIn("coro_aarch64_entry", coro)
-            self.assertIn("#elif defined(__aarch64__)", session)    # the hosted consoles ride it too
+            self.assertIn("#elif defined(__ANDROID__) && defined(__aarch64__)", session)   # the hosted consoles ride it too (Android only: macOS/Linux arm64 keep ucontext)
             self.assertIn("SDL_main", exe_main)                      # the activity's entry
             self.assertIn("SDL_AndroidGetExternalStoragePath", exe_main)   # the game's folder, over USB
         with self.subTest(mark="the Gradle launcher APK, after their project"):
