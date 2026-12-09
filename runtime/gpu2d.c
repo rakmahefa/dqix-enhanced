@@ -962,7 +962,9 @@ static void line_regs_post(int eng, int y) {
 
 double g_t2d_ms;
 #include <time.h>
-#if defined(_WIN32) && !defined(TIME_UTC)                       /* (MinGW with the old C runtime) */
+#if defined(__BIONIC__)                                          /* bionic ships timespec_get only from API 29 (TIME_UTC itself always defined): clock_gettime, the bionic docs' own answer and the runtime's clock everywhere else */
+static double ms_now2(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1e3 + t.tv_nsec / 1e6; }
+#elif defined(_WIN32) && !defined(TIME_UTC)                       /* (MinGW with the old C runtime) */
 #include <windows.h>
 static double ms_now2(void) { LARGE_INTEGER c, f; QueryPerformanceCounter(&c); QueryPerformanceFrequency(&f); return (double)c.QuadPart * 1e3 / (double)f.QuadPart; }
 #else

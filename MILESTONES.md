@@ -298,7 +298,8 @@ controls.
       desktop has) and `make android-sdl2` (SDL2 for arm64 from its own
       pinned source). The one platform gap — bionic has no
       makecontext — closed by the fork's own aarch64 switch
-      (runtime/coro.h), proven by tests/coro under qemu in CI; the
+      (runtime/coro.h + runtime/coro_aarch64.c, the one definition),
+      proven by tests/coro under qemu in CI; the
       whole runtime cross-compiles with the NDK's clang, and the hosted
       consoles' scheduler rides the same switch (session.c).
 - [x] **A Gradle launcher APK** — android/, after DQ9Recompiled's

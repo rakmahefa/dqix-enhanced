@@ -98,7 +98,10 @@ jobs:
           set -euo pipefail
           CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang"
           mkdir -p build/coro
-          "$CC" -O2 -static -Iruntime tests/coro/harness.c -o build/coro/harness-aarch64
+          # coro_aarch64.c rides beside the harness: coro.h declares the
+          # switch, the one definition is the file's (asm in the header
+          # was one definition per includer - the payload link caught it)
+          "$CC" -O2 -static -Iruntime tests/coro/harness.c runtime/coro_aarch64.c -o build/coro/harness-aarch64
           qemu-aarch64 build/coro/harness-aarch64
 
       - name: Compile the runtime for aarch64 (the NDK's clang)

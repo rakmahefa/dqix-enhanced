@@ -276,7 +276,8 @@ here):
   its own pinned source by `make android-sdl2`). The one platform gap
   bionic had — no `makecontext`/`swapcontext` (the NDK ships only
   aborting stubs) — is closed in the fork's own coroutine switch
-  (runtime/coro.h: the naked aarch64 switch, the callee-saved set
+  (runtime/coro.h + runtime/coro_aarch64.c: the naked aarch64
+  switch, the callee-saved set
   ucontext itself saves, no frame of its own so the stack cannot drift),
   and the session scheduler's hosted consoles ride it too (session.c's
   aarch64 branches beside the fiber and ucontext ones). The proof runs
@@ -348,6 +349,23 @@ is untouched (it never used the air). The cheats mailboxes stay — one
 process's own anonymous block (runtime/mod_cheats.c), private by
 construction. Re-decided when the device floor passes 26 or dqixcore
 ships for Android; both ride the blocked hardware pass.
+
+**Decided** (the Android job's second and third compile-and-link
+findings, dated 2026-12-09): bionic ships C11 `timespec_get` only from
+API 29 (the macro `TIME_UTC` is defined on every level — the guard
+cannot be the macro, it must be the platform), so the 2D frame timer
+(runtime/gpu2d.c) reads `clock_gettime(CLOCK_MONOTONIC)` on bionic —
+bionic's own headers' answer, and the clock every other `ms_now` in
+the runtime already uses; the MinGW QPC fallback and the timespec_get
+paths are kept as they were. And the aarch64 switch's asm moved out of
+runtime/coro.h into runtime/coro_aarch64.c, one definition: asm at
+header scope was one definition per includer, and threads.c and
+session.c both ride the switch — the payload's link caught the
+duplicate symbols (a gap only the Android branch emits; the desktop
+paths take fiber or ucontext and define no asm). Both fixes are
+pre-emptive-shaped: the whole runtime now compiles and strictly links
+for aarch64 against the NDK's API-24 bionic locally, so no further
+bionic gap is left to find one CI run at a time.
 
 The old plan row follows: the payload built for Android (aarch64 NDK,
 the SDL2 frontend), a Gradle launcher APK (their `android/` as the MIT

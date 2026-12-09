@@ -404,7 +404,8 @@ machine with a ROM, the standing gate's unblock rows in REVIEW.md).
 ## The port plan (M7) — the platform's own cost, measured
 
 The Android wave's cost is the platform's, not a frame path's: the
-coroutine switch every game thread rides (runtime/coro.h — on aarch64
+coroutine switch every game thread rides (runtime/coro.h, the
+aarch64 definition once in runtime/coro_aarch64.c — on aarch64
 the fork's own, because bionic has no `makecontext`), measured by
 `tests/coro` (the same harness the Android CI job builds for aarch64
 and runs under qemu):

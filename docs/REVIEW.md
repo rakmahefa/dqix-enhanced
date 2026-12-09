@@ -763,7 +763,9 @@ one primitive wide. Bionic ships no `makecontext`/`swapcontext` (the
 NDK's are aborting stubs), and the game's whole scheduling — every
 OS_SaveContext/OS_LoadContext the recompiled SDK makes, the ARM7 CPU's
 own hop, the session scheduler's hosted consoles — rides on that one
-switch. The aarch64 backend (runtime/coro.h) is a naked switch: the
+switch. The aarch64 backend (runtime/coro.h, its one definition in
+runtime/coro_aarch64.c - asm in the header was a definition per
+includer, and the payload's link caught it) is a naked switch: the
 callee-saved set ucontext itself saves on this architecture (x19-x30,
 d8-d15, sp, and a resume address), no frame of its own, so the stack
 cannot drift; tests/coro drives it under qemu in CI (a thousand

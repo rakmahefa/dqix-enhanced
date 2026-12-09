@@ -301,9 +301,14 @@ class SkipIntrosHarnessTests(unittest.TestCase):
             self.assertIn("-llog", build_mk)
             self.assertIn("no host pkg-config against the NDK", build_mk)
         with self.subTest(mark="the coroutine switch, bionic's gap"):
+            coro_impl = (ROOT / "runtime" / "coro_aarch64.c").read_text(encoding="utf-8")
             self.assertIn("__aarch64__", coro)                       # bionic has no makecontext
-            self.assertIn("coro_aarch64_switch", coro)               # the naked switch, no drift
+            self.assertIn("coro_aarch64_switch", coro)               # declared for every rider of the switch
             self.assertIn("coro_aarch64_entry", coro)
+            self.assertNotIn("__asm__", coro)                       # the header declares; the asm is once, not per includer
+            self.assertIn("coro_aarch64_switch", coro_impl)         # the one definition (the payload's link caught the duplicate)
+            self.assertIn("coro_aarch64_entry", coro_impl)
+            self.assertIn("runtime/coro_aarch64.c", workflow)       # the qemu harness compiles it beside itself
             self.assertIn("#elif defined(__ANDROID__) && defined(__aarch64__)", session)   # the hosted consoles ride it too (Android only: macOS/Linux arm64 keep ucontext)
             self.assertIn("SDL_main", exe_main)                      # the activity's entry
             self.assertIn("SDL_AndroidGetExternalStoragePath", exe_main)   # the game's folder, over USB

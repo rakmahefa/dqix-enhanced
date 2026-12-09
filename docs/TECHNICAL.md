@@ -332,6 +332,7 @@ runtime/cpu_bios.c     CPU modes, interrupt entry, CP15, BIOS (both CPUs), loggi
 runtime/threads.c      game threads on coroutines (both CPUs) and ARM7 scheduling
 runtime/interp.c       ARM/Thumb interpreter for code that isn't recompiled
 runtime/coro.h         coroutines: ucontext (Linux) / Fibers (Windows)
+runtime/coro_aarch64.c the aarch64 switch's one definition (Android: bionic has no makecontext)
 runtime/dispatch.c     indirect calls, overlay detection, budgets, call trace
 runtime/main.c         ROM loading, firmware boot state, entry
 runtime/gpu2d.c        both 2D engines, per scanline
