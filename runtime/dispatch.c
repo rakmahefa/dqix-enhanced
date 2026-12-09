@@ -286,6 +286,39 @@ void trace_dump(FILE* f, int n) {
 /* ---------------------------------------------------------------- dispatch */
 void interp_call(Core* k, uint32_t target);
 
+/* The SDK routines hle.txt / hle7.txt replace (threads.c). A ROM build gets them
+ * through the generated tables; the APK template's tables are empty, so the
+ * all-interpreted game would run the SDK's real context-switch code, which
+ * jumps into the middle of another thread's code and cannot work on the
+ * runtime's coroutine threads. Entries are looked up here after the tables,
+ * so a build that has them in its tables never gets this far. USA addresses;
+ * the main-code ones move +0x10 on the European ROM (tools/region.py); ITCM
+ * and the ARM7 never move. */
+extern void hle_OS_SaveContext(Cpu* c);
+extern void hle_OS_LoadContext(Cpu* c);
+extern void hle_OS_IrqHandler_ThreadSwitch(Cpu* c);
+extern void fn_a7w_037fca58(Cpu* c);
+extern void fn_a7w_037fca8c(Cpu* c);
+extern void fn_a7w_037fb528(Cpu* c);
+
+static const RecompFunc* hle_fallback(Core* k, uint32_t key) {
+    static RecompFunc t9[3], t7[3];
+    static int init;
+    if (!init) {
+        uint32_t d = rom_is_eur() ? 0x10 : 0;
+        t9[0] = (RecompFunc){ -1, 0x020c7d34 + d, 4, hle_OS_SaveContext, "OS_SaveContext" };
+        t9[1] = (RecompFunc){ -1, 0x020c7d80 + d, 4, hle_OS_LoadContext, "OS_LoadContext" };
+        t9[2] = (RecompFunc){ HLE_POPS_PC, 0x01ff8068, 4, hle_OS_IrqHandler_ThreadSwitch, "OS_IrqHandler_ThreadSwitch" };
+        t7[0] = (RecompFunc){ -1, 0x037fca58, 4, fn_a7w_037fca58, "OS_SaveContext" };
+        t7[1] = (RecompFunc){ -1, 0x037fca8c, 4, fn_a7w_037fca8c, "OS_LoadContext" };
+        t7[2] = (RecompFunc){ HLE_POPS_PC, 0x037fb528, 4, fn_a7w_037fb528, "OS_IrqHandler_ThreadSwitch" };
+        init = 1;
+    }
+    const RecompFunc* t = k->id == 0 ? t9 : t7;
+    for (int i = 0; i < 3; i++) if ((t[i].addr & ~1u) == key) return &t[i];
+    return NULL;
+}
+
 /* The recompiled function at `addr` that may run now, or NULL. */
 const RecompFunc* dispatch_find(Core* k, uint32_t addr) {
     Table* t = k->id == 0 ? &g_t9 : &g_t7;
@@ -297,7 +330,7 @@ const RecompFunc* dispatch_find(Core* k, uint32_t addr) {
         if (f->ovl_id >= 0 && !overlay_is_loaded(f->ovl_id)) continue;
         return f;
     }
-    return NULL;
+    return hle_fallback(k, key);
 }
 
 static void dispatch_any(Core* k, Cpu* c, uint32_t target, uint32_t from) {

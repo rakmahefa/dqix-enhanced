@@ -11,5 +11,10 @@ typedef struct RecompFunc {
     const char* name;
 } RecompFunc;
 
+/* ovl_id of the runtime's own stand-ins for SDK routines that the real code
+ * leaves with a `pop {pc}` (OS_IrqHandler_ThreadSwitch, dispatch.c's
+ * hle_fallback): the interpreter continues at the word they popped. */
+#define HLE_POPS_PC (-2)
+
 extern const RecompFunc g_recomp_funcs[];
 extern const unsigned g_recomp_func_count;
