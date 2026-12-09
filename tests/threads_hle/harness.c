@@ -7,6 +7,8 @@
 #include "nds.h"
 #include "dispatch.h"
 
+const RecompFunc* dispatch_find(Core* k, uint32_t addr);
+
 static uint8_t rom_header[16];
 uint8_t* g_rom = rom_header;
 size_t g_rom_size = sizeof rom_header;
