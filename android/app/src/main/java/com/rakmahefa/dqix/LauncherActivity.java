@@ -493,9 +493,13 @@ public class LauncherActivity extends Activity {
     private String writeLogTo(Uri uri) {
         StringBuilder b = new StringBuilder(1 << 16);
         try {
-            b.append("DQIX Enhanced ").append(getPackageManager()
-                            .getPackageInfo(getPackageName(), 0).versionName)
-                    .append(" — the exported log\n");
+            String version = "unknown";
+            try {
+                version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+                /* a version line is a nicety, never a failed export */
+            }
+            b.append("DQIX Enhanced ").append(version).append(" — the exported log\n");
             b.append(String.format(Locale.US, "%1$tF %1$tT%n", System.currentTimeMillis()));
             b.append("device: ").append(android.os.Build.MANUFACTURER).append(' ')
                     .append(android.os.Build.MODEL).append(", Android ")
