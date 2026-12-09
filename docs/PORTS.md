@@ -33,6 +33,9 @@ addresses (the GPC2 rule, docs/REVIEW.md).
 | Camera zoom (distance) | `camera_zoom.cpp` | main 0202E4F8 (the view), 0202E138 (the projection's near plane), 02052208 (the fog), 02051B78 / 02051D64 (fixed-fog maps) — all five mid-function, EU | `wrap`: this fork's own three seams — the projection builder (020c28a0, its only caller the apply: r3 the near plane, r4 the camera, position +0x120 and target +0x12C final) dollies the camera's own position and moves the near plane out; the apply (0202e0a4) restores the camera's state after its copies; the fog helper (020c54a4, G3X_SetFog: r0 enable, r1 mode, r2 shift, r3 offset, r7 the block) reshapes the curve, gated on the per-frame caller (RecomputeAdvancedLighting 02051d28). The wheel and the right stick drive the distance | M4 | M | `runtime/camera_zoom.c`, `tests/camerawave`, corpus `camera_zoom_closed` |
 | Fast forward speed | `fast_forward.cpp` | runner-side (no game site) — their queries shape their runner's turbo | this fork's own frame loop: the pacing waits out one period over the cap (x2/x3/x4) in 3D scenes only, the scene sampled once per VBlank on the guest's own thread by a wrap on the VBlank IRQ handler (02012bd8) — no limit (the default) is the old pacing exactly | M5 | S | `runtime/fast_forward.c`, `tests/speedwave`, corpus `ff_speed_closed` (the M4.3 "faster battles" row closes here: the cap holds through a battle's turns) |
 | 60 FPS (Accurate) | `frame_rate.cpp` | ov17 0218C78C (the loop's VBlank wait bound), main 020439DC / 02043C2C (the 2D window's halves), ov000 02160A10 (the battle's slow motion), 01FF88C4 / 020425F4 / 0204E1D8 / 020CA440 / 020B6ADC / the three box-test waits (their native helpers) | `wrap`: the VBlank handler (02012bd8) counts the game's VBlank twice (ctx+0x3C8), so the loop's wait for the second one is gone and it draws 60 at its own speed — this fork's guest clock is frame-locked, so no overclock, card speedup or scheduler windows are needed, their whole runner half; the float-to-int (0200c5fc) answers the battle's slow motion at its one call (the return to ov000 02160A10, region-stable). Their native helpers are already native in this fork's recomp output (recompiled C, no interpreter); their 2D half-rate and Fast mode are struck below | M5 | M | `runtime/frame_rate.c`, `tests/speedwave`, corpus `fps60_closed` |
+| Battle HUD: the game's own records | `screen_layouts.cpp` (the exact half: `ReadBattleHud`, `SampleScreenLayout`) | main 020D86E0 (G3_SwapBuffers — the sample point; this fork's 020d86d0, +0x10) + the panel manager in guest state (ctx 0x020F33D8 → +0x3718 → +1708 → ctrl+14176: the order at +108, four 1096-byte records at +2392 — the member +76, x/y +68/+72, the tall flag +36 — and seven 224-byte windows at +644) | `wrap`: G3_SwapBuffers (020d86d0), reading the records once per presented frame on the guest's own thread and publishing them double-buffered for the frontend's `hud_update`, which prefers them to its own picture analysis while they are valid — the layout half is not ported (this fork's own layouts already draw the second screen over the main one; the arbitration below) | M6 | S | `runtime/second_screen.c`, `tests/displaywave`, corpus `battle_hud_exact_closed` |
+| UI size | `text_box_size.cpp` (the 3D half: `Dq9TextBoxBegin/End`, `Dq9ChoiceWindowBegin`) | main 02044514 / 02044534 / 02044530 / 0204453C (the bl 0x02066D00 call sites, mid-function), 0205C984 / 0205CB5C (inside the choice draw) — all mid-function call-site hooks; this fork wraps the callees instead: main 02066cf0 (their 02066D00, +0x10; two callers in this fork's map) and main 0205c96c (their 0205C97C; four callers — the message window's own choice-list thunk 02044530 and the standalone ov013/ov017/ov020 lists, their documented sites) | `wrap`: the two function entries — push the position matrix, multiply the centre-anchored scale (k = 192·n / the main screen's height in window points, never below 1/render_scale, never in Classic / outside the game proper) into it, call the window, pop: the game's own GX commands through the game's own FIFO; a nested choice list rides the outer's scale (their nested-pair rule); the touch maps back through the scale at this fork's own feed (frontend_sdl.c), the state published by the choice wrap | M6 | S | `runtime/text_box.c`, `tests/displaywave`, corpus `ui_size_closed` |
+| Language: switch at once | `language.cpp` (the session half: `Dq9SessionTextLoad`, `Dq9LanguageReload(Field)`) | main 020C99F8 (OS_GetOwnerInfo's store, mid-function — not needed here: this fork owns the firmware, the boot code's mirror at 0x027FFCE4 is the write), 020E5124 (the session text loader — entry, wrappable; this fork's 020e5114, +0x10; one caller in this fork's map), 02000E2C / 020D86E4 (the loop-head and swap-instruction hijacks — their driver; this fork drives from the G3_SwapBuffers wrap instead, calling the loader by address the way the vanish mod calls the game's own code) | `wrap`: G3_SwapBuffers (020d86d0, chained under the exact read) gated on the field loop's swap call (the return 0218C7AC, region-stable — their own gate): the switch writes the firmware mirror's language bits (the game's own refresh before every text load carries it to the context), and the session tables (articles, standard strings) reload through the game's own loader, called via dispatch_call at the pass boundary — the same place their field driver runs it | M6 | M | `runtime/language.c`, `tests/displaywave`, corpus `language_hot_switch_closed` |
 
 ## The waves
 
@@ -168,13 +171,98 @@ own bus, no interpreter and no per-instruction dispatch; their "run the
 guest loop natively" hooks answer ndsrecomp's own overhead, which this
 fork never had.
 
-### M6 — Display and language (3 ports + the strike record final)
+### M6 — Display and language (3 shipped, the strike record final, 2026-12-09)
 
-| Feature | Source | Sites | Mechanism | Cost |
-|---|---|---|---|---|
-| 2nd-screen overlay | `screen_layouts.cpp` | main 020D86E0 (G3_SwapBuffers, shared with UI size) + runner-side | **arbitrated against Dynamic Widescreen** — the arbitration is part of the port | L |
-| Text box size / UI size | `text_box_size.cpp` | main 02044514 / 02044530 / 02044534 / 0204453C (the window draw), 0205C984 / 0205CB5C (the choice window), 020D86E0 (the 2D layers), the stylus arrow 02096C50..02096F48 and the dead zones 02038324 / 02096A1C / 02096D80; ov017 0219B088, 0219ACB0, the world icons (4 begin/end pairs) | **arbitrated against HD text**; the widest site set of the plan | L |
-| Language hot-switch (+ JP) | `language.cpp`, `ja_font.cpp`, `ja_convert.cpp` | main 020C99F8 (the firmware read), 020E5124 / 02000E2C (the session tables), 020D86E4 / 02079910 / 02032554 (the field reloads), ov002 02155C34 (the camp menu), ov023 021F68DC / 021FA670 / 021F7AD0 (the title); the JP fonts: main 02042988, 020424F4 / 0204255C, 02067CE4, 0206BDE8, ov003 0215F41C / 0215F4FC / 0215EC90 | the JP half only on a JP-carrying cartridge (their own rule) | L |
+**Shipped** (the Shipped table above): the exact battle-HUD read (the
+2nd-screen overlay's data half), UI size (the 3D message windows at a
+fixed size), the language hot-switch (the session half).
+
+**The arbitration record (the wave's question: do the display ports add
+to the Enhanced mode instead of forking it?).**
+
+- *2nd-screen overlay, against Dynamic Widescreen.* Their port draws
+  the second screen over the main one — the map in the field from a
+  corner, see-through, the battle's commands cut into panels — and this
+  fork already has every one of those pieces in its own layouts:
+  Basic Widescreen's small screen (K/I/O: the corner, the size, the
+  opacity), the battle HUD's pieces over the 3D, the stacked layouts
+  the title and the movies keep (widescreen.txt's scene rules), the
+  see-through fill with the near-white frames solid (gl_render.c's
+  piece mask). Their layout half is therefore not ported — it would be
+  a second, weaker mechanism for outcomes this fork shipped years ago.
+  What their port has that this fork lacks is the exact data: the
+  battle's own panel records, read from guest state at the sample
+  point, where this fork's `hud_update` found the panels by their
+  colours in the composed picture — heuristics that flicker across a
+  fade (their own port's motivation: their page tests match a battle's
+  effects for a frame, "which flipped the layout back and forth") and
+  guess at a party of one. The port is that read, published at the
+  swap, preferred by the HUD while valid; the picture analysis stays
+  the fallback, and every frame a bad pointer fails closed.
+- *Text box size, against HD text.* Their port scales both the 3D
+  message windows and the 2D windows (the presenter scaling the BG
+  layers about the centre). The 2D half is deliberately not ported:
+  this fork's HD text redraws the 2D windows' letters at the composed
+  size (runtime/text_hd.c's GL letter pass), so scaling those layers
+  would leave the HD letters misplaced — and this fork's widescreen
+  layouts already answer "more of the scene around the windows" their
+  own way, the game's windows moving right, clear of the map (the same
+  window-question record the camera wave's deviation made: the layouts
+  own it). Their Auto (follow the window) is struck for the same
+  reason. The 3D half ships on this fork's own seams — their call-site
+  hooks are this fork's wrap entries (the two callees are function
+  entries in this fork's map), the push/scale/pop are the game's own GX
+  commands through the game's own FIFO, and the sharpness floor (never
+  below 1 / the Enhanced resolution, so a glyph's texels still cover a
+  raster pixel each) is the arbitration against the renderer and HD
+  text: the letters stay sharp at any fixed size. A shrunk 3D choice
+  list maps the touch back through the scale at this fork's own feed —
+  their Dq9InteractPromptTouch rule — so a tap lands where the entry is
+  drawn.
+- *Language, on the fork's own firmware.* Their port overrides the
+  firmware language read mid-function inside OS_GetOwnerInfo; this fork
+  builds the firmware itself (io7.c), so the boot code's own mirror of
+  the user settings (0x027FFCE4) is the fork's to write — and the game's
+  own refresh before every text file load (0x0200fb08, 58 callers in
+  this fork's map) carries the new language to everything that loads
+  after the switch, no hook needed. The session tables (the one text
+  set loaded once per session) reload through the game's own loader,
+  called by address from the swap wrap at a pass boundary — the vanish
+  mod's `dispatch_call` pattern, the first port to use it — where their
+  driver hijacks loop instructions this fork's wraps cannot reach.
+
+**Re-classed (the blockers the wave's own dive found, each with its
+unblock):**
+
+| Feature | Was | Now | Reason (2026-12-09, the M6 dive) |
+|---|---|---|---|
+| The camp menu's text | M6 | blocked on the camp object (a ROM-dive owner task) | their hook learns the camp menu object at ov002 0x02155C34, mid-function inside the step at 0x02155C18, r5 = the object; a wrap sees neither the pointer (it rides no argument at the step's entry) nor the state-0 write their port drives with it. Until then the camp menu keeps its old language until the next field load — their own fallback behaviour, their own log line for it. Unblock: the camp object's owner pointer from the ROM (the ov002 map's argument setup at the step's entry) |
+| The spell and ability names | M6 | the wave's named follow-up | the actions' table reload (their file-manager dance: the request, the async wait, the heap alloc, the record copy) rides all-entries here (0x0202fd2c, 0x020301c8, 0x02032544, 0x02032618 — every one dispatch-callable), but the file manager's async states are their documented reverse engineering, and the dance needs them verified against a real ROM before a port ships on them (the GPC2 rule). Until then the names keep the old language until the next field load. Unblock: one file request's state watched on a real ROM, then the dance as a second dispatch state machine beside the session one |
+| The title's text and logo | M6 | blocked on the heap redirect (a ROM-dive owner task) | their reload parses into memory of its own: the group node's heap is redirected to a scratch region through two hooks inside the parsers (ov023 0x021FA670, 0x021F7AD0 — mid-function, r8/r10 = the parsing object; the camera-clamp class: a wrap cannot reach a register computed mid-function). Without the redirect a reload leaks into the title's group heap with every change. Until then the title keeps its language until the next boot — this fork's own boot-time setting answers it there. Unblock: the parsers' group-node lookup from the ROM (a patches.txt word study, fail-closed), or the heap word written ahead of the load-step reset once the node is reachable |
+| Battle stats position (Left/Center/Right) | M6 | struck: the fork's two-corner layout is its own answer | their single-column placement exists to keep their inset pieces out of the 3D; this fork's dynamic widescreen stacks the panels in the bottom left by design (the same class as their Auto: the layouts own the placement). Re-decided when M7's Android layout work needs a portrait arrangement |
+
+**Struck: deliberately not ported (dated reasons):**
+
+| Feature | Reason (2026-12-09, the M6 dive) |
+|---|---|
+| The 2nd-screen overlay's layout half (the stacked/beside/over switching, the inset below, the corner, the opacity, the battle pieces' cut) | already covered here, differently: this fork's own layouts (F2: stacked, side by side, corner, Basic Widescreen with K/I/O, Dynamic Widescreen) draw the second screen over the main one with the see-through fill — a port would be a second, weaker mechanism for shipped outcomes (the same strike class as analog movement in M4) |
+| UI size's 2D half (the presenter scaling the BG layers) | the arbitration against HD text: the 2D windows' letters are redrawn at the composed size by runtime/text_hd.c, so scaling the layers would leave the HD letters misplaced; the widescreen layouts' moved-right windows are this fork's own answer to the same question |
+| The stylus arrow, the dead zones, the interact prompt's touch area | all mid-function satellites of the UI size (their own toml: inside the arrow's draw and the prompt's touch test); the arrow is this fork's own g_gx_hide tag mechanism's, and the prompt's area rides the same struck 2D touch question |
+| Japanese (their ja_font / ja_convert) | their own rule: the JP half only on a JP-carrying cartridge; this fork's region set is USA-first with the European ROM beside it (tools/region.py) — no JP cartridge in scope, and the game itself maps a language its files lack to English |
+
+**The strike record final (every out-of-scope entry dated, 2026-12-09):**
+mouse menus, touch buttons and the virtual stylus — absorbed by M7's
+own input layer, as the plan held (their hover needs a pointer over the
+window, their buttons a touch layer this fork's input does not have
+yet; M7's Android input work builds it); the netplay relay (coturn) —
+this fork keeps its own (docs/RELEASE.md), final. No `?` cell is left
+in the interaction matrix (docs/OPTIONS.md; every M6 cell is supported
+and named to its code path). The M5 Fast-mode row's re-decision, which
+this wave owed: struck for good — the Enhanced mode answers smoothness
+by resolution (their interpolation is their renderer's own, a gpu3d.c/
+gl_render.c change, not a port), and this wave's display arbitration
+adds the final reason: the pixel-space pass is the port's to compose
+with (the UI size does), not to fork.
 
 ### M7 — Android (a platform, not a hook port)
 
@@ -200,11 +288,11 @@ menus' touch logic, the touch buttons, the virtual stylus) are decided.
 
 ## Out of scope (dated reasons)
 
-| Feature | Reason (2026-12-08, M1) |
+| Feature | Reason (final, 2026-12-09 at the M6 close) |
 |---|---|
-| Mouse-friendly menus | hover needs a pointer over the window — the Android milestone (M7) takes the input work instead; re-decided at M6 close |
-| Touch buttons / virtual stylus | same: M7's input layer absorbs them |
-| Netplay relay (coturn) | the fork keeps its own relay (docs/RELEASE.md) |
+| Mouse-friendly menus | hover needs a pointer over the window — absorbed by M7's own input layer, as M1 held; the M6 close took the re-decision it owed: final |
+| Touch buttons / virtual stylus | same: M7's input layer absorbs them — final at the M6 close |
+| Netplay relay (coturn) | the fork keeps its own relay (docs/RELEASE.md) — final at the M6 close |
 
 ## The address discipline (M1's proof)
 
@@ -250,7 +338,14 @@ bus is a direct array) and the apply's restore in the pass; the fog wrap
 docs/PERF.md): the pace wrap 2.1 ns off (and nothing read at all with no
 cap set) / 17.9 ns on per VBlank (the scene sampled); the 60 FPS VBlank
 wrap 2.1 / 10.3 ns; the float-to-int wrap 2.2 ns both ways (one compare
-past the gate). CI seconds: the plan-open Checks run was
+past the gate). M6's band (measured by tests/displaywave,
+docs/PERF.md): the exact read 2.2 ns off / 88.5 ns on per swap in
+battle (the panel-manager chain, about forty bus reads - cheaper than
+the picture scan it replaces, not dearer); the UI size window wrap 4.5
+off / 98.8 ns on (the scene gates plus the eight GX writes); the
+choice wrap 7.7 / 112.3 ns; the language swap wrap 2.1 off / 2.2 ns on
+with nothing pending (a switch reloads once, at a pass boundary). CI
+seconds: the plan-open Checks run was
 #27; the M1 and M2 close runs are
 recorded in MILESTONES.md's evidence log — the harness adds under one
 second to the suite.

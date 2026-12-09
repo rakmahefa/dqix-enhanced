@@ -84,7 +84,7 @@ newer than v36.5 was merged at cycle-2 close. M1 is closed (skip intros,
 all six marks); M2 is closed (three ports shipped, four re-classed with
 dated reasons); M3 is closed (three ports shipped — battle multipliers,
 zoom indoors, billboard quads — six re-classed with the blockers the
-wave's dive found, docs/PORTS.md); M4 is closed (camera zoom shipped with all six marks on the fork's own three seams — the M-class port; camera rotation re-classed on the clamp branches, analog movement struck as already covered); M5 is closed (fast forward's cap and 60 FPS Accurate shipped — the frame-locked guest clock answered their whole runner half by construction; the Fast mode, the sound catchup and the 2D half-rate struck with dated reasons; the carried M4.3 row closed); M6, the display and language wave, is next.
+wave's dive found, docs/PORTS.md); M4 is closed (camera zoom shipped with all six marks on the fork's own three seams — the M-class port; camera rotation re-classed on the clamp branches, analog movement struck as already covered); M5 is closed (fast forward's cap and 60 FPS Accurate shipped — the frame-locked guest clock answered their whole runner half by construction; the Fast mode, the sound catchup and the 2D half-rate struck with dated reasons; the carried M4.3 row closed); M6 is closed (the exact battle-HUD read, UI size's 3D half and the language hot-switch shipped with all six marks, each arbitrated against this fork's own mechanisms — the layouts, HD text, the fork's own firmware; the strike record final: mouse menus, touch buttons and the virtual stylus with M7's input layer, the netplay relay this fork's own, the JP half off its region set; the camp menu, the actions' names and the title reload re-classed with their named unblocks; no `?` cell left in the matrix). M7, Android, is next.
 
 ### The fork's own layer, carried into the plan
 
@@ -260,13 +260,33 @@ controls.
 
 **Goal:** the display ports added to the Enhanced mode, not forking it.
 
-- [ ] **Three ports, all six marks each:** 2nd-screen overlay (arbitrated
-      against Dynamic Widescreen); text box size (arbitrated against HD
-      text); language hot-switch (+ JP where the ROM carries it).
-- [ ] **The strike record final** — every out-of-scope entry dated: mouse
-      menus, touch buttons, virtual stylus (absorbed by M7's own input
-      layer); netplay relay (this fork keeps its own).
-- [ ] **No `?` cell left in the matrix**; the corpus re-captured.
+- [x] **Three ports, all six marks each:** the exact battle-HUD read
+      (the 2nd-screen overlay's data half — the game's own panel records
+      read at the swap and published for the HUD, the layout half struck
+      as already covered by the fork's own layouts — arbitrated against
+      Dynamic Widescreen); UI size (the 3D message and choice windows at
+      a fixed size about the centre, the sharpness floor at the Enhanced
+      resolution, the choice touch mapped back — the 2D half struck
+      against HD text and the layouts' own window question); the
+      language hot-switch (the firmware mirror written — the game's own
+      refresh before every text load carries it — and the session text
+      reloaded through the game's own loader, called by address from
+      the swap wrap at a pass boundary: the vanish mod's dispatch_call
+      pattern, the first port to use it). The JP half struck with their
+      own rule (only a JP-carrying cartridge; this fork's region set is
+      USA + EU); the camp menu, the actions' names and the title reload
+      re-classed with their named unblocks (docs/PORTS.md's M6 record).
+- [x] **The strike record final** — every out-of-scope entry dated
+      (2026-12-09): mouse menus, touch buttons, virtual stylus (absorbed
+      by M7's own input layer — final); netplay relay (this fork keeps
+      its own — final). The M5 Fast-mode row's re-decision, which this
+      wave owed: struck for good.
+- [x] **No `?` cell left in the matrix** — every M6 cell supported and
+      named to its code path (docs/OPTIONS.md; the assertable ones in
+      the corpus); the corpus re-captured: the three fallback cases
+      declared (`battle_hud_exact_closed`, `ui_size_closed`,
+      `language_hot_switch_closed`), the effects' own captures the GL/ROM
+      machine's unblock rows (REVIEW.md's M6 section, the standing gate).
 
 ## M7 — Android, with the Enhanced mode
 

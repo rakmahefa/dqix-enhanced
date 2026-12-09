@@ -84,6 +84,9 @@ now that the relay decisions are recorded — `docs/RELEASE.md`).
 | `billboard_quads` | `billboard_quads` | `0` | experimental | — | yes | set to 0: the wraps only pass through and the upright sprites stand slanted, as on the DS |
 | `camera_zoom` | `camera_zoom` | `0` | experimental | — | yes | set to 0: the wraps only pass through and the camera sits exactly where the game puts it, as on the DS |
 | `fps60` | `fps60` | `0` | experimental | — | yes | set to 0: the wraps only pass through and the game draws every second VBlank, as on the DS |
+| `battle_hud_exact` | `battle_hud_exact` | `0` | experimental | `layout`, `widescreen_battle_hud` | yes | set to 0: the HUD keeps finding the panels in the composed picture, as before |
+| `ui_size` | `ui_size` | `0` | experimental | `mode`, `render_scale`, `layout`, `hd_text` | yes | set to 0: the windows scale with the window, the DS's own behaviour |
+| `language_hot_switch` | `language_hot_switch` | `0` | experimental | — | yes | set to 0: the language applies at the next start, as before |
 
 <!-- options:end -->
 
@@ -183,6 +186,11 @@ covered by the named code path, which the session discipline of
 | chat × open_rooms | supported: in an open room (`session_public()`) the chat hides rude words (`runtime/chat.c` `filter_words`), any player can be muted by name (a click on it) and the host can remove a player (`kick_player`, `MI_SES_KICK` / `!kick` in the chat); messages are never saved anywhere, in any room (`runtime/chat.c`) | supported |
 | journal × the game's language | supported: the Journal's item, quest and recipe names are read from the cartridge in the language the game is set to (Language in the Game menu, `g_fw_language`); a language the USA game lacks falls back to its English files (`runtime/journal.c` `lang_code`, the same rule `runtime/transmog_items.c` uses); without a cartridge the pages fall back to numbers, still readable | supported |
 | safe_saves × save_slots | supported: with safer saves on, every write of a save file — the save chip's flush (`runtime/card.c` `backup_flush`), a slot copy or an import (`runtime/frontend_sdl.c` `write_save_file`) — goes through the one atomic write (`runtime/safe_save.c`), and the automatic copies of the file in use rotate in `save-backups` (the newest ten; the player's own copies are never rotated away); emptying a slot still moves its save to `save-backups` by hand, as before | supported |
+| battle_hud_exact × layout (widescreen) | supported: the exact read is the wide layouts' battle HUD data source — `hud_update` (`runtime/frontend_sdl.c`) prefers the game's own panel records (`runtime/second_screen.c`, `battle_hud_exact`) to its picture analysis while they are valid, and falls back to the analysis for any frame they are not (a bad pointer fails closed); the HUD's pieces and their placement stay the layouts' own (the M6 arbitration: DQ9Recompiled's second-screen overlay's layout half is this fork's own, older) | supported |
+| battle_hud_exact × ui_size | supported: independent surfaces — the panel records feed the battle HUD's pieces, the UI size the 3D message windows' own scale; neither reads the other's state, and with both on each does its own work in its own pass | supported |
+| ui_size × hd_text | supported, by construction: the M6 arbitration — HD text redraws the 2D windows' letters at the composed size, so `ui_size` deliberately scales no 2D layer (the letters would be left misplaced); the 3D message window's glyphs are the game's own textures, drawn by the 3D engine, and scale with the window, and the scale never goes below 1 divided by the Enhanced resolution, so the letters stay sharp | supported |
+| ui_size × Classic | supported: ignored — the resolution gate holds the scale at 1 in Classic, and the wraps send nothing to the GX FIFO at all (the corpus case `ui_size_closed` asserts the identity) | supported |
+| language_hot_switch × the game's language (the Journal) | supported: the Journal's item, quest and recipe names are read from the cartridge in the language the game is set to (`g_fw_language`); the hot switch changes the same setting the language menu always did, so the Journal follows it exactly as after a restart (`runtime/journal.c` `lang_code`, the same rule `runtime/transmog_items.c` uses) | supported |
 
 ## Replay completeness
 

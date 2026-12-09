@@ -673,3 +673,85 @@ What is not verified, and what unblocks it (the GPC2 rule, as M1-M4):
   slot table must not be read from the frontend thread, where it turns
   to 0 on some frames (their own warning; the wrap keeps the read where
   it is safe).
+
+## The port plan's M6 — the display and language wave
+
+Three ports shipped (the exact battle-HUD read, UI size's 3D half, the
+language hot-switch), the strike record final, and every out-of-scope
+entry dated (docs/PORTS.md's M6 record). The wave's own finding,
+recorded for the future: this fork already owns two of the three
+display surfaces their ports touch — the second screen over the main
+one is the layouts' own (Basic Widescreen's small screen, the battle
+HUD, the see-through fill), and the windows' placement question is the
+widescreen layouts' own (the moved-right windows, the camera wave's
+record) — so each display port ships as the additive half its
+arbitration left: the exact data (the battle's own panel records) for
+one, the 3D scale for the other. The language port's finding is the
+cleanest of the plan: their override hook at OS_GetOwnerInfo is
+mid-function and unportable, but this fork builds the firmware itself —
+the boot code's own mirror of the user settings is the fork's to write,
+and the game's own refresh before every text file load (main 0x0200fb08,
+fifty-eight callers in this fork's map) carries the switch to everything
+that loads after it, no hook at all.
+
+What is not verified, and what unblocks it (the GPC2 rule, as M1-M5):
+
+- **The golden capture** (the standing gate: M4, M5 and M6 touch
+  graphics) — no GL machine with a ROM here. The corpus carries the
+  three fallback proofs (`battle_hud_exact_closed`,
+  `ui_size_closed`, `language_hot_switch_closed`: all on, the title window,
+  byte-identical — each option gated off outside its scene), and the
+  effects' own captures are the exit criteria's items: the exact read's
+  panels beside the game's own records in a real battle (the choosing
+  and the acting states, a party of one included, and a fade into a
+  battle where the picture analysis flickers), the shrunk field dialogue
+  and battle message in Enhanced at 2x or more with the floor holding
+  the letters sharp, and the switched-language field on the European
+  ROM.
+- **The panel manager's chain** — ctx+0x3718, +1708, ctrl+14176, the
+  records at +2392 (the member at +76, the pixel x/y at +68/+72, the
+  tall flag at +36) and the seven windows at +644 — is DQ9Recompiled's
+  documented reverse engineering. The fork's map confirms the sample
+  point (G3_SwapBuffers func_020d86d0, seven callers including the
+  field loop's frame function whose swap call returns to 0x0218C7AC,
+  their own gate, an overlay address, both regions alike). The harness
+  proves the read itself, the fail-closed paths and the double-buffered
+  publish; a real battle proves the records' meaning.
+- **The pixel-space pass and the choice-list flags** — the orthographic
+  0..256 x 0..192 pass the message window draws in, the centre
+  anchoring (128, 96), the nested choice list through the thunk
+  (0x02044530, which the map shows among the choice draw's four
+  callers), and the list's shown flags (list+0x233, +0x232) are their
+  documented reverse engineering. The fork's map confirms the two
+  wrapped entries and their callers (the message window draw
+  func_02066cf0 called by the manager's draw func_020444e0 — the field,
+  battles and ov019 — and the choice draw func_0205c96c's four callers
+  matching their toml one for one). The GX commands are the game's own
+  (gpu3d.c's PUSH/POP/SCALE/TRANS, the same FIFO), so what a real ROM
+  proves is the geometry, not the mechanism.
+- **The session text's arena and slots** (0x02153680, 0x02153694) and
+  the boot code's firmware mirror (0x027FFCE4) are their documented
+  reverse engineering; the fork's map confirms the loader entry
+  (func_020e5114, its sole caller the field loop's frame function) and
+  the swap's callers. The dispatch_call driver — calling the game's own
+  loader by address from a wrap, the vanish mod's pattern, the first
+  port to use it — is proven in the harness (the target's region
+  arithmetic, the caller-saved registers restored, the once-only
+  reload); a real ROM proves the loader's own behaviour when driven at
+  a pass boundary, the same place their field driver runs it.
+- **The session discipline** (the language port's multiplayer half):
+  the switch itself is host state (the menu row, the firmware write),
+  so every PC of a session sees its own player's choice exactly as
+  after a restart; the reload is one deterministic call at a pass
+  boundary, the same on every PC. The exit criteria carry the replay
+  check; a session with a mid-game switch is the reviewer's drill.
+
+The wave's deviations, recorded: the 2nd-screen overlay's layout half
+and the UI size's 2D half are deliberately not ported (the arbitration
+records in docs/PORTS.md — the layouts and HD text own those
+questions); the touch mapping applies only to the 3D choice lists (the
+2D windows' touches read 1:1, as on the DS); the camp menu, the spell
+and ability names and the title keep the old language until their next
+load (each with its named unblock — the r5 pointer, the async file
+states, the mid-function heap redirect), which is their own port's
+fallback behaviour, their own log lines for it.

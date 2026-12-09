@@ -370,3 +370,33 @@ sits on mid-function branches - docs/PORTS.md's M5 record). The corpus
 carries the fallback proofs (`ff_speed_closed`, `fps60_closed`: both on,
 the title window, byte-identical - and with both off, the 1x replay
 fingerprint, the harness proves the three wraps read and write nothing).
+
+## The port plan (M6) — the display and language wave, measured
+
+Three ports shipped — the exact battle-HUD read (`battle_hud_exact`),
+UI size (`ui_size`), the language hot-switch (`language_hot_switch`) —
+six wraps, measured by `tests/displaywave` (the harness CI
+runs; the same machine class as the rest of this table):
+
+| Port | Path | On | Off | How often |
+|---|---|---|---|---|
+| **Battle HUD: the exact read** | `wrap_second_screen` (G3_SwapBuffers) | 88.5 ns per swap in battle (the panel-manager chain: ~40 bus reads - the game, battle and controller pointers, four panel records, seven windows) | 2.2 ns (the option check) | once per presented frame, only in battle, only while the option is on |
+| **UI size: the message window** | `wrap_text_box_window` (func_02066cf0, the 3D message window draw) | 98.8 ns per window (the scene gates - the mode byte, the title's overlay test, the full-screen-page BG registers, about fifteen bus reads - plus the eight GX writes) | 4.5 ns (the option check) | once per frame while a 3D message window draws, only in the game proper at an Enhanced resolution above 1x |
+| **UI size: the choice window** | `wrap_text_box_choice` (func_0205c96c, the choice windows) | 112.3 ns per window (the same gates, the list's shown flags, the touch state published, the eight GX writes) | 7.7 ns (the option check; the flags are read only when a window is up) | once per frame while a 3D choice window draws |
+| **Language: the driver** | `wrap_language_swap` (G3_SwapBuffers, chained under the exact read) | 2.2 ns per swap with nothing pending (the option, the wanted and the session compares - a switch reloads once, at a pass boundary, and then this is the steady state) | 2.1 ns (the option check) | once per presented frame while on |
+| **Language: the record** | `wrap_language_session` (func_020e5114, the session text loader) | one bus read per load (the firmware mirror's language bits) | the same | once per session start, plus once per hot-switch |
+| **Language: the switch** | `language_switch_now` (the menu row) | one read, one 16-bit write (the firmware mirror's language bits) | — | once per language change |
+
+The numbers are the harness's bounds-checked RAM windows; the real bus is
+a direct array, so they are ceilings, not floors. The one heavy number -
+the exact read's ~89 ns per swap, in battle only - replaces the
+picture analysis it feeds (hud_update's pixel scan: two passes over
+256x192 pixels plus the colour heuristics), so the option on is cheaper
+than the fallback it improves, not dearer. The GX writes are the game's
+own commands through the game's own FIFO (at most eight per window
+frame, the same cost as one small piece of the window itself). The
+corpus carries the fallback proofs (`battle_hud_exact_closed`,
+`ui_size_closed`, `language_hot_switch_closed`: all on, the title window,
+byte-identical - and with the options off, the harness proves the wraps
+read and write nothing; the three effects' own captures need a GL
+machine with a ROM, the standing gate's unblock rows in REVIEW.md).

@@ -21,6 +21,7 @@ HARNESS_M2 = ROOT / "tests" / "convenience" / "run.sh"
 HARNESS_M3 = ROOT / "tests" / "datawave" / "run.sh"
 HARNESS_M4 = ROOT / "tests" / "camerawave" / "run.sh"
 HARNESS_M5 = ROOT / "tests" / "speedwave" / "run.sh"
+HARNESS_M6 = ROOT / "tests" / "displaywave" / "run.sh"
 
 # the port plan's shipped ports: option id -> (runtime files, wrap entry,
 # corpus case, matrix combo). Every one ships with all six marks.
@@ -66,6 +67,18 @@ PORTS = {
         "main 020c28a0 camera_zoom_near",
         "camera_zoom_closed",
         "camera_zoom x Classic",
+    ),
+    "battle_hud_exact": (
+        ("runtime/second_screen.c", "runtime/second_screen.h"),
+        "main 020d86d0 second_screen",
+        "battle_hud_exact_closed",
+        "battle_hud_exact x Classic",
+    ),
+    "language_hot_switch": (
+        ("runtime/language.c", "runtime/language.h"),
+        "main 020e5114 language_session",
+        "language_hot_switch_closed",
+        "language_hot_switch x Classic",
     ),
 }
 
@@ -229,13 +242,41 @@ class SkipIntrosHarnessTests(unittest.TestCase):
         ):
             self.assertRegex(result.stdout, regex)
 
+    def test_m6_harness_runs_green(self) -> None:
+        # the display and language wave's harness: the three M6 ports'
+        # behaviour and their measured costs
+        if not shutil.which("cc") and not shutil.which("gcc") and not shutil.which("clang"):
+            self.skipTest("no C compiler")
+        self.assertTrue(HARNESS_M6.is_file(), "tests/displaywave/run.sh")
+        result = subprocess.run(
+            ["sh", str(HARNESS_M6)],
+            capture_output=True,
+            text=True,
+            timeout=300,
+            cwd=ROOT,
+        )
+        self.assertEqual(
+            result.returncode,
+            0,
+            f"M6 ports harness failed:\n{result.stdout}\n{result.stderr}",
+        )
+        self.assertIn("all checks passed", result.stdout)
+        self.assertNotIn("warning:", result.stderr)
+        for regex in (
+            r"second screen swap wrap: off [0-9.]+ ns, on [0-9.]+ ns per swap",
+            r"text box window wrap: off [0-9.]+ ns, on [0-9.]+ ns per window",
+            r"text box choice wrap: off [0-9.]+ ns, on [0-9.]+ ns per window",
+            r"language swap wrap: off [0-9.]+ ns, on [0-9.]+ ns per swap",
+        ):
+            self.assertRegex(result.stdout, regex)
+
     def test_measured_cost_is_recorded_in_perf(self) -> None:
         # the numbers the harnesses print must be carried in docs/PERF.md,
         # never left to rot in a test log
         perf = (ROOT / "docs" / "PERF.md").read_text(encoding="utf-8")
         for name in ("Skip intros", "Skip text", "Keep gathering spots", "exchange grace",
                      "Zoom indoors", "billboard quads", "battle multipliers", "camera zoom",
-                     "fast forward", "60 fps"):
+                     "fast forward", "60 fps", "battle HUD", "UI size", "language"):
             self.assertIn(name.lower(), perf.lower(), name)
 
 
@@ -409,6 +450,77 @@ class PortMarksTests(unittest.TestCase):
         with self.subTest(mark="the wave's records"):
             for token in ("Sound catchup", "faster battles", "60 FPS"):    # the strike, the M4.3 close
                 self.assertIn(token, ports_doc, token)
+
+    def test_display_wave_the_three_ports(self) -> None:
+        # the M6 bar: the display ports add to the Enhanced mode instead
+        # of forking it - the exact battle-HUD read (arbitrated against
+        # Dynamic Widescreen), the 3D windows at a fixed size (arbitrated
+        # against HD text) and the language hot-switch, each on this
+        # fork's own seams - plus the strike record final and no '?'
+        # cell left in the matrix
+        wrap = (ROOT / "wrap.txt").read_text(encoding="utf-8")
+        fork_block = wrap.split("# --- fork: the port plan's hooks", 1)[1].split("# --- end fork", 1)[0]
+        frontend = (ROOT / "runtime" / "frontend_sdl.c").read_text(encoding="utf-8")
+        runtime_ss = (ROOT / "runtime" / "second_screen.c").read_text(encoding="utf-8")
+        runtime_tb = (ROOT / "runtime" / "text_box.c").read_text(encoding="utf-8")
+        runtime_lang = (ROOT / "runtime" / "language.c").read_text(encoding="utf-8")
+        ports_doc = (ROOT / "docs" / "PORTS.md").read_text(encoding="utf-8")
+        options_md = (ROOT / "docs" / "OPTIONS.md").read_text(encoding="utf-8")
+        model = _model()
+        by_id = {o["id"]: o for o in model["options"]}
+        corpus = _corpus()
+        cases = {c["id"]: c for c in corpus["cases"]}
+        combos = {cell["combo"]: cell for cell in corpus["matrix"]}
+
+        with self.subTest(port="the exact battle-HUD read, arbitrated against Dynamic Widescreen"):
+            self.assertIn("main 020d86d0 second_screen", fork_block)
+            self.assertIn("second_screen_hud()", frontend)            # hud_update prefers the records
+            self.assertIn("second_screen_exact_set", frontend)        # the option's switch
+            self.assertIn("panel_tall", runtime_ss)                   # DQ9Recompiled's record layout
+            self.assertIn("arbitrat", ports_doc.lower())              # the arbitration record
+            self.assertIn("Dynamic Widescreen", ports_doc)            # against the fork's own layouts
+        with self.subTest(port="UI size, arbitrated against HD text"):
+            for entry in ("main 02066cf0 text_box_window", "main 0205c96c text_box_choice"):
+                self.assertIn(entry, fork_block, entry)
+            opt = by_id.get("ui_size")
+            self.assertIsNotNone(opt)
+            self.assertEqual(opt["default"], "0")
+            self.assertEqual(opt["maturity"], "experimental")
+            self.assertIn('strcmp(key, "ui_size")', frontend)
+            self.assertIn('"ui_size = %d\\n"', frontend)
+            self.assertEqual(cases["ui_size_closed"]["settings"].get("ui_size"), 3)   # a value option, like the speed cap
+            self.assertEqual(corpus["option_to_key"].get("ui_size"), "ui_size")
+            self.assertIn("text_box_choice_touch", frontend)          # the touch maps back through the scale
+            self.assertIn("text_box_set_frame", frontend)             # the window's points and the render floor
+            self.assertIn("GX_MTX_PUSH", runtime_tb)                  # the game's own GX commands
+            self.assertIn("HD text", ports_doc)                       # the arbitration
+        with self.subTest(port="the language hot-switch, on the fork's own firmware"):
+            for entry in ("main 020d86d0 language_swap", "main 020e5114 language_session"):
+                self.assertIn(entry, fork_block, entry)
+            self.assertIn("language_switch_now", frontend)            # the menu rows apply at once
+            self.assertIn("rom_is_eur", frontend)                     # the European ROM only, as the menu always was
+            self.assertIn("dispatch_call", runtime_lang)              # the game's own loader, called by address
+            self.assertIn("0x027FFCE4", runtime_lang)                # the firmware mirror, the fork's own
+            self.assertIn("Japanese", ports_doc)                      # the JP half struck, their own rule
+        with self.subTest(mark="the strike record final, every out-of-scope entry dated"):
+            self.assertIn("Mouse-friendly menus", ports_doc)
+            self.assertIn("Touch buttons", ports_doc)
+            self.assertIn("netplay relay", ports_doc.lower())
+            self.assertIn("M7", ports_doc)                            # the input features absorbed by M7
+        with self.subTest(mark="no '?' cell left in the interaction matrix"):
+            matrix_md = options_md.split("## Interaction matrix", 1)[1].split("##", 1)[0]
+            rows = [ln for ln in matrix_md.splitlines() if ln.startswith("|")]
+            self.assertGreater(len(rows), 2)
+            for row in rows:
+                self.assertNotIn("| ? |", row, row)
+                self.assertNotIn("| ?|", row, row)
+            for cell in corpus["matrix"]:
+                self.assertIn("assertion", cell)
+                self.assertTrue(cell["assertion"], cell["combo"])
+            # the M6 cells are in the assertable corpus
+            for combo in ("battle_hud_exact x Classic", "ui_size x Classic",
+                          "language_hot_switch x Classic", "ui_size x hd_text"):
+                self.assertIn(combo, combos, combo)
 
     def test_ports_map_classifies_and_dates(self) -> None:
         # the map every wave works from: the shipped ports recorded, the

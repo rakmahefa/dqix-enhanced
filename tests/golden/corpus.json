@@ -46,7 +46,10 @@
     "zoom_indoors": "zoom_indoors",
     "billboard_quads": "billboard_quads",
     "camera_zoom": "camera_zoom",
-    "fps60": "fps60"
+    "fps60": "fps60",
+    "battle_hud_exact": "battle_hud_exact",
+    "ui_size": "ui_size",
+    "language_hot_switch": "language_hot_switch"
   },
   "crc_scope": "One line per frame: frame number and a 64-bit hash of engine A's composed 256x192 picture (runtime/gpu2d.c writes it from g_screen). It contains nothing that is drawn after composition: no GL post-process (DS Lite filter), no HD letter atlas, no window layout. Options in that class must leave it byte-identical; their own effect is checked with DQIX_GL_DUMP on a GL-capable machine.",
   "feature_scope": "The merge's features without a settings key (docs/options.json, features) are covered where a case can reach them: presets by the settings they set (preset_dynamic, classic_preset_showds) and the default migration onto them (v351_migration); cheats, save slots, chat and open rooms change game state or need a second game instance, so no case of this corpus can toggle them - their matrix cells in docs/OPTIONS.md name the code paths instead. The M4 Journal and safer saves arrive as options with corpus cases of their own (journal_closed, safe_saves_crc), asserted on their off-state's reference.",
@@ -544,6 +547,48 @@
         "classic",
         "interaction"
       ]
+    },
+    {
+      "id": "battle_hud_exact_closed",
+      "description": "The Battle HUD from the game's own records option on (the port plan's M6), from the title on: the swap wrap reads the battle's records only in battle, and no battle is in the window - nothing is read, nothing differs, byte-identical (the fallback proof; the records' exactness itself is the option's ROM-machine exit criterion, REVIEW.md's unblock row)",
+      "frames": 300,
+      "settings": {
+        "mode": "classic",
+        "battle_hud_exact": 1
+      },
+      "input": "",
+      "tags": [
+        "classic",
+        "interaction"
+      ]
+    },
+    {
+      "id": "ui_size_closed",
+      "description": "The UI size option at 3x (the port plan's M6), from the title on: the scale keeps the DS's own outside the game proper (the title, the boot) and the corpus runs in Classic where the resolution gate holds it at 1 - nothing differs, byte-identical (the fallback proof; the shrunk field dialogue's crc_differs case needs a GL machine with a ROM, REVIEW.md's unblock row)",
+      "frames": 300,
+      "settings": {
+        "mode": "classic",
+        "ui_size": 3
+      },
+      "input": "",
+      "tags": [
+        "classic",
+        "interaction"
+      ]
+    },
+    {
+      "id": "language_hot_switch_closed",
+      "description": "The Language: switch at once option on (the port plan's M6) with no language change in the window: the swap wrap only compares its own state and the return address, and the session loader wrap only reads the firmware byte - nothing the game draws differs, byte-identical (the fallback proof; the switched-language field's crc_differs case needs a European ROM, REVIEW.md's unblock row)",
+      "frames": 300,
+      "settings": {
+        "mode": "classic",
+        "language_hot_switch": 1
+      },
+      "input": "",
+      "tags": [
+        "classic",
+        "interaction"
+      ]
     }
   ],
   "matrix": [
@@ -672,6 +717,48 @@
       "case_b": "fps60_closed",
       "assertion": "crc_equal",
       "note": "60 FPS changes only the field's own main loop (its wait for the second VBlank); the title runs its own loops and the VBlank count it accumulates is never shown - the closed identity. The 60-images field walk's crc_differs case needs a GL machine with a ROM (REVIEW.md)"
+    },
+    {
+      "combo": "battle_hud_exact x Classic",
+      "case_a": "classic_title",
+      "case_b": "battle_hud_exact_closed",
+      "assertion": "crc_equal",
+      "note": "the exact read changes only where the widescreen battle HUD draws (a battle, in a wide layout); this window holds neither, and the wrap reads game state without writing any - the closed identity"
+    },
+    {
+      "combo": "ui_size x Classic",
+      "case_a": "classic_title",
+      "case_b": "ui_size_closed",
+      "assertion": "crc_equal",
+      "note": "UI size scales the 3D message windows only in the game proper and only at an Enhanced resolution above 1x (the sharpness floor's gate): in Classic the wraps send nothing at all - the closed identity"
+    },
+    {
+      "combo": "language_hot_switch x Classic",
+      "case_a": "classic_title",
+      "case_b": "language_hot_switch_closed",
+      "assertion": "crc_equal",
+      "note": "the language hot-switch touches the game only when a language is chosen: with none in this window the swap wrap compares and passes through - the closed identity"
+    },
+    {
+      "combo": "battle_hud_exact x ui_size",
+      "case_a": "classic_title",
+      "case_b": "battle_hud_exact_closed",
+      "assertion": "crc_equal",
+      "note": "independent surfaces: the panels' records feed the battle HUD's pieces, the UI size the 3D message windows' own scale - neither reads the other's state, and in Classic both send nothing (supported; the Enhanced-mode compose is the GL machine's to capture)"
+    },
+    {
+      "combo": "ui_size x hd_text",
+      "case_a": "classic_title",
+      "case_b": "ui_size_closed",
+      "assertion": "crc_equal",
+      "note": "the M6 arbitration: HD text redraws the 2D windows' letters at the composed size, so ui_size deliberately scales no 2D layer (the letters would be left misplaced); the 3D message window's own glyphs are the game's textures, drawn by the 3D engine, and scale with the window - the floor keeps them sharp. In Classic both are the identity"
+    },
+    {
+      "combo": "language_hot_switch x journal (the game's language)",
+      "case_a": "classic_title",
+      "case_b": "language_hot_switch_closed",
+      "assertion": "crc_equal",
+      "note": "supported: the Journal's item, quest and recipe names are read from the cartridge in the language the game is set to (g_fw_language); the hot switch changes the same setting the menu always did, so the Journal follows it exactly as after a restart (runtime/journal.c lang_code, the same rule runtime/transmog_items.c uses)"
     }
   ],
   "assertions": {

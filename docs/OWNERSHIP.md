@@ -9,9 +9,9 @@ exactly one category, declared in `tools/ownership.py` and checked by
 |---|---|---|
 | `upstream` | consumed from the base project; edits must be additive, marked and listed here | 423 |
 | `shared` | base-project file this fork edits on purpose — the only files allowed to conflict in a sync | 14 |
-| `fork` | this fork's own file; upstream has no equivalent | 90 |
+| `fork` | this fork's own file; upstream has no equivalent | 98 |
 | `deleted-upstream` | deliberately removed and must stay removed | 0 tracked (none, by design; see below) |
-| **total** | | **527** |
+| **total** | | **535** |
 
 ## Rules
 
@@ -53,6 +53,13 @@ with no match fails the check, as does a deleted path that returns.
 | `runtime/frame_rate.c` | `fork` | 60 FPS (M5): the wraps on the VBlank handler (the count the main loop waits on) and the float-to-int (the battle's slow motion) - the guest's own wait lifted, no overclock needed |
 | `runtime/frame_rate.h` | `fork` | 60 FPS's API (M5) |
 | `tests/speedwave/**` | `fork` | the M5 ports' proof harness: the scene the cap holds in, the speed settings, the slow-motion gate and the measured cost |
+| `runtime/second_screen.c` | `fork` | the 2nd-screen overlay port, the exact half (M6): the wrap on G3_SwapBuffers reading the battle's own panel records once per presented frame, published for the widescreen battle HUD |
+| `runtime/second_screen.h` | `fork` | the exact battle-HUD read's API (M6) |
+| `runtime/text_box.c` | `fork` | UI size (M6): the wraps on the 3D message and choice windows - the push, the centre-anchored scale and the pop, the game's own GX commands - and the choice touch state the frontend maps back through |
+| `runtime/text_box.h` | `fork` | UI size's API (M6) |
+| `runtime/language.c` | `fork` | the language hot-switch (M6): the firmware mirror's language bits, and the session text tables reloaded through the game's own loader, called by address from the G3_SwapBuffers wrap at a pass boundary |
+| `runtime/language.h` | `fork` | the language hot-switch's API (M6) |
+| `tests/displaywave/**` | `fork` | the M6 ports' proof harness: the panel records, the fixed-size windows and their GX writes, the hot-switch's reload dance, and the measured costs |
 | `cheats/codes/multiplier-*.txt` | `fork` | the battle multipliers' live cheats (M3): the mailbox switch writes, one entry point - the arbitration record is docs/PORTS.md's |
 | `runtime/journal.c` | `fork` | the Journal: quests, party, alchemy and items read out of the save and the cartridge (M4.1) |
 | `runtime/journal.h` | `fork` | the Journal's API (M4.1) |
@@ -83,9 +90,9 @@ with no match fails the check, as does a deleted path that returns.
 | `.gitignore` | `shared` | this fork ignores the golden corpus and build output |
 | `.github/workflows/linux-release.yml` | `shared` | launcher + payload release; this fork splits build from checks |
 | `tools/launcher/package.py` | `shared` | release archive; this fork makes it deterministic |
-| `runtime/frontend_sdl.c` | `shared` | settings and display reporting; additive KEEP list; M4: the journal/safe_saves settings keys, the Journal and Roll back commands, the autosave tick |
-| `runtime/menu_items.c` | `shared` | in-game menu; additive smooth-shading item; M4: the Journal, Roll back and Safer saves items |
-| `runtime/menu.h` | `shared` | menu-item ids; M4: the additive MI_JOURNAL, MI_SAVE_ROLLBACK, MI_SAVE_SAFE |
+| `runtime/frontend_sdl.c` | `shared` | settings and display reporting; additive KEEP list; M4: the journal/safe_saves settings keys, the Journal and Roll back commands, the autosave tick; M6: the battle_hud_exact/ui_size/language_hot_switch settings keys and menu rows, hud_update's exact-read branch, the choice-touch mapping at the feed site, the UI size frame publish |
+| `runtime/menu_items.c` | `shared` | in-game menu; additive smooth-shading item; M4: the Journal, Roll back and Safer saves items; M6: the Language switch-at-once, Battle HUD records and UI size rows |
+| `runtime/menu.h` | `shared` | menu-item ids; M4: the additive MI_JOURNAL, MI_SAVE_ROLLBACK, MI_SAVE_SAFE; M6: the additive MI_LANG_HOT, MI_BATTLE_HUD_EXACT, MI_UISIZE_SCALE |
 | `runtime/card.c` | `shared` | cartridge and save chip; M4: backup_flush's additive atomic branch when safer saves is on (the old write path is kept, option off = unchanged) |
 | `runtime/mod_cheats.c` | `shared` | the cheats mailbox: this fork ports its program-self check to macOS (dladdr + dyld image 0); upstream's own macOS CI is red on its main since the cheats landed (M5) |
 | `runtime/relay.c` | `shared` | relay client; this fork's edits are small and measured: the tests/relay_bench COALESCE_MS sweep knob and the ws_recv 16 MiB cap with realloc checks (REVIEW.md cycle 1) — moved to shared at the v36.5 merge (REVIEW.md cycle 2) |

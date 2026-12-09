@@ -47,6 +47,9 @@
 #include "camera_zoom.h"
 #include "fast_forward.h"
 #include "frame_rate.h"
+#include "second_screen.h"
+#include "text_box.h"
+#include "language.h"
 #include "research.h"
 #include "frontend.h"
 #include "gl_render.h"
@@ -815,6 +818,9 @@ static void settings_load(void) {
         else if (!strcmp(key, "camera_distance")) camera_zoom_set_distance(atoi(val));   /* camera zoom's distance, in thousandths (1000 = the game's own) - the wheel and the right stick set it */
         else if (!strcmp(key, "fast_forward_speed")) fast_forward_speed_set(atoi(val));   /* fast forward's cap in 3D scenes (0 = no limit, 2, 3, 4; M5) */
         else if (!strcmp(key, "fps60")) fps60_set(atoi(val) != 0);   /* Game > 60 FPS (M5; experimental) */
+        else if (!strcmp(key, "battle_hud_exact")) second_screen_exact_set(atoi(val) != 0);   /* Graphics > Battle HUD from the game's own records (M6; experimental) */
+        else if (!strcmp(key, "ui_size")) text_box_size_set(atoi(val));   /* Graphics > UI size (0 = with the window, 2, 3, 4; M6; experimental) */
+        else if (!strcmp(key, "language_hot_switch")) language_hot_switch_set(atoi(val) != 0);   /* Game > Language: switch at once (M6; experimental) */
         else if (!strcmp(key, "fullscreen")) g_fullscreen = atoi(val) != 0;
         else if (!strcmp(key, "dslite_filter")) g_opt.lcd = atoi(val) != 0;
         else if (!strcmp(key, "lcd_colors")) g_opt.lcd_color = atoi(val) != 0;
@@ -945,6 +951,12 @@ static void settings_save(void) {
     fprintf(f, "fast_forward_speed = %d\n", fast_forward_speed());
     fprintf(f, "# 60 FPS: the game draws on every VBlank instead of every second one (0 or 1, experimental)\n");
     fprintf(f, "fps60 = %d\n", fps60_enabled());
+    fprintf(f, "# battle HUD: the panels read from the game's own records, not the picture (0 or 1, experimental)\n");
+    fprintf(f, "battle_hud_exact = %d\n", second_screen_exact_enabled());
+    fprintf(f, "# UI size: the 3D message windows as big as on a screen this many times the DS's, 0 = with the window (experimental)\n");
+    fprintf(f, "ui_size = %d\n", text_box_size());
+    fprintf(f, "# language: choosing one in the Game menu applies at once (0 = at the next start; experimental)\n");
+    fprintf(f, "language_hot_switch = %d\n", language_hot_switch_enabled());
     fprintf(f, "# billboard quads: upright sprite models straighten to face the camera (0 or 1, experimental)\n");
     fprintf(f, "billboard_quads = %d\n", billboard_quads_enabled());
     fprintf(f, "# 0 or 1 (F11)\n");
@@ -1633,11 +1645,11 @@ static void report_window_shot(int w, int h) {
 static void settings_save(void);
 static void report_display(const char* dir) {
     static const char* KEEP[] = { "mode", "render_scale", "smooth_textures", "outlines", "soft_shadows", "smooth_shading", "hd_text", "hd_text_shadows",
-        "texture_packs", "transmog", "upscale_textures", "widescreen_popout", "widescreen_battle_hud", "window_scale", "layout",
+        "texture_packs", "transmog", "upscale_textures", "widescreen_popout", "widescreen_battle_hud", "battle_hud_exact", "ui_size", "window_scale", "layout",
         "single_screen", "small_screen_corner", "small_screen_size", "small_screen_hidden", "small_screen_opacity", "swap_screens",
         "second_window", "second_window_fullscreen", "walk_any_direction", "fullscreen", "dslite_filter", "lcd_colors", "pixel_grid",
         "motion_blur", "backlight", "screen_gap", "console", "console_color", "integer_scaling", "actual_size", "monitor_width_mm",
-        "skip_intros", "skip_text", "billboard_quads", "camera_zoom", "fps60" };
+        "skip_intros", "skip_text", "billboard_quads", "camera_zoom", "fps60", "language_hot_switch", "language" };
     char path[400]; snprintf(path, sizeof path, "%s/display.txt", dir);
     FILE* out = fopen(path, "w");
     if (!out) return;
@@ -2180,6 +2192,39 @@ static void hud_update(int a_on_top) {
         return;
     }
     if (which != 0) return;
+    {   /* M6: the game's own panel records (runtime/second_screen.c, the
+         * battle_hud_exact option), preferred to the picture analysis while
+         * they are valid: exact x/y/height per panel, the windows' bounds,
+         * the across and results states - no colour heuristics, no fades. */
+        const SecondScreenHud* ss = second_screen_hud();
+        if (ss && ss->valid) {
+            int tall = 0;
+            for (int i = 0; i < ss->panels; i++) tall = tall || ss->panel_tall[i];
+            if (ss->panels == 0 && ss->windows) {          /* a window alone: the results */
+                g_hud_win[0] = ss->win_x0; g_hud_win[1] = ss->win_y0;
+                g_hud_win[2] = ss->win_x1 - ss->win_x0; g_hud_win[3] = ss->win_y1 - ss->win_y0;
+                g_hud_n = 0; g_hud_whole = 0;
+                g_last_battle = g_frame;
+                return;
+            }
+            if (ss->panels > 0 && !tall && ss->results) {  /* the results over the panels */
+                g_hud_win[0] = ss->res_x0; g_hud_win[1] = ss->res_y0;
+                g_hud_win[2] = ss->res_x1 - ss->res_x0; g_hud_win[3] = ss->res_y1 - ss->res_y0;
+                g_hud_n = 0; g_hud_whole = 0;
+                g_last_battle = g_frame;
+                return;
+            }
+            for (int i = 0; i < ss->panels && i < 8; i++) {
+                g_hud_band[i][0] = ss->panel_y[i];
+                g_hud_band[i][1] = ss->panel_y[i] + ss->panel_h[i];
+            }
+            g_hud_n = ss->panels;
+            g_hud_whole = ss->across;
+            g_hud_solo_h = ss->panel_h[0];
+            g_last_battle = g_frame;
+            return;
+        }
+    }
     const uint32_t* px = g_engine_out[a_on_top ? 1 : 0];          /* the bottom screen's engine */
     uint32_t c_sep = 0x515151, c_frame = 0xFBFBFB;                /* dynamic widescreen: also while they fade in from black */
     if (g_wide_dyn) {                                             /* (master brightness: those colours dimmed the same way) */
@@ -2358,6 +2403,12 @@ static void present_gl(void) {
     }
     int w, h; SDL_GL_GetDrawableSize(g_win, &w, &h);
     GlPresent v; canvas_layout(&v, w, h);
+    {   /* M6, UI size (runtime/text_box.c): the main screen's height in window points
+         * (what the fixed size is measured against) and the Enhanced resolution (the
+         * sharpness floor); Classic publishes the identity through present() below */
+        int win_w_pts, win_h_pts;
+        if (g_win) { SDL_GetWindowSize(g_win, &win_w_pts, &win_h_pts); text_box_set_frame(win_h_pts > 0 && h > 0 ? (int)(192.0f * v.sc * (float)win_h_pts / (float)h + 0.5f) : 0, gl_render_scale()); }
+    }
     {   /* fast forward on: three arrows in the picture's bottom left corner */
         static int tests = -1; if (tests < 0) tests = getenv("DQIX_FAST") != NULL;
         if (g_fast && !tests) {
@@ -2397,6 +2448,7 @@ static void present(void) {
     if (skip == -2) { const char* e = getenv("DQIX_PRESENT_FROM"); skip = e ? atoll(e) : -1; }
     if (skip >= 0 && g_frame < (uint64_t)skip) { if (g_gl) present_gl_state(); return; }
     if (g_gl) { present_gl(); return; }
+    text_box_set_frame(0, 1);                                   /* M6, UI size: Classic - the DS's own, the identity */
     void* pix; int pitch;
     if (SDL_LockTexture(g_tex, NULL, &pix, &pitch) == 0) {
         for (int s = 0; s < 2; s++)
@@ -2546,6 +2598,13 @@ static void menu_sync(void) {
         for (int i = MI_P_BASIC; i <= MI_P_DYN; i++) menu_enable(i, g_gl);
         menu_enable(MI_P_CL_SHOWDS, g_gl); menu_enable(MI_P_CL_CORNER, g_gl); menu_enable(MI_P_CL_TWO, g_gl); }
     for (int i = 0; i < 5; i++) { menu_check(MI_LANG1 + i, g_fw_language == i + 1); menu_enable(MI_LANG1 + i, rom_is_eur()); }
+    menu_enable(MI_LANG_HOT, language_hot_switch_enabled());      /* experimental, the Journal's rule (M6) */
+    menu_check(MI_LANG_HOT, language_hot_switch_enabled());
+    menu_enable(MI_BATTLE_HUD_EXACT, second_screen_exact_enabled());   /* experimental, the Journal's rule (M6) */
+    menu_check(MI_BATTLE_HUD_EXACT, second_screen_exact_enabled());
+    {   const int us = text_box_size();                          /* Graphics > UI size (M6) */
+        for (int i = 0; i < 4; i++) menu_check(MI_UISIZE_SCALE + i, us == (i == 0 ? 0 : i + 1));
+    }
     for (int i = 0; i < 4; i++) { menu_check(MI_SIZE1 + i, g_scale == i + 1); menu_enable(MI_SIZE1 + i, !g_opt.actual); }
     menu_check(MI_INTEGER, g_opt.integer); menu_enable(MI_INTEGER, !g_opt.actual);
     menu_check(MI_ACTUAL, g_opt.actual); menu_enable(MI_ACTUAL, g_gl);
@@ -4207,6 +4266,24 @@ static void do_action(int id) {
         notice("60 FPS: %s", fps60_enabled() ?
               "on - the game draws on every VBlank, twice as smooth" : "off - 30 images a second, as on the DS");
         break;
+    case MI_BATTLE_HUD_EXACT:                                   /* Graphics > Battle HUD from the game's own records (M6) */
+        second_screen_exact_set(!second_screen_exact_enabled());
+        settings_save();
+        notice("Battle HUD: %s", second_screen_exact_enabled() ?
+              "the game's own records" : "found in the picture");
+        break;
+    case MI_UISIZE_SCALE: case MI_UISIZE_SCALE + 1: case MI_UISIZE_SCALE + 2: case MI_UISIZE_SCALE + 3:   /* Graphics > UI size (M6) */
+        text_box_size_set(id == MI_UISIZE_SCALE ? 0 : id - MI_UISIZE_SCALE + 1);
+        settings_save();
+        notice("UI size: %s", text_box_size() ?
+              "the 3D message windows fixed at a size, more of the scene around them" : "with the window, as on the DS");
+        break;
+    case MI_LANG_HOT:                                            /* Game > Language: switch at once (M6) */
+        language_hot_switch_set(!language_hot_switch_enabled());
+        settings_save();
+        notice("Language switch: %s", language_hot_switch_enabled() ?
+              "choosing one above applies at once" : "at the next start, as before");
+        break;
     case MI_FFSPD_MAX: case MI_FFSPD_MAX + 1: case MI_FFSPD_MAX + 2: case MI_FFSPD_MAX + 3:
         fast_forward_speed_set(id == MI_FFSPD_MAX ? 0 : id - MI_FFSPD_MAX + 1);
         settings_save();
@@ -4283,6 +4360,15 @@ static void do_action(int id) {
         int lang = id - MI_LANG1 + 1;
         if (lang == g_fw_language) break;
         g_fw_language = lang;
+        if (language_hot_switch_enabled()) {                    /* M6: applied at once, through the firmware mirror */
+            language_switch_now(lang);
+            char text[300];
+            snprintf(text, sizeof text, "The game is switching to %s as each menu and screen is next loaded;\n"
+                     "the session text (articles, standard strings) reloads at once.\n\n"
+                     "Your adventure log is the same in every language.", LANGUAGE_NAME[lang]);
+            info_box(SDL_MESSAGEBOX_INFORMATION, "Language", text, g_win);
+            break;
+        }
         char text[300];
         snprintf(text, sizeof text, "The game will be in %s the next time it starts: close it and start it again.\n\n"
                  "Your adventure log is the same in every language.", LANGUAGE_NAME[lang]);
@@ -4757,7 +4843,21 @@ void frontend_frame(void) {
         }
         g_fe_touch = held && to_touch_in(SDL_GetMouseFocus(), mx, my, &tx, &ty, dragging);
         dragging = g_fe_touch;
-        if (g_fe_touch) { g_fe_tx = tx; g_fe_ty = ty; }
+        if (g_fe_touch) {
+            {   /* M6, UI size (runtime/text_box.c): a 3D choice window drawn at a
+                 * fixed size is hit-tested by the game at its unscaled pixels, so
+                 * the tap is mapped back through the window's own scale to where
+                 * it is drawn - their Dq9InteractPromptTouch rule */
+                int on, k; text_box_choice_touch(&on, &k);
+                if (on && k > 0 && k < 0x1000) {
+                    const long long dx = tx - 128, dy = ty - 96;
+                    tx = (int)(128 + dx * 0x1000 / k); ty = (int)(96 + dy * 0x1000 / k);
+                    if (tx < 0) tx = 0; if (tx > 255) tx = 255;
+                    if (ty < 0) ty = 0; if (ty > 191) ty = 191;
+                }
+            }
+            g_fe_tx = tx; g_fe_ty = ty;
+        }
         uint64_t tp = SDL_GetPerformanceCounter();
         present();
         pr->present = (float)ticks_ms(SDL_GetPerformanceCounter() - tp);

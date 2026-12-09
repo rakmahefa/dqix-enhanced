@@ -101,6 +101,45 @@ main 02012bd8 ff_pace
 # milliseconds. Off by default: both wraps only pass through.
 main 02012bd8 fps60_vblank
 main 0200c5fc fps60_ffix
+# M6, the language hot-switch, the driver half (runtime/language.c):
+# G3_SwapBuffers (func_020d86d0; DQ9Recompiled's 0x020D86E0, +0x10).
+# Two wraps share this function (the recompiler chains them, the first
+# line the outermost): language_swap above, second_screen inside it, so
+# the panel read runs at the chain's entry and the language driver
+# after the swap returns - at the pass boundary. Gated on the field loop's swap call (the return
+# 0x0218C7AC, an overlay address, both regions alike, their own gate):
+# a language switch reloads the session text tables through the game's
+# own loader (func_020e5114 below), called by address the way the
+# vanish mod calls the game's own code (dispatch_call). With the option
+# off, or no switch asked, the wrap reads only a register.
+main 020d86d0 language_swap
+# M6, the language hot-switch, the record half (runtime/language.c):
+# the session text loader (func_020e5114; their 0x020E5124, +0x10; one
+# caller in this fork's map - the field loop's frame function), which
+# loads the articles and standard strings once per session, and again
+# when a hot-switch reloads them. The wrap notes the language it loaded
+# in (the firmware mirror it read, through the game's own refresh).
+main 020e5114 language_session
+# M6, the 2nd-screen overlay, the exact half (runtime/second_screen.c):
+# the same G3_SwapBuffers, where the battle's panel records are read
+# once per presented frame on the guest's own thread (the overlay
+# loader's slots are consistent there, and the frontend thread must not
+# read them - the M5 finding) and published for the widescreen battle
+# HUD (frontend_sdl.c hud_update), which prefers them to its own
+# picture analysis while the option is on. With the option off the wrap
+# reads nothing at all.
+main 020d86d0 second_screen
+# M6, UI size (runtime/text_box.c): the 3D message window (func_02066cf0,
+# their 0x02066D00, +0x10; two callers in this fork's map) and the choice
+# windows (func_0205c96c, their 0x0205C97C; four callers - the message
+# window's own choice-list thunk and the standalone lists), each wrapped
+# at its entry: push the position matrix, multiply the centre-anchored
+# scale in, call the window, pop - the same GX commands the game sends
+# around each piece of the window. The depth counter lets only the
+# outermost of a nested pair scale. With the option off (or in Classic,
+# or outside the game proper) both wraps send nothing at all.
+main 02066cf0 text_box_window
+main 0205c96c text_box_choice
 # --- end fork ---------------------------------------------------------------
 
 # Draws one glyph of a font into a tiled text canvas (4 bits per pixel):

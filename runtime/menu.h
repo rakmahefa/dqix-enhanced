@@ -29,6 +29,9 @@ enum {
     MI_CAMERA_ZOOM,                                                       /* Game > Camera zoom (the port plan's M4) */
     MI_FPS60,                                                             /* Game > 60 FPS (the port plan's M5) */
     MI_FFSPD_MAX = 291,                                                   /* Game > Fast forward speed + 0..3 (the port plan's M5) */
+    MI_LANG_HOT = 295,                                                    /* Game > Language: switch at once (the port plan's M6) */
+    MI_BATTLE_HUD_EXACT = 378,                                            /* Graphics > Battle HUD from the game's own records (the port plan's M6) */
+    MI_UISIZE_SCALE = 379,                                                /* Graphics > UI size + 0..3: with the window, 2x, 3x, 4x (the port plan's M6) */
     MI_SOFT_SHADOWS = 270, MI_SMOOTH_SHADE, MI_HD_TEXT,
     MI_DISCORD = 340, MI_JOIN_DISCORD, MI_COUNT_ME, MI_SES_KICK, MI_SES_BROWSE, MI_RESEARCH, MI_RESEARCH_ABOUT,
     MI_MUSPACK = 350, MI_MUSRELOAD, MI_MUSFOLDER, MI_MUSNAMES, MI_MUSEXPORT,

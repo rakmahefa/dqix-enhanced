@@ -228,6 +228,24 @@ the newest work)
   should). The Fast forward speed row (Game > Fast forward speed) can
   hold the fast forward to 2x/3x/4x in 3D scenes — slower menus and
   movies stay uncapped.
+- **Battle HUD from the game's own records**: the widescreen battle HUD
+  reads the party's panels and the commands from the battle's own records
+  — exact positions, no picture analysis, no flicker across a fade
+  (`battle_hud_exact = 1` in settings.ini, or the Game menu row once
+  switched on; the display wave of the DQ9Recompiled feature plan,
+  docs/PORTS.md).
+- **UI size**: the 3D message windows keep a fixed size, as big as on a
+  screen two, three or four times the DS's, instead of stretching with
+  the window — a big window shows more of the scene around them, the
+  letters stay sharp, and a tap on a drawn choice lands where it is drawn
+  (`ui_size = 2`, `3` or `4` in settings.ini, or Graphics > UI size).
+- **Language: switch at once**: choosing a language in the Game menu
+  applies while the game runs — the menus, dialogue, item names and
+  battles take the new language as each is next loaded, and the session
+  text (articles, standard strings) reloads at once; without it the
+  language applies at the next start, as before (the European version's
+  five languages; `language_hot_switch = 1` in settings.ini, or the Game
+  menu row once switched on).
 
 **Multiplayer, from anywhere**
 - **Tag mode** (canvassing for guests) and **co-op** (visiting and inviting
