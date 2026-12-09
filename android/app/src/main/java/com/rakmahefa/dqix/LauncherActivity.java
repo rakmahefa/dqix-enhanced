@@ -98,15 +98,13 @@ public class LauncherActivity extends Activity {
     /** Read a text file into the builder, under the given heading —
      *  a section of the exported log. */
     private static void appendFile(StringBuilder b, File f, String what) {
-        b.append('\n').append("----- ").append(what).append(" -----
-");
+        b.append('\n').append("----- ").append(what).append(" -----").append('\n');
         try (InputStream in = new FileInputStream(f)) {
             byte[] buffer = new byte[1 << 15];
             int n;
             while ((n = in.read(buffer)) > 0) b.append(new String(buffer, 0, n, "UTF-8"));
         } catch (IOException e) {
-            b.append("(not there: ").append(f.getName()).append(")
-");
+            b.append("(not there: ").append(f.getName()).append(')').append('\n');
         }
     }
 
