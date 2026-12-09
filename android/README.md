@@ -54,11 +54,18 @@ Android.
 ## The state of it (what works, what waits)
 
 What is verified: the whole runtime compiles for aarch64 with the NDK
-and links into a loadable `libdqix.so` (CI, the android job); the
-coroutine switch that carries the game's threads (runtime/coro.h —
+and links into a `libdqix.so` that loads (CI, the android job — the
+link strict, `--no-undefined`, the empty game surface
+`runtime/stub_game.c` riding in: no ROM in CI, so both CPUs' function
+tables are empty and the template APK starts on a device, showing its
+own empty-folder message instead of dying inside its own load — the
+owner's first device install caught that exact death, a dlopen that
+could not locate `g_recomp_func_count`, before the surface existed);
+the coroutine switch that carries the game's threads (runtime/coro.h —
 bionic has no `makecontext`, so aarch64 has its own; proven by
 tests/coro under qemu, the same shape the game's scheduling runs on);
-the APK assembles (CI, with the stub payload when no ROM is staged).
+the APK assembles (CI, the packaging template, its payload loadable
+by construction).
 
 What is blocked, each with its unblock (docs/REVIEW.md's M7 section):
 the **Enhanced 3D + HD text on an Android GPU** — the renderer is

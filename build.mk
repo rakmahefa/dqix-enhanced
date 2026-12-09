@@ -21,7 +21,11 @@ PORTABLE += -D_XOPEN_SOURCE=700 -D_DARWIN_C_SOURCE
 endif
 
 RT = $(wildcard runtime/*.c)
-RT := $(filter-out runtime/stub_runtime.c runtime/frontend_%.c runtime/gl_render.c runtime/menu_win32.c runtime/menu_items.c runtime/menu_ingame.c runtime/chat.c runtime/controls.c runtime/discord.c runtime/exe_main.c,$(RT)) runtime/frontend_$(FRONTEND).c
+# stub_game.c is the APK template's empty game surface (M7): only the
+# android job's own file list links it - a player's ROM build links the
+# real generated tables, and the two together would define the same four
+# symbols twice.
+RT := $(filter-out runtime/stub_runtime.c runtime/frontend_%.c runtime/gl_render.c runtime/menu_win32.c runtime/menu_items.c runtime/menu_ingame.c runtime/chat.c runtime/controls.c runtime/discord.c runtime/exe_main.c runtime/stub_game.c,$(RT)) runtime/frontend_$(FRONTEND).c
 
 ifeq ($(FRONTEND),sdl)
 SDL_CFLAGS ?= $(shell sdl2-config --cflags)

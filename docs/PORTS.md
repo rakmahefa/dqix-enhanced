@@ -379,6 +379,32 @@ the ownership map's regeneration was made honest too: the coro switch's
 new file had gone untracked when `--write` last ran, so the doc was
 stale against the tree — the check caught it, as the check is there to.
 
+**Decided** (the owner's first device install, dated 2026-12-09): the
+template APK, sideloaded, died inside its own load — dlopen could not
+locate `g_recomp_func_count`, the first in relocation order of the
+fixed surface the runtime imports from the game's generated code: both
+CPUs' function tables and their counts (runtime/dispatch.c), and every
+hook chain's advance, the `wrap_X_orig` the runtime's own `wrap_X`
+calls and the generated code defines (the chain hops the runtime's
+wraps down to the game's code, recomp/build.py's wrap emission —
+fifty-one of them across the mod files). The template payload linked
+the runtime alone, and a shared library with undefined symbols links
+fine but cannot load — the failure waited for a phone to happen. The
+decision: the empty game surface (runtime/stub_game.c) rides in CI's
+payload — the tables empty, the counts zero, every chain advance an
+empty landing (none can run: the template never boots the game), all
+ROM-free by construction — so the template starts, finds no
+`data/dqix.nds` and shows its own USB-instructions message
+(exe_main.c): the app explains itself on an empty launch, exactly the
+promise the product makes. The payload link turns strict
+(`--no-undefined`, the tables and a named chain advance asserted
+defined in the linked library), so a payload that cannot load fails
+CI at link time, never again on a device — and a runtime hook added
+without its stub entry names itself right there, the link refusing
+it. A player's ROM build is untouched: build.mk filters the stub out
+of every non-CI build, and the real generated tables and chains ride
+in instead.
+
 The old plan row follows: the payload built for Android (aarch64 NDK,
 the SDL2 frontend), a Gradle launcher APK (their `android/` as the MIT
 reference, attribution kept), the Enhanced 3D and HD text validated on

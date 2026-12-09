@@ -361,6 +361,25 @@ class SkipIntrosHarnessTests(unittest.TestCase):
             self.assertNotIn(".nds", workflow)
             self.assertIn("make android", android_readme)            # the player's flow
             self.assertIn("never", android_readme.lower())           # the no-distribution rule
+        with self.subTest(mark="the template APK starts, it does not dlopen dead"):
+            # the owner's first device install caught the template payload
+            # dying inside its own load (dlopen: cannot locate symbol
+            # g_recomp_func_count) - the runtime imports both CPUs'
+            # generated function tables AND every hook chain's advance
+            # (the wrap_X_orig the generated code defines), and CI links
+            # the payload with no ROM in reach. The empty surface rides in
+            # CI's payload, the link is strict, and a ROM build never
+            # sees the stub.
+            stub_game = (ROOT / "runtime" / "stub_game.c").read_text(encoding="utf-8")
+            self.assertIn("g_recomp_func_count", stub_game)          # both CPUs' tables, empty
+            self.assertIn("g_recomp7_func_count", stub_game)
+            self.assertIn("STUB_WRAP", stub_game)                   # the hook chains' advance, empty landings
+            self.assertIn("wrap_memcpy_orig", stub_game)
+            self.assertIn("stub_game.c", build_mk)                   # filtered from every ROM build
+            self.assertIn("stub_game.c", workflow)                   # the CI payload carries the surface
+            self.assertIn("--no-undefined", workflow)               # an unloadable payload fails CI, not a phone
+            self.assertIn("g_recomp_func_count", workflow)          # the surface, asserted defined
+            self.assertIn("wrap_memcpy_orig", workflow)              # a named chain advance with it
 
     def test_coro_harness_runs_green(self) -> None:
         # the game's thread switch on its own: the callee-saved set

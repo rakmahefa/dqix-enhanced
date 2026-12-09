@@ -9,9 +9,9 @@ exactly one category, declared in `tools/ownership.py` and checked by
 |---|---|---|
 | `upstream` | consumed from the base project; edits must be additive, marked and listed here | 423 |
 | `shared` | base-project file this fork edits on purpose — the only files allowed to conflict in a sync | 14 |
-| `fork` | this fork's own file; upstream has no equivalent | 118 |
+| `fork` | this fork's own file; upstream has no equivalent | 119 |
 | `deleted-upstream` | deliberately removed and must stay removed | 0 tracked (none, by design; see below) |
-| **total** | | **555** |
+| **total** | | **556** |
 
 ## Rules
 
@@ -67,6 +67,7 @@ with no match fails the check, as does a deleted path that returns.
 | `android/**` | `fork` | the Gradle launcher APK project (M7), after DQ9Recompiled's android (MIT, attribution in android/NOTICE): the manifest, the SDL2 activity wrapper, the packaging - no ROM ever in it |
 | `tests/coro/**` | `fork` | the coroutine switch's proof harness (M7): the callee-saved set across a thousand switches, and switching inside nested calls - built for aarch64 and run under qemu by the Android CI job |
 | `.github/workflows/android-ci.yml` | `fork` | the Android CI job (M7): SDL2 for arm64, the runtime compiled for aarch64, the coro switch under qemu, the payload link and the APK assemble - no ROM, as everywhere here |
+| `runtime/stub_game.c` | `fork` | the APK template's empty game surface (M7): the tables and hook-chain advances the runtime imports from the generated code, defined empty - the Android job's payload links it, so the template starts and explains itself on a device instead of dying inside its own load (the owner's first install caught that); build.mk filters it from every ROM build |
 | `cheats/codes/multiplier-*.txt` | `fork` | the battle multipliers' live cheats (M3): the mailbox switch writes, one entry point - the arbitration record is docs/PORTS.md's |
 | `runtime/journal.c` | `fork` | the Journal: quests, party, alchemy and items read out of the save and the cartridge (M4.1) |
 | `runtime/journal.h` | `fork` | the Journal's API (M4.1) |

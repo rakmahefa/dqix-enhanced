@@ -796,12 +796,24 @@ What is not verified, and what unblocks it (the GPC2 rule, as M1-M6):
   arm64 image crawls past usefulness (the emulator's limits recorded,
   not pretended away — the milestone's own "or an emulator, with its
   limits recorded" clause, taken as blocked rather than as a bad
-  capture). Unblock: the same device pass.
-- **The APK on a real install.** CI assembles it and uploads it, but
-  nothing installs it (no device). The signing story (the sideload
-  keystore) is the player's own to create; the debug-signed CI
-  artifact is the template proof. Unblock: the device pass, with an
-  install-over-update kept (the saves survive it) as one of the checks.
+  capture). The install step happened first (2026-12-09, the owner's
+  device) — the load-time death it found is closed (the record in
+  docs/PORTS.md's M7 section); boot-to-title waits on the owner's
+  ROM-built payload. Unblock: the same device pass.
+- **The APK on a real install.** The first one happened (the owner's
+  device, 2026-12-09): the template installed, launched — and died
+  inside its own load, dlopen unable to locate `g_recomp_func_count`,
+  the first of the four generated-code table symbols the runtime
+  imports. The empty game surface (runtime/stub_game.c) now rides in
+  CI's payload, so the template starts and explains itself on an
+  empty launch instead; the payload link is strict (`--no-undefined`),
+  so an unloadable payload fails CI, never a phone. Still open on the
+  device: the template's own message screen, then the real payload
+  (the player's ROM build) through boot-to-title. The signing story
+  (the sideload keystore) is the player's own to create; the
+  debug-signed CI artifact is the template proof. Unblock: the device
+  pass, with an install-over-update kept (the saves survive it) as one
+  of the checks.
 - **The touch buttons / virtual stylus, decided.** Struck for this
   pass (the dated record in docs/PORTS.md's M7 section): the
   single-touch stylus and the gamepad cover the controls; a button

@@ -14,7 +14,12 @@
 #   4. the payload links: the runtime as the loadable libdqix.so the
 #      SDL2 activity calls (SDL_main), staged into the APK's jniLibs —
 #      the payload the player's own ROM build produces, minus the game
-#      code CI never sees;
+#      code CI never sees — with the empty game surface riding along
+#      (runtime/stub_game.c: the table symbols and hook-chain advances
+#      the runtime imports, so the template starts and explains itself
+#      on a device instead of dying inside its own load; the owner's
+#      first install caught that one) and the link strict, so a payload
+#      that cannot load fails here, never on a phone;
 #   5. the APK assembles (android/, after DQ9Recompiled's project):
 #      the packaging proof, uploaded as the artifact.
 #
@@ -128,11 +133,26 @@ jobs:
           OUT=android/app/jniLibs/arm64-v8a     # the Gradle project's own staging dir
           mkdir -p "$OUT"
           # the runtime + the entry (SDL_main), linked as the activity's
-          # payload: the game's own code is the player's ROM build
+          # payload. The game's own code is the player's ROM build — but
+          # the runtime imports a fixed surface from it (both CPUs'
+          # function tables, and every hook chain's wrap_X_orig advance —
+          # dispatch.c and the mod files' hooks), and the owner's first
+          # device install caught the template dlopen-dead without it.
+          # So the empty surface rides along (runtime/stub_game.c, in the
+          # ls below) and the link is strict (--no-undefined: a payload
+          # that cannot load fails here, not on a phone), the tables and
+          # a named chain advance asserted defined in the library itself
+          # — and a new runtime hook without its stub entry names itself
+          # right here, the link refusing it.
           objs=$(ls runtime/*.c | grep -v -E 'stub_runtime|frontend_none' | sed 's#runtime/\(.*\)\.c#build/android/obj/rt/\1.o#')
           objs="$objs $(ls third_party/libslirp/src/*.c | sed 's#third_party/libslirp/\(.*\)\.c#build/android/obj/slirp/\1.o#') build/android/obj/slirp/glib/glib.o"
           "$CC" -shared -o "$OUT/libdqix.so" $objs \
-            -L"$SDL2/lib" -lSDL2 -llog -lm -Wl,-soname,libdqix.so
+            -L"$SDL2/lib" -lSDL2 -llog -lm -Wl,-soname,libdqix.so -Wl,--no-undefined
+          "$(dirname "$CC")/llvm-nm" -D --defined-only "$OUT/libdqix.so" | awk '{print $NF}' > /tmp/payload-syms
+          for s in g_recomp_funcs g_recomp_func_count g_recomp7_funcs g_recomp7_func_count wrap_memcpy_orig; do
+            grep -qx "$s" /tmp/payload-syms || { echo "the empty game surface is missing $s"; exit 1; }
+          done
+          echo "the empty game surface rides in: both CPUs' tables and the hook chains' advance"
           cp -f "$SDL2/lib/libSDL2.so" "$OUT/libSDL2.so"
           ls -lh "$OUT"
 
