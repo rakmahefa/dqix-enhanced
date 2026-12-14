@@ -747,6 +747,72 @@
    "affects_picture": true,
    "menu_label": "Language: &switch at once (experimental)",
    "note": "The port plan's M6 (docs/PORTS.md), after DQ9Recompiled's language switch: with this on, choosing a language in the Game menu applies it at once - the menus, dialogue, item names and battles take the new language as each is next loaded - instead of at the next start. The switch writes the firmware language bits in the boot code's own mirror (runtime/language.c; the game's own refresh before every text load carries it), and the once-per-session text tables (articles, standard strings) are reloaded through the game's own loader, called from the G3_SwapBuffers wrap at a pass boundary - the same place their field driver runs it. The European ROM only, as the language menu always was. Not ported, each with its recorded blocker: the camp menu's text (its object rides r5 mid-function), the spell and ability names (the async file dance - the wave's named follow-up), the title's text and logo (the heap redirect's mid-function sites) and the Japanese half (their own rule: only a JP-carrying cartridge)."
+  },
+  {
+   "id": "enemy_info",
+   "settings_key": "enemy_info",
+   "default": "1",
+   "maturity": "beta",
+   "interacts_with": [],
+   "rollback": "set to 0 (Mods > Enemy info in battles)",
+   "affects_picture": true,
+   "menu_label": "&Enemy info in battles: HP, weaknesses and resistances (learned by trying them)",
+   "note": "Upstream v36.6. The panel draws on the battle picture and learns what a monster takes by watching the battle; its per-game data lives in mods/enemy_info/enemy_info.ini, and MI_EIREVEAL shows everything at once."
+  },
+  {
+   "id": "battle_log",
+   "settings_key": "battle_log",
+   "default": "0",
+   "maturity": "beta",
+   "interacts_with": [],
+   "rollback": "set to 0 (Mods > Battle log)",
+   "affects_picture": true,
+   "menu_label": "&Battle log: the current battle's lines in a panel",
+   "note": "Upstream v36.6. The panel draws over the battle picture; the file half is MI_BLOGFILE and mods/battle_log/battle_log.ini."
+  },
+  {
+   "id": "battle_overlay",
+   "settings_key": "battle_overlay",
+   "default": "0",
+   "maturity": "beta",
+   "interacts_with": [],
+   "rollback": "set to 0 (Cheats > Battle overlay)",
+   "affects_picture": true,
+   "menu_label": "Battle &overlay (enemy life bars, status icons, an Effects button)",
+   "note": "Upstream v36.6 (mogelpeter's overlay port, MI_AR_OVERLAY): life bars, status icons and the Effects button drawn on the 3D battle picture (mod_hud.c)."
+  },
+  {
+   "id": "fullscreen_exclusive",
+   "settings_key": "fullscreen_exclusive",
+   "default": "0",
+   "maturity": "beta",
+   "interacts_with": [],
+   "rollback": "set to 0 (borderless, the default); 1 is the old exclusive fullscreen (Windows)",
+   "affects_picture": true,
+   "menu_absent_reason": "no menu row yet: settings.ini only (Windows; the bug report's display.txt carries the window state)",
+   "note": "Upstream v36.6's #81 answer: borderless by default, the old exclusive mode opt-in."
+  },
+  {
+   "id": "snapshot_slot",
+   "settings_key": "snapshot_slot",
+   "default": "1",
+   "maturity": "beta",
+   "interacts_with": [],
+   "rollback": "set to 1",
+   "affects_picture": false,
+   "menu_absent_reason": "the slot is chosen inside the Snapshots window (MI_SNAPS), not by a settings row",
+   "note": "Upstream v36.6: which slot (1..8) MI_SNAP_SAVE / MI_SNAP_LOAD and the Ctrl+F5 / Ctrl+F7 quick slot act on."
+  },
+  {
+   "id": "snapshot_auto",
+   "settings_key": "snapshot_auto",
+   "default": "0",
+   "maturity": "beta",
+   "interacts_with": [],
+   "rollback": "set to 0 (Game > Automatic snapshot every 5 minutes)",
+   "affects_picture": false,
+   "menu_label": "A&utomatic snapshot every 5 minutes",
+   "note": "Upstream v36.6: MI_SNAP_AUTO takes one every 5 minutes of play into the quick slot."
   }
  ],
  "features": [

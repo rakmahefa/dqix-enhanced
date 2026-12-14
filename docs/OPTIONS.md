@@ -87,6 +87,12 @@ now that the relay decisions are recorded — `docs/RELEASE.md`).
 | `battle_hud_exact` | `battle_hud_exact` | `0` | experimental | `layout`, `widescreen_battle_hud` | yes | set to 0: the HUD keeps finding the panels in the composed picture, as before |
 | `ui_size` | `ui_size` | `0` | experimental | `mode`, `render_scale`, `layout`, `hd_text` | yes | set to 0: the windows scale with the window, the DS's own behaviour |
 | `language_hot_switch` | `language_hot_switch` | `0` | experimental | — | yes | set to 0: the language applies at the next start, as before |
+| `enemy_info` | `enemy_info` | `1` | beta | — | yes | set to 0 (Mods > Enemy info in battles) |
+| `battle_log` | `battle_log` | `0` | beta | — | yes | set to 0 (Mods > Battle log) |
+| `battle_overlay` | `battle_overlay` | `0` | beta | — | yes | set to 0 (Cheats > Battle overlay) |
+| `fullscreen_exclusive` | `fullscreen_exclusive` | `0` | beta | — | yes | set to 0 (borderless, the default); 1 is the old exclusive fullscreen (Windows) |
+| `snapshot_slot` | `snapshot_slot` | `1` | beta | — | no | set to 1 |
+| `snapshot_auto` | `snapshot_auto` | `0` | beta | — | no | set to 0 (Game > Automatic snapshot every 5 minutes) |
 
 <!-- options:end -->
 

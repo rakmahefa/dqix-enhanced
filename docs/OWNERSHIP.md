@@ -7,11 +7,11 @@ exactly one category, declared in `tools/ownership.py` and checked by
 
 | Category | Meaning | Paths |
 |---|---|---|
-| `upstream` | consumed from the base project; edits must be additive, marked and listed here | 420 |
+| `upstream` | consumed from the base project; edits must be additive, marked and listed here | 435 |
 | `shared` | base-project file this fork edits on purpose — the only files allowed to conflict in a sync | 17 |
 | `fork` | this fork's own file; upstream has no equivalent | 136 |
 | `deleted-upstream` | deliberately removed and must stay removed | 0 tracked (none, by design; see below) |
-| **total** | | **573** |
+| **total** | | **588** |
 
 ## Rules
 

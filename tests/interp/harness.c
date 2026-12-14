@@ -46,8 +46,8 @@ static const Bus g_bus9 = { bus_r8, bus_r16, bus_r32, bus_w8, bus_w16, bus_w32, 
 static const Bus g_bus7 = { bus_r8, bus_r16, bus_r32, bus_w8, bus_w16, bus_w32, bus_call };
 
 static Cpu g_cpu;
-static Core g_core9 = { 0, "ARM9", &g_cpu, &g_bus9, 0, 0, 0, 0, {{0}}, {{0}}, NULL, NULL, 0 };
-static Core g_core7 = { 1, "ARM7", &g_cpu, &g_bus7, 0, 0, 0, 0, {{0}}, {{0}}, NULL, NULL, 0 };
+static Core g_core9 = { 0, "ARM9", &g_cpu, &g_bus9, 0, 0, 0, 0, {{0}}, {{0}}, NULL, NULL, 0, 0, 0 };
+static Core g_core7 = { 1, "ARM7", &g_cpu, &g_bus7, 0, 0, 0, 0, {{0}}, {{0}}, NULL, NULL, 0, 0, 0 };
 
 /* the counters dispatch.c owns, and the budget it receives */
 uint32_t g_cyc, g_cyc7;

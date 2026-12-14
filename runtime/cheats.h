@@ -14,7 +14,7 @@ enum {
     MI_CH_XP0 = 424,                          /* retired into the M3 battle multipliers (runtime/battle_mult.c, the cheats mailbox): the ids stay, answer with a pointer, never in a menu again */
     MI_CH_LAST = MI_CH_XP0 + 4,
     /* the lists of cheats and codes from DQIX-Enhanced-AR (mod_cheatmenu.c): both versions, and while playing together */
-    MI_AR_ALL = 460, MI_AR_BATTLE,
+    MI_AR_ALL = 460, MI_AR_BATTLE, MI_AR_OVERLAY,
 };
 
 void cheats_load(const char* path);          /* cheats.ini: the cheats chosen last time */

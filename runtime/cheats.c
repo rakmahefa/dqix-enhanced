@@ -13,6 +13,7 @@
 #include "cheats.h"
 #include "battle_mult.h"
 #include "cpu.h"
+#include "enemy_info.h"
 #include "nds.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -330,6 +331,7 @@ void wrap_crit_roll(Cpu* c) {
 void wrap_damage_orig(Cpu* c);
 void wrap_damage(Cpu* c) {
     uint32_t a = 0; uint8_t was = 0;
+    enemy_info_damage(c);                                   /* (enemy_info.c: an Armamentalist's Fource) */
     if (on() && S.combo && c->r[1] <= 3) {                 /* (ctx is on the stack, in the DTCM: read through the memory map) */
         uint32_t b = mem_read32(c->r[0] + 0x10);
         if (valid(b) && valid(b + 0x8E83)) { a = b + 0x8E83; was = r8(a); w8(a, 3); }
