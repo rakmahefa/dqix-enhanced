@@ -5559,8 +5559,9 @@ static void handle_events(void) {
         }
         switch (e.type) {
         case SDL_QUIT: quit_ask(); break;
-        case SDL_MOUSEWHEEL:                                     /* the battle log: the wheel over it scrolls back */
-            if (g_win && e.wheel.windowID == SDL_GetWindowID(g_win) && battle_log_wheel(e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -e.wheel.y : e.wheel.y)) break;
+        case SDL_MOUSEWHEEL:                                     /* the battle log: the wheel over it scrolls back; not over it, camera zoom (M4) moves the distance */
+            if (!(g_win && e.wheel.windowID == SDL_GetWindowID(g_win) && battle_log_wheel(e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -e.wheel.y : e.wheel.y))
+                && camera_zoom_enabled()) camera_zoom_wheel(e.wheel.y > 0);
             break;
         case SDL_KEYDOWN: {
             if (e.key.repeat || !g_win) break;
@@ -5590,11 +5591,6 @@ static void handle_events(void) {
         case SDL_CONTROLLERAXISMOTION:
             if (g_cap_action >= 0 && e.caxis.value > 16000 && (e.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT || e.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT))
                 capture_pad(e.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT ? CTL_PAD_LT : CTL_PAD_RT);
-            break;
-        case SDL_MOUSEWHEEL:
-            /* camera zoom (Game > Camera zoom, M4): the wheel moves the
-             * distance - up is in (clamped at the game's own), down out */
-            if (camera_zoom_enabled()) camera_zoom_wheel(e.wheel.y > 0);
             break;
         case SDL_MOUSEBUTTONDOWN:
             /* fullscreen: a double click outside the touch screen (the top screen, the
