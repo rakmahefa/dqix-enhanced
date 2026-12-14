@@ -26,8 +26,10 @@
 #   5. the APK assembles (android/, after DQ9Recompiled's project):
 #      the launcher first (LauncherActivity: the player picks the ROM
 #      and the workspace on the phone), the source asset in it (make
-#      android-source — the two-download contract, one download), and
-#      the packaging proof, uploaded as the artifact.
+#      android-source — the two-download contract, one download), the
+#      HD text fonts in it (make android-fonts — the menu's text:
+#      DQIXActivity copies them into the workspace at start), and the
+#      packaging proof, uploaded as the artifact.
 #
 # The GPU validation (Enhanced 3D + HD text on an Android GPU) and the
 # end-to-end on hardware are blocked with their named unblocks
@@ -168,6 +170,12 @@ jobs:
           make android-source
           ls -lh android/app/src/main/assets/source.zip
 
+      - name: The HD text fonts (the menu's text rides in)
+        run: |
+          set -euo pipefail
+          make android-fonts
+          ls -lh android/app/src/main/assets/fonts
+
       - name: Assemble the APK (the Gradle project)
         run: |
           set -euo pipefail
@@ -179,6 +187,7 @@ jobs:
           # the launcher's "Export the source" rides in (the release
           # APK's shape: what CI assembles is what the zips carry)
           unzip -l "$APK" | grep -q 'assets/source.zip' || { echo "the source asset is missing from the APK"; exit 1; }
+          unzip -l "$APK" | grep -q 'assets/fonts/labels.bin' || { echo "the HD text fonts are missing from the APK"; exit 1; }
 
       - name: Upload the APK
         uses: actions/upload-artifact@v4

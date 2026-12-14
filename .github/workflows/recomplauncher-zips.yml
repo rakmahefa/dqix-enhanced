@@ -89,6 +89,9 @@ jobs:
       - name: The source asset (the APK carries the source)
         run: make android-source
 
+      - name: The HD text fonts (the menu's text rides in)
+        run: make android-fonts
+
       - name: Assemble the APK (the Gradle project)
         run: |
           set -euo pipefail
@@ -98,6 +101,7 @@ jobs:
           APK=$(find app/build/outputs/apk -name '*.apk' | head -1)
           test -n "$APK" && ls -lh "$APK"
           unzip -l "$APK" | grep -q 'assets/source.zip' || { echo "the source asset is missing from the APK"; exit 1; }
+          unzip -l "$APK" | grep -q 'assets/fonts/labels.bin' || { echo "the HD text fonts are missing from the APK"; exit 1; }
 
       - name: Make the zips (the Android one from the APK just built)
         run: |

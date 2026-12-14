@@ -28,6 +28,12 @@ to it by a test), so the folder your phone prepares is the desktop
 build's own game folder: a save from the Linux payload works here and
 back, over USB or not.
 
+The HD text's fonts — the menu's text (`fonts/labels.bin`) and the
+letters (`fonts/main.ttf`, `fonts/small.ttf`) — ride in the APK
+(`make android-fonts`) and are copied into the workspace at start
+(DQIXActivity), the same `fonts/` folder the desktop's game folder
+carries; a workspace pushed over USB gets them the same way.
+
 The game plays the workspace you chose in the launcher, wherever it
 is — that choice is handed to the game itself at Play (DQIXActivity
 passes it to the payload), so a removable card or the internal folder

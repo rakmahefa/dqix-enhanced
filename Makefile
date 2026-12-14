@@ -258,6 +258,23 @@ android-source:
 	git archive --format=zip --prefix=source/ -o android/app/src/main/assets/source.zip HEAD
 	@echo "== The source asset: android/app/src/main/assets/source.zip"
 
+# The fonts the HD text draws with (fonts/: the TrueType pair, the
+# labels' picture-of-text spec and their licenses - tracked files that
+# hold nothing of the game's own bytes), one folder in the Gradle
+# project's assets, where DQIXActivity copies them into the workspace
+# at start. The game looks the fonts up beside its own folder (fonts/,
+# as the cwd spells it - the desktop's assemble stages the same
+# tracked folder into the game dir), so the phone's prepare and a USB
+# push never have to carry them, and an APK built without this asset
+# still runs (the menu's text is the one thing missing). Never in
+# git: it is a build output, like source.zip above.
+android-fonts:
+	mkdir -p android/app/src/main/assets/fonts
+	cp -f "$(ROOT)"/fonts/main.ttf "$(ROOT)"/fonts/small.ttf "$(ROOT)"/fonts/labels.bin \
+		"$(ROOT)"/fonts/LICENSE-merriweather.txt "$(ROOT)"/fonts/LICENSE-nunito.txt \
+		"$(ROOT)"/fonts/README.txt android/app/src/main/assets/fonts/
+	@echo "== The fonts asset: android/app/src/main/assets/fonts"
+
 test:
 	$(PYTHON) "$(ROOT)/tools/options_model.py"
 	$(PYTHON) "$(ROOT)/tools/ownership.py"

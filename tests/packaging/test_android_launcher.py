@@ -77,6 +77,28 @@ class AndroidLauncherSurfaceTests(unittest.TestCase):
         self.assertIn("assembleRelease", workflow)
         self.assertIn("android-source", workflow)
 
+    def test_the_hd_fonts_ride_in_the_apk_and_land_in_the_workspace(self) -> None:
+        # The menu's text is the labels (fonts/labels.bin) and the letters
+        # (fonts/main.ttf, fonts/small.ttf): without them the menu draws
+        # and its text does not (text_hd.c drops the labels it has no
+        # picture of). The fonts are tracked and hold nothing of the
+        # game's bytes, so the APK carries them (the Makefile's
+        # android-fonts, asserted by both Android workflows) and the
+        # game's start copies them into the workspace (DQIXActivity) —
+        # the desktop's game folder carries fonts/ the same way (the
+        # Makefile's assemble), so the launcher's prepare and a USB push
+        # never have to.
+        makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
+        self.assertIn("android-fonts:", makefile)
+        self.assertIn("assets/fonts", makefile)
+        activity = (ROOT / "android/app/src/main/java/com/rakmahefa/dqix/DQIXActivity.java").read_text(encoding="utf-8")
+        self.assertIn('getAssets().list("fonts")', activity)
+        self.assertIn('new File(root, "fonts")', activity)
+        for wf in ("android-ci.yml", "recomplauncher-zips.yml"):
+                text = (ROOT / ".github/workflows" / wf).read_text(encoding="utf-8")
+                self.assertIn("android-fonts", text)
+                self.assertIn("assets/fonts/labels.bin", text)
+
 
 class AndroidDeviceLogTests(unittest.TestCase):
     """The phone's own console and its export (the M8 follow-through).

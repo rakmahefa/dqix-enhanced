@@ -2,7 +2,12 @@ package com.rakmahefa.dqix;
 
 import android.content.Intent;
 import android.os.Bundle;
-
+import android.util.Log;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
 import org.libsdl.app.SDLActivity;
 
 /**
@@ -20,6 +25,14 @@ import org.libsdl.app.SDLActivity;
  * card, the internal one, the primary storage), and writes its run's
  * log there (runtime/android_log.c: last-run.log, the file the
  * launcher's "Export the log" sends wherever the player wants it).
+ *
+ * The HD text's fonts (fonts/labels.bin, fonts/main.ttf,
+ * fonts/small.ttf — the menu's text) ride in the APK (the Makefile's
+ * android-fonts) and are copied into the workspace at start, below:
+ * the game looks them up beside its own folder (fonts/, as the cwd
+ * spells it — the desktop's game folder carries the same folder, the
+ * Makefile's assemble), so neither the launcher's prepare nor a USB
+ * push has to carry them.
  *
  * Everything else is SDL2's own glue: the surface, the touch (delivered
  * as the mouse, which the game's existing input layer feeds as the
@@ -54,5 +67,52 @@ public class DQIXActivity extends SDLActivity {
         if (ws == null || ws.isEmpty())
             ws = getSharedPreferences(PREFS, MODE_PRIVATE).getString(PREF_WORKSPACE, null);
         return ws != null && !ws.isEmpty() ? new String[] { ws } : new String[0];
+    }
+
+    // The game starts after this (SDL2 opens its app thread in onResume),
+    // so the fonts are in place before SDL_main opens a file.
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        copyFontsIntoWorkspace();
+    }
+
+    /** The HD text fonts from the APK's assets (fonts/, the Makefile's
+     *  android-fonts) into the workspace's fonts/, where the game reads
+     *  them: the same folder the desktop's assemble stages into its game
+     *  dir. Idempotent — a file already there at the same length stays
+     *  (an update over an existing workspace rewrites only what
+     *  changed) — and a copy that cannot happen (a folder that went
+     *  away, a read-only volume) is logged and skipped: the game runs,
+     *  the menu's text is the one thing missing (text_hd.c says so in
+     *  the run's own log). */
+    private void copyFontsIntoWorkspace() {
+        Intent intent = getIntent();
+        String ws = intent != null ? intent.getStringExtra(EXTRA_WORKSPACE) : null;
+        if (ws == null || ws.isEmpty())
+            ws = getSharedPreferences(PREFS, MODE_PRIVATE).getString(PREF_WORKSPACE, null);
+        File root = (ws != null && !ws.isEmpty()) ? new File(ws) : getExternalFilesDir(null);
+        if (root == null) return;
+        File dir = new File(root, "fonts");
+        try {
+            String[] names = getAssets().list("fonts");
+            if (names == null || names.length == 0) return;    // an APK without the fonts asset (make android-fonts)
+            if (!dir.isDirectory() && !dir.mkdirs()) return;
+            byte[] buf = new byte[1 << 16];
+            for (String name : names) {
+                File out = new File(dir, name);
+                ByteArrayOutputStream data = new ByteArrayOutputStream();
+                try (InputStream in = getAssets().open("fonts/" + name)) {
+                    for (int n; (n = in.read(buf)) > 0; ) data.write(buf, 0, n);
+                }
+                if (out.isFile() && out.length() == data.size()) continue;
+                try (OutputStream os = new FileOutputStream(out)) {
+                    data.writeTo(os);
+                }
+            }
+            Log.i("dqix", "fonts: the HD text fonts are in " + dir);
+        } catch (Exception e) {
+            Log.w("dqix", "fonts: the HD text fonts could not be copied: " + e);
+        }
     }
 }

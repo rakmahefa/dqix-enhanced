@@ -569,7 +569,7 @@ int tx_label_texture(uint32_t ti, int* bx, int* by) {
 }
 void tx_labels_load(const char* path) {
     FILE* f = fopen(path, "rb");
-    if (!f) return;
+    if (!f) { fprintf(stderr, "HD text: %s is not there: the menu's text (the labels) does not draw\n", path); return; }
     char magic[4]; uint32_t n[3];
     if (fread(magic, 1, 4, f) != 4 || memcmp(magic, "DQL4", 4) || fread(n, 4, 3, f) != 3 || n[0] > 4096 || n[1] > 16384 || n[2] > 4096) { fclose(f); return; }
     TxLabel* L = calloc(n[0], sizeof *L); LabelKey* K = calloc(n[1], sizeof *K);

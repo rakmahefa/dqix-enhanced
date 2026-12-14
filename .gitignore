@@ -73,3 +73,5 @@ tools/relay/research-key.txt
 
 # the APK source asset (make android-source): a build output, never tracked
 android/app/src/main/assets/source.zip
+# the APK fonts asset (make android-fonts): the same, never tracked
+android/app/src/main/assets/fonts/
