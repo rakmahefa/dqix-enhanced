@@ -139,7 +139,7 @@ int chat_key(int scancode, int ctrl) {
     if (scancode == SDL_SCANCODE_RETURN || scancode == SDL_SCANCODE_KP_ENTER) {
         if (C.text[0]) say(C.text);
         C.text[0] = 0; stop_typing();
-    } else if (scancode == SDL_SCANCODE_ESCAPE) { stop_typing(); }
+    } else if (scancode == SDL_SCANCODE_ESCAPE || scancode == SDL_SCANCODE_AC_BACK) { stop_typing(); }   /* Android's back too (Esc has no key on a phone) */
     else if (scancode == SDL_SCANCODE_BACKSPACE) {
         size_t n = strlen(C.text);
         while (n > 0) { n--; if (((unsigned char)C.text[n] & 0xC0) != 0x80) break; }

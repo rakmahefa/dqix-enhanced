@@ -5575,6 +5575,10 @@ static void handle_events(void) {
                 else quit_ask();
                 break;
             }
+            if (k == SDL_SCANCODE_AC_BACK) {                         /* Android's back button: opens the menu (a phone has no Esc; the menu's own key handling backs out of it) */
+                if (!in2) ingame_menu_open();
+                break;
+            }
             if (k == SDL_SCANCODE_RETURN && (e.key.keysym.mod & KMOD_ALT)) { if (in2) { second_window_fullscreen(); settings_save(); } else do_action(MI_FULL); break; }
             int a = controls_key_action(k, e.key.keysym.mod);
             if (a < 0 && battle_log_shown(NULL) && (k == SDL_SCANCODE_PAGEUP || k == SDL_SCANCODE_PAGEDOWN || k == SDL_SCANCODE_END)) {

@@ -261,6 +261,7 @@ static void txt_move(int dx, int dy) {
 static int pages_open(void) { return g_lst.on || g_txt.on; }
 static int on_value(void) { return g_open && g_nrows && g_rows[g_sel[g_depth]].value; }
 int ingame_menu_key(SDL_Scancode k, int* action) {
+    if (k == SDL_SCANCODE_AC_BACK) k = SDL_SCANCODE_ESCAPE;   /* Android's back button: it backs out everywhere Esc does, dialogs and all */
     if (!g_dlg.on && g_txt.on) {                                     /* typing: the keyboard types (SDL_TEXTINPUT), these edit */
         if (k == SDL_SCANCODE_BACKSPACE) txt_del();
         else if (k == SDL_SCANCODE_V && (SDL_GetModState() & KMOD_CTRL)) txt_paste();
