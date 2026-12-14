@@ -1,15 +1,19 @@
 name: macOS CI
 
 on:
-  # Cycle 2 M5 decision: macOS runs wherever the Linux checks run, including
-  # the work branch. This is a public repository, so hosted minutes are free;
-  # the cost is queue time, and the alternative was learning about a macOS
-  # break only when the release branch builds (docs/RELEASE.md records it).
-  push:
-    branches: [upstream-dev, dev, main, stable]
-  pull_request:
-    branches: [upstream-dev, dev, main, stable]
+  # 2026-12-14, the owner's call: the macOS CI is disabled until further
+  # notice. The run on the upstream merge was cancelled by hand, and the
+  # macOS pool has spent the waves cancelling its own jobs - the M5 and M8
+  # records both name runner attempts that never booted a step. The push and
+  # pull_request triggers stay in the file, commented: put them back (drop
+  # the '#' before push, pull_request and their branch lists) to re-enable.
+  # workflow_dispatch stays, so a macOS check can still be asked for by hand
+  # when one is actually wanted.
   workflow_dispatch:
+  # push:
+  #   branches: [upstream-dev, dev, main, stable]
+  # pull_request:
+  #   branches: [upstream-dev, dev, main, stable]
 
 permissions:
   contents: read
