@@ -3,8 +3,9 @@
 
 The Linux release carries only ``dqix-launcher`` and the SDL2 payload, so the
 background art and the two TrueType faces travel inside the executable: this
-script turns ``assets/launcher-bg.png`` and the fonts under ``assets/fonts``
-into byte arrays that are compiled into the launcher.
+script turns ``assets/launcher-bg.png``, the heading face under
+``assets/fonts`` and the game's shared body face (``fonts/small.ttf``) into
+byte arrays that are compiled into the launcher.
 
 Only the Python standard library is used (``zlib`` decodes the PNG), so the
 release build needs no image package and the generated file is not tracked.
@@ -19,7 +20,6 @@ from pathlib import Path
 
 BACKGROUND = "launcher-bg.png"
 HEADING_FONT = "fonts/Marcellus-Regular.ttf"
-BODY_FONT = "fonts/Nunito-SemiBold.ttf"
 
 
 def read_png(path: Path) -> tuple[int, int, bytes]:
@@ -105,12 +105,13 @@ def emit_array(stream, name: str, data: bytes) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--assets", type=Path, required=True, help="directory holding the launcher artwork")
+    parser.add_argument("--body-font", type=Path, required=True, help="Nunito body face (the game's fonts/small.ttf)")
     parser.add_argument("--out", type=Path, required=True, help="generated C++ source to write")
     args = parser.parse_args()
 
     width, height, pixels = read_png(args.assets / BACKGROUND)
     heading = (args.assets / HEADING_FONT).read_bytes()
-    body = (args.assets / BODY_FONT).read_bytes()
+    body = args.body_font.read_bytes()
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with args.out.open("w", encoding="ascii") as stream:

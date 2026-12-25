@@ -51,6 +51,8 @@ RULES: list[tuple[str, str, str]] = [
     ("build-windows.sh", "deleted-upstream", "obsolete Windows build script; BUILD.bat and the root Makefile replace it"),
     ("recomp.bat", "deleted-upstream", "obsolete recompiler entry; the root Makefile's recompile targets replace it"),
     ("tools/where.sh", "deleted-upstream", "obsolete developer helper with hard-coded upstream paths; tools/play.sh and game/dqix replace it"),
+    ("tools/launcher/assets/fonts/Nunito-SemiBold.ttf", "deleted-upstream", "duplicate of the game's fonts/small.ttf; the launcher embeds the shared copy"),
+    ("tools/launcher/assets/fonts/LICENSE-nunito.txt", "deleted-upstream", "duplicate of fonts/LICENSE-nunito.txt; one notice covers the shared face"),
     ("MILESTONES.md", "deleted-upstream", "former milestone plan removed with the upstream-sync retirement"),
     ("session_handoff.md", "deleted-upstream", "former launcher UI/UX session handoff; obsolete and removed"),
     ("docs/UPSTREAM-SYNC.md", "deleted-upstream", "former upstream sync procedure; upstream sync retired"),

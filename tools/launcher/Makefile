@@ -10,9 +10,10 @@ LAUNCHER_DIR := $(CURDIR)
 ASSETS_DIR := $(LAUNCHER_DIR)/assets
 GENERATED_DIR := $(BUILD_DIR)/generated
 GENERATED_ASSETS := $(GENERATED_DIR)/assets.cpp
+BODY_FONT := $(ROOT)/fonts/small.ttf
 ASSET_INPUTS := $(ASSETS_DIR)/launcher-bg.png \
 	$(ASSETS_DIR)/fonts/Marcellus-Regular.ttf \
-	$(ASSETS_DIR)/fonts/Nunito-SemiBold.ttf
+	$(BODY_FONT)
 
 CPPFLAGS += -I"$(IMGUI_DIR)" -I"$(IMGUI_DIR)/backends" -I"$(LAUNCHER_DIR)"
 
@@ -63,7 +64,7 @@ check:
 # The background art and the two fonts are compiled into the executable, so a
 # release never has to ship them beside the launcher.
 $(GENERATED_ASSETS): embed_assets.py assets.h $(ASSET_INPUTS) | check
-	$(PYTHON3) embed_assets.py --assets "$(ASSETS_DIR)" --out "$@"
+	$(PYTHON3) embed_assets.py --assets "$(ASSETS_DIR)" --body-font "$(BODY_FONT)" --out "$@"
 
 $(ASSET_OBJ): $(GENERATED_ASSETS)
 	@mkdir -p "$(dir $@)"

@@ -56,6 +56,16 @@ class UpstreamPolicyTests(unittest.TestCase):
         for removed in ("build-pc.bat", "build-windows.sh", "recomp.bat", "tools/where.sh"):
             self.assertNotIn(removed, self.paths, f"obsolete build helper returned: {removed}")
 
+    def test_launcher_does_not_duplicate_the_game_fonts(self) -> None:
+        forbidden = {
+            "tools/launcher/assets/fonts/Nunito-SemiBold.ttf",
+            "tools/launcher/assets/fonts/LICENSE-nunito.txt",
+        }
+        found = sorted(forbidden & self.paths)
+        self.assertEqual(found, [], f"duplicate launcher fonts returned: {found}")
+        self.assertIn("fonts/small.ttf", self.paths)
+        self.assertIn("fonts/LICENSE-nunito.txt", self.paths)
+
     def test_removed_docs_stay_removed(self) -> None:
         forbidden = {
             "MILESTONES.md",

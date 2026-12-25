@@ -53,6 +53,11 @@ Notable changes in this fork. The full history is in git.
 
 ### Removed
 
+- **Duplicate launcher fonts**: `tools/launcher/assets/fonts/Nunito-SemiBold.ttf`
+  and `LICENSE-nunito.txt` duplicated `fonts/small.ttf` and
+  `fonts/LICENSE-nunito.txt`. The launcher now embeds the game's single copy;
+  its build and asset notes name that shared face.
+
 - Upstream documentation that no longer matched the fork:
   `docs/STATE.md`, `docs/TECHNICAL.md`, `docs/CHEATS.md`, `docs/MODS.md`,
   `docs/HD-TEXT.md`, `docs/RESEARCH.md`, `docs/UPSTREAM-SYNC.md` and

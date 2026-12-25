@@ -7,11 +7,11 @@ exactly one category, declared in `tools/ownership.py` and checked by
 
 | Category | Meaning | Paths |
 |---|---|---|
-| `upstream` | consumed from the base project; edits must be additive, marked and listed here | 371 |
+| `upstream` | consumed from the base project; edits must be additive, marked and listed here | 369 |
 | `shared` | base-project file this fork edits on purpose — the former upstream sync's conflict set | 23 |
 | `fork` | this fork's own file; upstream has no equivalent | 143 |
 | `deleted-upstream` | deliberately removed and must stay removed | 0 tracked (none, by design; see below) |
-| **total** | | **537** |
+| **total** | | **535** |
 
 ## Rules
 
@@ -40,6 +40,8 @@ the `deleted-upstream` rules keep removed paths out of the tree.
 | `build-windows.sh` | `deleted-upstream` | obsolete Windows build script; BUILD.bat and the root Makefile replace it |
 | `recomp.bat` | `deleted-upstream` | obsolete recompiler entry; the root Makefile's recompile targets replace it |
 | `tools/where.sh` | `deleted-upstream` | obsolete developer helper with hard-coded upstream paths; tools/play.sh and game/dqix replace it |
+| `tools/launcher/assets/fonts/Nunito-SemiBold.ttf` | `deleted-upstream` | duplicate of the game's fonts/small.ttf; the launcher embeds the shared copy |
+| `tools/launcher/assets/fonts/LICENSE-nunito.txt` | `deleted-upstream` | duplicate of fonts/LICENSE-nunito.txt; one notice covers the shared face |
 | `MILESTONES.md` | `deleted-upstream` | former milestone plan removed with the upstream-sync retirement |
 | `session_handoff.md` | `deleted-upstream` | former launcher UI/UX session handoff; obsolete and removed |
 | `docs/UPSTREAM-SYNC.md` | `deleted-upstream` | former upstream sync procedure; upstream sync retired |
@@ -207,6 +209,8 @@ These paths are recorded so the policy check can fail if they return:
 - `build-windows.sh` — obsolete Windows build script; BUILD.bat and the root Makefile replace it
 - `recomp.bat` — obsolete recompiler entry; the root Makefile's recompile targets replace it
 - `tools/where.sh` — obsolete developer helper with hard-coded upstream paths; tools/play.sh and game/dqix replace it
+- `tools/launcher/assets/fonts/Nunito-SemiBold.ttf` — duplicate of the game's fonts/small.ttf; the launcher embeds the shared copy
+- `tools/launcher/assets/fonts/LICENSE-nunito.txt` — duplicate of fonts/LICENSE-nunito.txt; one notice covers the shared face
 - `MILESTONES.md` — former milestone plan removed with the upstream-sync retirement
 - `session_handoff.md` — former launcher UI/UX session handoff; obsolete and removed
 - `docs/UPSTREAM-SYNC.md` — former upstream sync procedure; upstream sync retired
