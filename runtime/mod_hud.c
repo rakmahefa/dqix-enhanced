@@ -23,11 +23,18 @@ enum { H_BUTTON = 1, H_TARGET, H_EFFECT, H_PANEL };
 static uint32_t* R; static uint8_t* A; static uint8_t* OUT; static int CAP, W, H;
 static Hit g_hit[64]; static int g_nhit;
 static int g_open, g_target = -1, g_hover = -1, g_press = -1, g_was_down, g_force = 1;
+static int g_focus = -1, g_nav_active;
 static float L[10], K;                                         /* the layout (mod_hud.h), window pixels per DS pixel */
 static unsigned g_hash;
 static unsigned g_flash; static int g_flash_hit = -1;          /* a pressed button lights up for a moment */
+#define HUD_NAV_MAX 16
+static int g_nav_q[HUD_NAV_MAX]; static int g_nav_n;
 
 void mod_hud_invalidate(void) { g_force = 1; }
+void mod_hud_nav(int code) {
+    if (code < 0 || code > 5 || g_nav_n >= HUD_NAV_MAX) return;
+    g_nav_q[g_nav_n++] = code;
+}
 
 static void fill(int x, int y, int w, int h, uint32_t c, int a) {
     for (int j = y < 0 ? 0 : y; j < y + h && j < H; j++)
@@ -178,6 +185,7 @@ static void draw_enemies(const ModHud* d, int y, int left, int limit) {
     for (int n = 0; n < 6; n++) if (present(d, n)) { total = n + 1; int w = enemy_w(d, n); if (w > sw) sw = w; }
     if (!total) return;
     if (total * sw + (total - 1) * gap > limit - left) sw = (limit - left - (total - 1) * gap) / total;
+    if (sw < 1) sw = 1;
     for (int n = 0; n < total; n++) if (d->e[n].alive) draw_enemy(d, n, left + n * (sw + gap), y, sw);
 }
 
@@ -235,6 +243,60 @@ static void draw_panel(const ModHud* d) {
     }
 }
 
+static void hud_activate(int idx) {
+    if (idx < 0 || idx >= g_nhit) return;
+    Hit h = g_hit[idx];
+    if (h.kind == H_BUTTON) g_open = !g_open;
+    else if (h.kind == H_TARGET) g_target = h.a;
+    else if (h.kind == H_EFFECT && g_target >= 0) {
+        const Eff* E = g_target >= 4 ? E_ENEMY : E_PARTY; char id[64]; eff_id(g_target, E[h.a].sfx, id, sizeof id);
+        if (mod_hud_press(id)) { g_flash_hit = h.a; g_flash = 12; }
+    }
+    g_force = 1;
+}
+static int hud_focusable(int i) {
+    if (i < 0 || i >= g_nhit) return 0;
+    int k = g_hit[i].kind;
+    if (k == H_BUTTON) return 1;
+    return g_open && (k == H_TARGET || k == H_EFFECT);
+}
+static int hud_nav_find(int from, int code) {
+    int cx = 0, cy = 0;
+    if (hud_focusable(from)) { cx = g_hit[from].x + g_hit[from].w / 2; cy = g_hit[from].y + g_hit[from].h / 2; }
+    int best = -1; long bestd = 0;
+    for (int i = 0; i < g_nhit; i++) {
+        if (!hud_focusable(i) || i == from) continue;
+        int hx = g_hit[i].x + g_hit[i].w / 2, hy = g_hit[i].y + g_hit[i].h / 2;
+        int dx = hx - cx, dy = hy - cy, ok = 0;
+        if (code == 0) ok = dy < -1 && abs(dx) <= abs(dy) + 2;
+        else if (code == 1) ok = dy > 1 && abs(dx) <= abs(dy) + 2;
+        else if (code == 2) ok = dx < -1 && abs(dy) <= abs(dx) + 2;
+        else if (code == 3) ok = dx > 1 && abs(dy) <= abs(dx) + 2;
+        if (!ok) continue;
+        long d = (long)dx * dx + (long)dy * dy;
+        if (best < 0 || d < bestd) { best = i; bestd = d; }
+    }
+    if (best < 0 && from < 0) for (int i = 0; i < g_nhit; i++) if (hud_focusable(i)) return i;
+    return best;
+}
+static void hud_nav_apply(void) {
+    for (int q = 0; q < g_nav_n; q++) {
+        int code = g_nav_q[q];
+        if (code == 5) {
+            if (g_open) { g_open = 0; g_focus = -1; g_force = 1; }
+        } else if (code == 4) {
+            if (!hud_focusable(g_focus)) g_focus = hud_nav_find(-1, 0);
+            if (hud_focusable(g_focus)) hud_activate(g_focus);
+            g_nav_active = 1;
+        } else {
+            int next = hud_nav_find(g_focus, code);
+            if (next < 0 && !hud_focusable(g_focus)) next = hud_nav_find(-1, code);
+            if (next >= 0) { g_focus = next; g_hover = next; g_nav_active = 1; g_force = 1; }
+        }
+    }
+    g_nav_n = 0;
+}
+
 static int pick_target(const ModHud* d) {
     if (g_target >= 4 && d->e[g_target - 4].alive) return g_target;
     if (g_target >= 0 && g_target < 4 && d->p[g_target].here) return g_target;
@@ -246,23 +308,16 @@ static int pick_target(const ModHud* d) {
 const uint8_t* mod_hud_draw(int ww, int wh, const float* lay, int mx, int my, int down, int* shown) {
     *shown = 0;
     ModHud d; mod_hud_scan(&d);
-    if (!d.inbattle || !mod_overlay_on() || !text_ready() || ww < 64 || wh < 64 || lay[5] <= 0 || lay[8] <= 0 || lay[9] < 0) { g_open = 0; g_nhit = 0; g_press = -1; g_was_down = down; return NULL; }
+    if (!d.inbattle || !mod_overlay_on() || !text_ready() || ww < 64 || wh < 64 || lay[5] <= 0 || lay[8] <= 0 || lay[9] < 0) { g_open = 0; g_nhit = 0; g_nav_n = 0; g_focus = -1; g_nav_active = 0; g_press = -1; g_was_down = down; return NULL; }
     memcpy(L, lay, sizeof L); K = L[2] * L[5] / L[8];
+    if (g_nav_n) hud_nav_apply();
     /* mouse: which button is under it, and a click (down and up on the same one) */
     int hover = -1;
     for (int i = g_nhit - 1; i >= 0; i--) if (mx >= g_hit[i].x && mx < g_hit[i].x + g_hit[i].w && my >= g_hit[i].y && my < g_hit[i].y + g_hit[i].h) { hover = g_hit[i].kind == H_PANEL ? -2 : i; break; }
+    if (hover >= 0) { g_nav_active = 0; g_focus = hover; }
     if (down && !g_was_down) g_press = hover;
     if (!down && g_was_down) {
-        if (g_press >= 0 && g_press == hover) {
-            Hit h = g_hit[hover];
-            if (h.kind == H_BUTTON) g_open = !g_open;
-            else if (h.kind == H_TARGET) g_target = h.a;
-            else if (h.kind == H_EFFECT && g_target >= 0) {
-                const Eff* E = g_target >= 4 ? E_ENEMY : E_PARTY; char id[64]; eff_id(g_target, E[h.a].sfx, id, sizeof id);
-                if (mod_hud_press(id)) { g_flash_hit = h.a; g_flash = 12; }
-            }
-            g_force = 1;
-        }
+        if (g_press >= 0 && g_press == hover) hud_activate(hover);
         g_press = -1;
     }
     g_was_down = down;
@@ -274,11 +329,12 @@ const uint8_t* mod_hud_draw(int ww, int wh, const float* lay, int mx, int my, in
         g_force = 1;
     }
     if (hover == -2) hover = -1;
+    if (g_nav_active && hud_focusable(g_focus)) hover = g_focus;
     /* did anything change? */
     unsigned h = 2166136261u;
     h = mix(h, (unsigned)ww); h = mix(h, (unsigned)wh); for (int i = 0; i < 10; i++) h = mix(h, (unsigned)(int)(lay[i] * 8));
     { int32_t cm[16], cp[16]; if (gpu3d_camera(cm, cp)) for (int i = 0; i < 16; i++) { h = mix(h, (unsigned)cm[i]); h = mix(h, (unsigned)cp[i]); } }      /* (the camera moves: the bars follow) */
-    h = mix(h, (unsigned)g_open); h = mix(h, (unsigned)g_target); h = mix(h, (unsigned)hover); h = mix(h, (unsigned)g_flash);
+    h = mix(h, (unsigned)g_open); h = mix(h, (unsigned)g_target); h = mix(h, (unsigned)hover); h = mix(h, (unsigned)g_flash); h = mix(h, (unsigned)g_nav_active); h = mix(h, (unsigned)g_focus);
     for (int n = 0; n < 6; n++) { h = mix(h, (unsigned)d.e[n].alive); if (!d.e[n].alive) continue; h = mix(h, (unsigned)d.e[n].hp); h = mix(h, (unsigned)d.e[n].hpmax); h = mix(h, (unsigned)d.e[n].x); h = mix(h, (unsigned)d.e[n].z);
         h = mix(h, d.e[n].b14 | d.e[n].b15 << 8 | (unsigned)d.e[n].b16 << 16); h = mix(h, d.e[n].lvl); }
     for (int i = 0; i < 4; i++) { h = mix(h, (unsigned)d.p[i].here); h = mix(h, (unsigned)d.p[i].hp); }
@@ -295,6 +351,7 @@ const uint8_t* mod_hud_draw(int ww, int wh, const float* lay, int mx, int my, in
     /* hover over what was just laid out */
     hover = -1;
     for (int i = g_nhit - 1; i >= 0; i--) if (mx >= g_hit[i].x && mx < g_hit[i].x + g_hit[i].w && my >= g_hit[i].y && my < g_hit[i].y + g_hit[i].h) { hover = g_hit[i].kind == H_PANEL ? -1 : i; break; }
+    if (g_nav_active && hud_focusable(g_focus)) g_hover = g_focus; else g_hover = hover;
     for (int i = 0; i < W * H; i++) { uint32_t c = R[i]; OUT[i * 4] = (uint8_t)(c >> 16); OUT[i * 4 + 1] = (uint8_t)(c >> 8); OUT[i * 4 + 2] = (uint8_t)c; OUT[i * 4 + 3] = A[i]; }
     return OUT;
 }

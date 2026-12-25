@@ -8,6 +8,11 @@
 #include <string.h>
 #include <ctype.h>
 #include <time.h>
+#ifdef _WIN32
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
 #include "session.h"
 #include "mod_ui.h"
 
@@ -66,45 +71,83 @@ static char* kv(char** tok, int nt, const char* key) {
     return xdup("", 0);
 }
 
+static void catalog_free(void) {
+    for (int i = 0; i < g_npg; i++) free(g_pg[i]); free(g_pg); g_pg = NULL; g_npg = 0;
+    for (int i = 0; i < g_nsec; i++) { free(g_sec[i].cat); free(g_sec[i].title); } free(g_sec); g_sec = NULL; g_nsec = 0;
+    for (int i = 0; i < g_ng; i++) { free(g_g[i].id); free(g_g[i].cat); free(g_g[i].title); free(g_g[i].kind); free(g_g[i].about); free(g_g[i].lt); free(g_g[i].mem); }
+    free(g_g); g_g = NULL; g_ng = 0;
+    for (int i = 0; i < g_ne; i++) {
+        Ent* e = &g_e[i];
+        free(e->id); free(e->cat); free(e->group); free(e->kind); free(e->status); free(e->name); free(e->option); free(e->note);
+        free(e->mode); free(e->keys); free(e->env); free(e->also); free(e->file); free(e->about); free(e->section); free(e->who); free(e->scope);
+        free(e->ops); free(e->hay);
+    }
+    free(g_e); g_e = NULL; g_ne = 0;
+}
 static void load_catalog(void) {
     if (g_loaded || !find_root()) return;
     char path[MAX_PATH * 2 + 64]; snprintf(path, sizeof path, "%s/catalog.txt", g_root);
     char* text = slurp(path, NULL); if (!text) return;
-    int cap_e = 0, cap_g = 0, cap_p = 0;
-    for (char* line = text; line && *line;) {
+    int cap_e = 0, cap_g = 0, cap_p = 0, ok = 1;
+    for (char* line = text; line && *line && ok;) {
         char* nl = strchr(line, '\n'); if (nl) *nl = 0;
         size_t ll = strlen(line); if (ll && line[ll - 1] == '\r') line[ll - 1] = 0;
         char* tok[40]; int nt = 0;
         for (char* p = line; p && nt < 40;) { tok[nt++] = p; char* t = strchr(p, '\t'); if (!t) break; *t = 0; p = t + 1; }
         if (nt >= 1 && !strcmp(tok[0], "page")) {
-            if (g_npg == cap_p) { cap_p = cap_p ? cap_p * 2 : 16; g_pg = (char**)realloc(g_pg, (size_t)cap_p * sizeof *g_pg); }
-            g_pg[g_npg++] = kv(tok + 1, nt - 1, "title");
+            if (g_npg == cap_p) {
+                int ncap = cap_p ? cap_p * 2 : 16;
+                char** npg = (char**)realloc(g_pg, (size_t)ncap * sizeof *g_pg);
+                if (!npg) { ok = 0; break; }
+                g_pg = npg; cap_p = ncap;
+            }
+            char* title = kv(tok + 1, nt - 1, "title");
+            if (!title) { ok = 0; break; }
+            g_pg[g_npg++] = title;
         } else if (nt >= 1 && !strcmp(tok[0], "section")) {
-            g_sec = (Sec*)realloc(g_sec, (size_t)(g_nsec + 1) * sizeof *g_sec);
-            g_sec[g_nsec].cat = kv(tok + 1, nt - 1, "cat"); g_sec[g_nsec].title = kv(tok + 1, nt - 1, "title"); g_nsec++;
+            Sec* ns = (Sec*)realloc(g_sec, (size_t)(g_nsec + 1) * sizeof *g_sec);
+            if (!ns) { ok = 0; break; }
+            g_sec = ns;
+            Sec* sc = &g_sec[g_nsec++]; sc->cat = sc->title = NULL;
+            sc->cat = kv(tok + 1, nt - 1, "cat"); sc->title = kv(tok + 1, nt - 1, "title");
+            if (!sc->cat || !sc->title) { ok = 0; break; }
         } else if (nt >= 1 && !strcmp(tok[0], "group")) {
-            if (g_ng == cap_g) { cap_g = cap_g ? cap_g * 2 : 32; g_g = (Grp*)realloc(g_g, (size_t)cap_g * sizeof *g_g); }
-            Grp* g = &g_g[g_ng++];
+            if (g_ng == cap_g) {
+                int ncap = cap_g ? cap_g * 2 : 32;
+                Grp* ng = (Grp*)realloc(g_g, (size_t)ncap * sizeof *g_g);
+                if (!ng) { ok = 0; break; }
+                g_g = ng; cap_g = ncap;
+            }
+            Grp* g = &g_g[g_ng++]; memset(g, 0, sizeof *g);
             g->id = kv(tok + 1, nt - 1, "id"); g->cat = kv(tok + 1, nt - 1, "cat"); g->title = kv(tok + 1, nt - 1, "title"); g->kind = kv(tok + 1, nt - 1, "kind");
             g->about = kv(tok + 1, nt - 1, "about");
+            if (!g->id || !g->cat || !g->title || !g->kind || !g->about) { ok = 0; break; }
         } else if (nt >= 1 && !strcmp(tok[0], "entry")) {
-            if (g_ne == cap_e) { cap_e = cap_e ? cap_e * 2 : 256; g_e = (Ent*)realloc(g_e, (size_t)cap_e * sizeof *g_e); }
+            if (g_ne == cap_e) {
+                int ncap = cap_e ? cap_e * 2 : 256;
+                Ent* ne = (Ent*)realloc(g_e, (size_t)ncap * sizeof *g_e);
+                if (!ne) { ok = 0; break; }
+                g_e = ne; cap_e = ncap;
+            }
             Ent* e = &g_e[g_ne++]; memset(e, 0, sizeof *e);
             char** t = tok + 1; int n = nt - 1;
             e->id = kv(t, n, "id"); e->cat = kv(t, n, "cat"); e->group = kv(t, n, "group"); e->kind = kv(t, n, "kind"); e->status = kv(t, n, "status");
+            if (!e->id || !e->cat || !e->group || !e->kind || !e->status) { ok = 0; break; }
             /* (here: a code mod that can't switch while the game runs would need the game built again: not offered) */
-            if (e->kind && !strcmp(e->kind, "code")) { free(e->kind); e->kind = xdup("blocked", 7); }
+            if (!strcmp(e->kind, "code")) { char* k = xdup("blocked", 7); if (!k) { ok = 0; break; } free(e->kind); e->kind = k; }
             e->name = kv(t, n, "name"); e->option = kv(t, n, "option"); e->note = kv(t, n, "note"); e->mode = kv(t, n, "mode"); e->keys = kv(t, n, "keys");
             e->env = kv(t, n, "env"); e->also = kv(t, n, "also"); e->file = kv(t, n, "file"); e->about = kv(t, n, "about");
             e->section = kv(t, n, "section"); e->who = kv(t, n, "who"); e->scope = kv(t, n, "scope");
-            char* on = kv(t, n, "on"); e->on = on[0] == '1'; free(on);
-            char* un = kv(t, n, "undo"); e->undo = un[0] == '1'; free(un);
-            char* ops = kv(t, n, "ops");
+            if (!e->name || !e->option || !e->note || !e->mode || !e->keys || !e->env || !e->also || !e->file || !e->about || !e->section || !e->who || !e->scope) { ok = 0; break; }
+            char* on = kv(t, n, "on"); if (!on) { ok = 0; break; } e->on = on[0] == '1'; free(on);
+            char* un = kv(t, n, "undo"); if (!un) { ok = 0; break; } e->undo = un[0] == '1'; free(un);
+            char* ops = kv(t, n, "ops"); if (!ops) { ok = 0; break; }
             if (ops[0]) {
                 int cnt = 1; for (char* c = ops; *c; c++) if (*c == ',') cnt++;
                 e->ops = (uint32_t*)calloc((size_t)cnt * 2, 4);
+                if (!e->ops) { free(ops); ok = 0; break; }
                 char* p = ops;
-                while (e->ops && *p && e->nops < cnt) {
+                while (*p && e->nops < cnt) {
                     char* end; unsigned long a = strtoul(p, &end, 16); if (*end != ':') break;
                     unsigned long b = strtoul(end + 1, &end, 16);
                     e->ops[e->nops * 2] = (uint32_t)a; e->ops[e->nops * 2 + 1] = (uint32_t)b; e->nops++;
@@ -117,15 +160,23 @@ static void load_catalog(void) {
         line = nl ? nl + 1 : NULL;
     }
     free(text);
+    if (!ok) { catalog_free(); return; }
     /* once: each entry's group, each group's members, and the lower-case text the search looks through */
     for (int k = 0; k < g_ng; k++) {
         Grp* g = &g_g[k]; g->mem = NULL; g->nmem = 0;
-        g->lt = xdup(g->title, strlen(g->title)); for (char* c = g->lt; *c; c++) if ((unsigned char)*c < 128) *c = (char)tolower((unsigned char)*c);
+        g->lt = xdup(g->title, strlen(g->title));
+        if (!g->lt) { catalog_free(); return; }
+        for (char* c = g->lt; *c; c++) if ((unsigned char)*c < 128) *c = (char)tolower((unsigned char)*c);
     }
     for (int i = 0; i < g_ne; i++) {
         Ent* e = &g_e[i]; e->gi = -1;
         if (e->group[0]) for (int k = 0; k < g_ng; k++) if (!strcmp(g_g[k].id, e->group)) { e->gi = k; break; }
-        if (e->gi >= 0 && strcmp(e->kind, "blocked")) { Grp* g = &g_g[e->gi]; g->mem = (int*)realloc(g->mem, (size_t)(g->nmem + 1) * sizeof *g->mem); g->mem[g->nmem++] = i; }
+        if (e->gi >= 0 && strcmp(e->kind, "blocked")) {
+            Grp* g = &g_g[e->gi];
+            int* nm = (int*)realloc(g->mem, (size_t)(g->nmem + 1) * sizeof *g->mem);
+            if (!nm) { catalog_free(); return; }
+            g->mem = nm; g->mem[g->nmem++] = i;
+        }
         size_t n = strlen(e->name) + strlen(e->option) + strlen(e->note) + strlen(e->cat) + strlen(e->also) + strlen(e->keys) + 8;
         e->hay = (char*)malloc(n);
         if (e->hay) {
@@ -146,7 +197,17 @@ static void load_state(void) {
     for (char* line = text; line && *line;) {
         char* nl = strchr(line, '\n'); if (nl) *nl = 0;
         size_t ll = strlen(line); while (ll && (line[ll - 1] == '\r' || line[ll - 1] == ' ')) line[--ll] = 0;
-        if (ll) { if (g_nst == cap) { cap = cap ? cap * 2 : 64; g_st = (char**)realloc(g_st, (size_t)cap * sizeof *g_st); } g_st[g_nst++] = xdup(line, ll); }
+        if (ll) {
+            if (g_nst == cap) {
+                int ncap = cap ? cap * 2 : 64;
+                char** ns = (char**)realloc(g_st, (size_t)ncap * sizeof *g_st);
+                if (!ns) break;
+                g_st = ns; cap = ncap;
+            }
+            char* copy = xdup(line, ll);
+            if (!copy) break;
+            g_st[g_nst++] = copy;
+        }
         line = nl ? nl + 1 : NULL;
     }
     free(text);
@@ -160,17 +221,34 @@ static int st_find(const char* kind, const char* id) {
 static int st_has(const char* kind, const char* id) { return st_find(kind, id) >= 0; }
 
 static void st_save(void) {
-    FILE* f = fopen(g_statepath, "wb"); if (!f) return;
-    for (int i = 0; i < g_nst; i++) fprintf(f, "%s\r\n", g_st[i]);
-    fclose(f);
+    char tmp[MAX_PATH * 2 + 16]; snprintf(tmp, sizeof tmp, "%s.tmp", g_statepath);
+    FILE* f = fopen(tmp, "wb"); if (!f) return;
+    int ok = 1;
+    for (int i = 0; i < g_nst && ok; i++) if (fprintf(f, "%s\r\n", g_st[i]) < 0) ok = 0;
+    if (ok && fflush(f) != 0) ok = 0;
+#ifdef _WIN32
+    if (ok && _commit(_fileno(f)) != 0) ok = 0;
+#else
+    if (ok && fsync(fileno(f)) != 0) ok = 0;
+#endif
+    if (fclose(f) != 0) ok = 0;
+    if (!ok) { remove(tmp); return; }
+#ifdef _WIN32
+    if (!MoveFileExA(tmp, g_statepath, MOVEFILE_REPLACE_EXISTING)) remove(tmp);
+#else
+    if (rename(tmp, g_statepath) != 0) remove(tmp);
+#endif
 }
 
 static void st_set(const char* kind, const char* id, int on) {
     int at = st_find(kind, id);
     if (on && at < 0) {
-        g_st = (char**)realloc(g_st, (size_t)(g_nst + 1) * sizeof *g_st);
+        char** ns = (char**)realloc(g_st, (size_t)(g_nst + 1) * sizeof *g_st);
+        if (!ns) return;
+        g_st = ns;
         char line[300]; snprintf(line, sizeof line, "%s %s", kind, id);
-        g_st[g_nst++] = xdup(line, strlen(line));
+        char* copy = xdup(line, strlen(line));
+        if (copy) g_st[g_nst++] = copy;
     } else if (!on && at >= 0) {
         free(g_st[at]); memmove(&g_st[at], &g_st[at + 1], (size_t)(g_nst - at - 1) * sizeof *g_st); g_nst--;
     }
@@ -180,8 +258,20 @@ static const char* skind(const Ent* e) { return !strcmp(e->kind, "live") ? "live
 
 static volatile LONG g_fol;                                   /* 1 while this PC is a guest that takes the host's cheats (the agent thread keeps it) */
 static uint8_t* g_hon;                                        /* per entry: 1 = on because the host has it on (only the agent thread writes it) */
+static int host_follows(void) { return __atomic_load_n(&g_fol, __ATOMIC_ACQUIRE) != 0; }
+static void set_host_follows(int on) { __atomic_store_n(&g_fol, on ? 1 : 0, __ATOMIC_RELEASE); }
+static uint8_t* host_on_ptr(void) { return __atomic_load_n(&g_hon, __ATOMIC_ACQUIRE); }
+static void set_host_on_ptr(uint8_t* p) { __atomic_store_n(&g_hon, p, __ATOMIC_RELEASE); }
+static int host_on_get(int idx) {
+    uint8_t* p = host_on_ptr();
+    return p && idx >= 0 && idx < g_ne ? __atomic_load_n(&p[idx], __ATOMIC_ACQUIRE) != 0 : 0;
+}
+static void host_on_set(int idx, int on) {
+    uint8_t* p = host_on_ptr();
+    if (p && idx >= 0 && idx < g_ne) __atomic_store_n(&p[idx], (uint8_t)(on ? 1 : 0), __ATOMIC_RELEASE);
+}
 static int ent_on(const Ent* e) {
-    if (g_fol && g_hon && !strcmp(e->kind, "live")) return g_hon[e - g_e];       /* a guest in a session: exactly the host's cheats; his own switches are kept as they are */
+    if (host_follows() && !strcmp(e->kind, "live")) return host_on_get((int)(e - g_e));       /* a guest in a session: exactly the host's cheats; his own switches are kept as they are */
     return st_has(skind(e), e->id);
 }
 
@@ -207,7 +297,7 @@ static const char* lock_why_kind(const char* kind) {
 /* a guest can't change the host's cheats either: they have to stay as the host has them so that both games compute the same */
 static int locked_kind(const char* kind, const char* mode) {
     if (g_ses && (!strcmp(kind, "launch") || !strcmp(kind, "code"))) return 1;
-    return g_fol && !strcmp(kind, "live") && strcmp(mode, "once");
+    return host_follows() && !strcmp(kind, "live") && strcmp(mode, "once");
 }
 static int locked(const Ent* e) { return locked_kind(e->kind, e->mode); }
 static const char* lock_why_kind2(const char* kind) {
@@ -249,7 +339,7 @@ static void send_clear(int idx) { send_clear_id((uint16_t)(idx + 1)); }
 
 /* every live cheat that is on, again (the game started, or forgot them) */
 static void resend_all(void) {
-    if (!g_cs_init || g_fol) return;                         /* a guest: the host's cheats are sent instead (follow_sync) */
+    if (!g_cs_init || host_follows()) return;                /* a guest: the host's cheats are sent instead (follow_sync) */
     EnterCriticalSection(&g_cs);
     for (int i = 0; i < g_ne; i++)
         if (!strcmp(g_e[i].kind, "live") && strcmp(g_e[i].mode, "once") && ent_on(&g_e[i])) send_set(i);
@@ -270,6 +360,7 @@ static Mir g_mir[128]; static int g_nmir; static uint32_t g_mir_seq;
 static uint32_t ops_hash(const uint32_t* ops, uint32_t nops) { uint32_t h = 2166136261u; for (uint32_t i = 0; i < nops * 2; i++) h = (h ^ ops[i]) * 16777619u; return h; }
 static void follow_sync(void) {
     static uint8_t* buf;
+    if (!host_follows()) return;
     if (!buf && !(buf = (uint8_t*)malloc(HC_CAP))) return;
     uint32_t used = 0, cnt = 0, seq = mod_hostcheats_copy(buf, &used, &cnt);
     if (!seq || seq == g_mir_seq) return;
@@ -287,7 +378,7 @@ static void follow_sync(void) {
         int same = 0; for (int k = 0; k < g_nmir; k++) if (g_mir[k].id == id && g_mir[k].h == h) same = 1;
         if (!same) {
             changed = 1;
-            if (idx >= 0) { g_hon[idx] = 1; send_set(idx); }
+            if (idx >= 0) { host_on_set(idx, 1); send_set(idx); }
             else send_raw((uint16_t)(HOST_ID + (id & 0x7FFF)), un, ops, (int)no);
         }
         now[nn].id = id; now[nn].h = h; now[nn].idx = idx; nn++;
@@ -297,7 +388,7 @@ static void follow_sync(void) {
         int still = 0; for (int j = 0; j < nn; j++) if (now[j].id == g_mir[k].id) still = 1;
         if (still) continue;
         changed = 1;
-        if (g_mir[k].idx >= 0) { g_hon[g_mir[k].idx] = 0; send_clear(g_mir[k].idx); }
+        if (g_mir[k].idx >= 0) { host_on_set(g_mir[k].idx, 0); send_clear(g_mir[k].idx); }
         else send_clear_id((uint16_t)(HOST_ID + (g_mir[k].id & 0x7FFF)));
     }
     memcpy(g_mir, now, sizeof(Mir) * (size_t)nn); g_nmir = nn;
@@ -522,7 +613,7 @@ static void incident(const SessionInfo* si, const char* what) {
     if (t) strftime(when, sizeof when, "%Y-%m-%d %H:%M:%S", t);
     fprintf(f, "%s  %s  %s (%d players, input delay %d)\r\n    session says: %s\r\n    cheats on (%s): %s\r\n    cheats were %s\r\n",
             when, si->host ? "HOST" : "GUEST", what, si->n, si->delay, si->message,
-            si->host ? "the host's own" : g_fol ? "the host's, synced to this guest" : "this PC's own", on, strcmp(on, "(none)") ? "ON: a cheat may be the reason" : "off: not caused by a cheat");
+            si->host ? "the host's own" : host_follows() ? "the host's, synced to this guest" : "this PC's own", on, strcmp(on, "(none)") ? "ON: a cheat may be the reason" : "off: not caused by a cheat");
     fclose(f);
     fprintf(stderr, "session incident: %s | cheats: %s\n", what, on);
 }

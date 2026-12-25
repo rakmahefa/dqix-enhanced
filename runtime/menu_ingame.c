@@ -29,11 +29,12 @@ enum { ROW_RESUME = 100 };
 static int g_open;
 static int g_path[8], g_depth;            /* the submenus opened: their MK_SUB index (g_depth 0: the top) */
 static int g_sel[9], g_top[9];            /* the chosen row and the first row shown, at each depth */
-static Row g_rows[128]; static int g_nrows;
+#define MENU_MAX_ROWS 512
+static Row g_rows[MENU_MAX_ROWS]; static int g_nrows;
 static const char* const* g_shells; static int g_nshells;
 static int g_dirty = 1;
 static unsigned g_gen_drawn;
-static int g_hover_rows[128][2], g_panel[4];   /* where each row was drawn (y0, y1), the panel (x, y, w, h): for the mouse */
+static int g_hover_rows[MENU_MAX_ROWS][2], g_panel[4];   /* where each row was drawn (y0, y1), the panel (x, y, w, h): for the mouse */
 static int g_title_rows;
 
 static int (*g_val_get)(int id, char* out, size_t n);
@@ -92,7 +93,7 @@ static void build_rows(void) {
     int start = g_depth ? g_path[g_depth - 1] + 1 : 0;
     if (!g_depth) { Row* r = &g_rows[g_nrows++]; memset(r, 0, sizeof *r); r->kind = ROW_RESUME; snprintf(r->label, sizeof r->label, "Back to the game"); }
     int level = 0;
-    for (int i = start; g_menu_items[i].kind != MK_STOP && g_nrows < 127; i++) {
+    for (int i = start; g_menu_items[i].kind != MK_STOP && g_nrows < MENU_MAX_ROWS - 1; i++) {
         const MenuItem* it = &g_menu_items[i];
         if (it->kind == MK_END) { if (level == 0) break; level--; continue; }
         if (level > 0) { if (it->kind == MK_SUB) level++; continue; }     /* inside a deeper submenu */
@@ -100,7 +101,7 @@ static void build_rows(void) {
         if (it->flags & MF_WINDOWS) continue;
 #endif
         if (it->kind == MK_SHELLS) {
-            for (int k = 0; k < g_nshells && g_nrows < 127; k++) {
+            for (int k = 0; k < g_nshells && g_nrows < MENU_MAX_ROWS - 1; k++) {
                 Row* r = &g_rows[g_nrows++]; memset(r, 0, sizeof *r);
                 r->kind = MK_ITEM; r->id = it->id + k; snprintf(r->label, sizeof r->label, "%s", g_shells[k]);
             }
@@ -171,7 +172,8 @@ static struct {
     int on, n, sel, top, result;
     char title[160], foot[200];
     char (*text)[160]; char (*right)[80];
-    int rows[40][2];
+#define LIST_MAX_ROWS 128
+    int rows[LIST_MAX_ROWS][2];
 } g_lst;
 static const uint32_t* (*g_lst_pic)(int row, int* w, int* h);
 void ingame_list_begin(const char* title, const char* const* items, const char* const* rights, int n, int sel, const char* foot) {
@@ -391,7 +393,7 @@ int ingame_menu_mouse(const SDL_Event* e, int* action) {
                 return 1;
             }
         } else {
-            for (int i = 0; i < 40; i++) if (g_lst.rows[i][1] > g_lst.rows[i][0] && y >= g_lst.rows[i][0] && y < g_lst.rows[i][1] &&
+            for (int i = 0; i < LIST_MAX_ROWS; i++) if (g_lst.rows[i][1] > g_lst.rows[i][0] && y >= g_lst.rows[i][0] && y < g_lst.rows[i][1] &&
                                              x >= g_panel[0] && x < g_panel[0] + g_panel[2]) {
                 int r = g_lst.top + i;
                 if (r < g_lst.n && g_lst.sel != r) { g_lst.sel = r; g_dirty = 1; }
@@ -558,7 +560,7 @@ const uint8_t* ingame_menu_draw(int w, int h, int force) {
         int row_h = (int)(px * 1.5f), pad = (int)(px * 1.1f), line = px > 24 ? 3 : 2;
         int pw = (int)(px * 34); if (pw > w - 2 * (int)px) pw = w - 2 * (int)px;
         int head = (int)(px * 2.1f), foot = (int)(px * 1.9f);
-        int max_rows = (h - 2 * (int)px - head - foot - pad) / row_h; if (max_rows < 3) max_rows = 3; if (max_rows > 40) max_rows = 40;
+        int max_rows = (h - 2 * (int)px - head - foot - pad) / row_h; if (max_rows < 3) max_rows = 3; if (max_rows > LIST_MAX_ROWS) max_rows = LIST_MAX_ROWS;
         int shown = g_lst.n < max_rows ? g_lst.n : max_rows; if (shown < 1) shown = 1;
         int ph = head + foot + shown * row_h + pad;
         int pic_w = 0, pic_h = 0, pic_gap = (int)(px * 0.8f);                  /* a picture of the selected row beside the panel: as wide as it can be, 2:3 */
@@ -693,7 +695,7 @@ const uint8_t* ingame_menu_draw(int w, int h, int force) {
     if (sel >= *top + shown) *top = sel - shown + 1;
     if (*top > g_nrows - shown) *top = g_nrows - shown;
     if (*top < 0) *top = 0;
-    for (int i = 0; i < g_nrows; i++) g_hover_rows[i][0] = g_hover_rows[i][1] = 0;
+    memset(g_hover_rows, 0, sizeof g_hover_rows);
     int ry = y0 + head + pad / 2;
     for (int i = *top; i < *top + shown; i++, ry += row_h) {
         const Row* r = &g_rows[i];

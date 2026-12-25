@@ -209,10 +209,14 @@ void chat_frame(void) {
 }
 
 static int grow(int w, int h) {
-    if ((size_t)w * h > (size_t)g_cap) {
+    if (w <= 0 || h <= 0) return 0;
+    if ((size_t)w * (size_t)h > (size_t)g_cap) {
+        size_t cap = (size_t)w * (size_t)h;
+        if (cap > (size_t)-1 / 4) return 0;
+        uint32_t* rgb = malloc(cap * 4); uint8_t* a = malloc(cap); uint8_t* out = malloc(cap * 4);
+        if (!rgb || !a || !out) { free(rgb); free(a); free(out); return 0; }
         free(g_rgb); free(g_a); free(g_out);
-        g_cap = w * h; g_rgb = malloc((size_t)g_cap * 4); g_a = malloc((size_t)g_cap); g_out = malloc((size_t)g_cap * 4);
-        if (!g_rgb || !g_a || !g_out) { g_cap = 0; return 0; }
+        g_cap = (int)cap; g_rgb = rgb; g_a = a; g_out = out;
     }
     LW = w; LH = h;
     return 1;
@@ -228,11 +232,13 @@ const uint8_t* chat_draw(int ww, int wh, int* rect) {
     if (C.collapsed) {                                                /* a tab: the arrow, "Chat", the unread count */
         char t[40]; snprintf(t, sizeof t, C.unread ? "Chat  %d new" : "Chat", C.unread);
         int tw = (int)(px * 1.6f) + text_width(px, t) + 2 * pad, th = (int)(px * 2.0f);
+        if (tw > ww - 2 * m) tw = ww - 2 * m;
+        if (tw < 24) tw = 24;
         set_rect(C.rect, m, wh - m - th, tw, th);
         memcpy(rect, C.rect, sizeof C.rect);
         if (!C.dirty) return NULL;
-        C.dirty = 0;
         if (!grow(tw, th)) return NULL;
+        C.dirty = 0;
         set_rect(C.r_tab, C.rect[0], C.rect[1], tw, th);
         float glow = C.unread ? 0.5f + 0.5f * sinf((float)C.pulse / 16.0f * 6.2832f) : 0;
         uint32_t edge = C.unread ? (uint32_t)(0x80 + (int)(0x78 * glow)) << 16 | (uint32_t)(0x68 + (int)(0x70 * glow)) << 8 | 0x30 : EDGE;
@@ -240,11 +246,13 @@ const uint8_t* chat_draw(int ww, int wh, int* rect) {
         frame(0, 0, tw, th, bw + (C.unread ? 1 : 0), edge, 255);
         int s = (int)(px * 0.7f);
         tri(pad, (th - s) / 2, s, 1, C.unread ? GOLD : WHITE);
-        text_draw(g_rgb, LW, LH, pad + (int)(px * 1.1f), (th - (int)px) / 2 - (int)(px * 0.1f), px, C.unread ? GOLD : WHITE, t);
+        text_fit(pad + (int)(px * 1.1f), (th - (int)px) / 2 - (int)(px * 0.1f), tw - pad * 2 - (int)(px * 1.1f), px, C.unread ? GOLD : WHITE, t, 0);
         goto out;
     }
     {
         int pw = (int)(px * 21); if (pw > ww * 2 / 5) pw = ww * 2 / 5; if (pw < 220) pw = 220;
+        if (pw > ww - 2 * m) pw = ww - 2 * m;
+        if (pw < 1) pw = 1;
         int rows = 8;
         int head = (int)(px * 1.9f), who = lh + pad / 2, inp = (int)(px * 2.0f);
         int ph = head + who + rows * lh + pad + inp + pad;
@@ -252,8 +260,8 @@ const uint8_t* chat_draw(int ww, int wh, int* rect) {
         set_rect(C.rect, m, wh - m - ph, pw, ph);
         memcpy(rect, C.rect, sizeof C.rect);
         if (!C.dirty) return NULL;
-        C.dirty = 0;
         if (!grow(pw, ph)) return NULL;
+        C.dirty = 0;
         int ox = C.rect[0], oy = C.rect[1];
         fill(0, 0, pw, ph, BG, 200);
         frame(0, 0, pw, ph, bw, EDGE, 230);

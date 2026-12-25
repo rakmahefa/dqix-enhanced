@@ -422,3 +422,24 @@ session's every-PC-same arithmetic rule holds across the platforms too.
 The Android CI job (the build itself) runs in its own workflow, budgeted
 at 40 minutes: SDL2 from source (~4 min), the runtime cross-compile
 (~2 min), the qemu-driven switch test (seconds) and the APK assemble.
+
+## Audit cycle 3 — text lookup and allocation cost (2026-12-25)
+
+- **Shadow-text lookup (`runtime/text_hd.c`)**: `tx_is_shadow` previously
+  scanned the active glyph list linearly for every glyph drawn in a label,
+  making shadow lookup O(n²) in the number of queued glyphs per frame. Each
+  engine now builds a fixed-size open-addressed hash table (`8192` slots)
+  once per frame (`tx_frame_done`) and answers lookups in the common case in
+  O(1), falling back to the linear scan for an invalid or stale index.
+  No timing run was possible in this environment (no ROM/GL session); the win
+  is structural and should be confirmed with `DQIX_FRAMETIME` on a text-heavy
+  battle/UI screen before quoting a number.
+- **Texture dump bookkeeping (`runtime/gl_render.c`)**: the dumped-texture
+  set now grows through a checked `realloc` and records a texture only after
+  the file was opened and written, so a failed dump no longer skips the
+  texture permanently. Memory cost is one pointer per dumped texture and the
+  dump itself remains a debug path.
+- **Launcher HiDPI (`tools/launcher/launcher.cpp`)**: style metrics and font
+  pixel sizes are multiplied by the renderer-to-window scale; layout cost is
+  unchanged (one scale factor per frame). Not measured because the ImGui
+  submodule is absent locally.

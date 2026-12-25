@@ -110,6 +110,16 @@ TxTag* tx_vram_tags(const uint8_t* p) {
 static TxInst g_inst[TX_INSTS];
 static uint32_t g_inst_next = 0;
 static uint32_t g_hash[TX_HASH];                  /* instance + 1 */
+static uint8_t g_hash_gen[TX_HASH];               /* the slot's generation when the entry was made */
+#define TX_HASH_PROBES 256
+static int hash_entry(uint32_t pos, TxInst** out) {
+    uint32_t e = g_hash[pos];
+    if (!e) return 0;                             /* empty */
+    uint32_t i = e - 1;
+    if (i >= TX_INSTS || g_hash_gen[pos] != g_inst[i].gen) return -1;   /* stale (slot reused) */
+    *out = &g_inst[i];
+    return 1;
+}
 
 TxInst* tx_inst_at(uint32_t i) { return i < TX_INSTS ? &g_inst[i] : NULL; }
 uint32_t tx_inst_index(const TxInst* in) { return (uint32_t)(in - g_inst); }
@@ -146,23 +156,34 @@ static uint32_t hash_key(uint32_t canvas, uint32_t glyph, int x, int y, int colo
     return (h ^ (h >> 15)) & (TX_HASH - 1);
 }
 static TxInst* inst_find(uint32_t canvas, uint32_t glyph, int x, int y, int color, int font) {
-    uint32_t i = g_hash[hash_key(canvas, glyph, x, y, color, font)];
-    if (!i) return NULL;
-    TxInst* in = &g_inst[i - 1];
-    return in->canvas == canvas && in->glyph == glyph && in->x == x && in->y == y && in->color == color && in->font == font ? in : NULL;
+    uint32_t h = hash_key(canvas, glyph, x, y, color, font);
+    for (int p = 0; p < TX_HASH_PROBES; p++) {
+        uint32_t pos = (h + (uint32_t)p) & (TX_HASH - 1);
+        TxInst* in;
+        int r = hash_entry(pos, &in);
+        if (r == 0) return NULL;
+        if (r < 0) continue;
+        if (in->canvas == canvas && in->glyph == glyph && in->x == x && in->y == y && in->color == color && in->font == font) return in;
+    }
+    return NULL;
 }
 static uint32_t g_serial;
 static TxInst* inst_get(uint32_t canvas, uint32_t glyph, int x, int y, int color, int font) {
     uint32_t h = hash_key(canvas, glyph, x, y, color, font);
-    uint32_t i = g_hash[h];
-    if (i) {
-        TxInst* in = &g_inst[i - 1];
+    uint32_t target = TX_HASH; int first_stale = -1;
+    for (int p = 0; p < TX_HASH_PROBES; p++) {
+        uint32_t pos = (h + (uint32_t)p) & (TX_HASH - 1);
+        TxInst* in;
+        int r = hash_entry(pos, &in);
+        if (r == 0) { target = first_stale >= 0 ? (uint32_t)first_stale : pos; break; }
+        if (r < 0) { if (first_stale < 0) first_stale = (int)pos; continue; }
         if (in->canvas == canvas && in->glyph == glyph && in->x == x && in->y == y && in->color == color && in->font == font) {
             in->made = g_frame;
             if (font <= 1) in->serial = ++g_serial;   /* drawn again: now (the drawing order tells a letter from its shadow) */
             return in;
         }
     }
+    if (target == TX_HASH) target = first_stale >= 0 ? (uint32_t)first_stale : h;
     uint32_t slot = slot_next();
     TxInst* in = &g_inst[slot];
     uint8_t gen = (uint8_t)(in->gen + 1);
@@ -171,7 +192,7 @@ static TxInst* inst_get(uint32_t canvas, uint32_t glyph, int x, int y, int color
     in->serial = ++g_serial;
     in->h = 12; in->made = g_frame;
     in->canvas = canvas; in->glyph = glyph; in->x = (int16_t)x; in->y = (int16_t)y; in->color = (uint8_t)color; in->font = (uint8_t)font;
-    g_hash[h] = slot + 1;
+    g_hash[target] = slot + 1; g_hash_gen[target] = in->gen;
     return in;
 }
 
@@ -317,8 +338,33 @@ void wrap_glyph_tiled(Cpu* c) {
  * Each letter seen covers its cell (its width x 12 rows, and a pixel around
  * it for the high-resolution letter's edges) wherever its BG would show. */
 static int by_serial_eng;
-/* a shadow or outline: the same letter drawn again a pixel away, later (the letter itself) */
-int tx_is_shadow(const TxInst* a, int eng) {
+/* a shadow or outline: the same letter drawn again a pixel away, later (the letter itself).
+ * Per frame, the letters on an engine are indexed by canvas, glyph, font and place (x, y).
+ * That makes the check O(1) for each neighbour instead of scanning the whole list: the
+ * menus draw thousands of letters in a frame. */
+#define SHADOW_HASH 8192u
+static uint32_t g_shadow_hash[2][SHADOW_HASH];
+static uint8_t g_shadow_valid[2];
+static uint64_t g_shadow_frame[2];
+static unsigned g_shadow_n[2];
+static uint32_t shadow_key(uint32_t canvas, uint32_t glyph, int x, int y, int font) {
+    uint32_t h = canvas * 0x9E3779B1u ^ glyph * 0x85EBCA77u ^ (uint32_t)(x & 0xFFFF) * 0xC2B2AE3Du ^ (uint32_t)(y & 0xFFFF) * 0x27D4EB2Fu ^ (uint32_t)font * 0x165667B1u;
+    return (h ^ (h >> 15)) & (SHADOW_HASH - 1);
+}
+static void shadow_build(int eng) {
+    memset(g_shadow_hash[eng], 0, sizeof g_shadow_hash[eng]);
+    unsigned n = g_tx_n[eng] > TX_LIST_MAX ? TX_LIST_MAX : (unsigned)(g_tx_n[eng] > 0 ? g_tx_n[eng] : 0);
+    for (unsigned i = 0; i < n; i++) {
+        uint32_t idx = g_tx_list[eng][i];
+        if (idx >= TX_INSTS) continue;
+        const TxInst* in = &g_inst[idx];
+        uint32_t h = shadow_key(in->canvas, in->glyph, in->x, in->y, in->font);
+        while (g_shadow_hash[eng][h]) h = (h + 1) & (SHADOW_HASH - 1);
+        g_shadow_hash[eng][h] = idx + 1;
+    }
+    g_shadow_n[eng] = n; g_shadow_frame[eng] = g_frame; g_shadow_valid[eng] = 1;
+}
+static int tx_is_shadow_linear(const TxInst* a, int eng) {
     for (int j = 0; j < g_tx_n[eng]; j++) {
         const TxInst* b = &g_inst[g_tx_list[eng][j]];
         if (b == a || b->serial <= a->serial || b->glyph != a->glyph || b->canvas != a->canvas || b->font != a->font) continue;
@@ -328,6 +374,23 @@ int tx_is_shadow(const TxInst* a, int eng) {
              * one after the other into one canvas, all from the same x, so two of them can be a pixel apart in the
              * canvas and far apart on the screen: those are not a letter and its shadow */
             && b->ox[eng] - a->ox[eng] == dx && b->oy[eng] - a->oy[eng] == dy) return 1;
+    }
+    return 0;
+}
+int tx_is_shadow(const TxInst* a, int eng) {
+    if (eng < 0 || eng > 1) return 0;
+    if (!g_shadow_valid[eng] || g_shadow_frame[eng] != g_frame || g_shadow_n[eng] != (unsigned)(g_tx_n[eng] > 0 ? g_tx_n[eng] : 0))
+        return tx_is_shadow_linear(a, eng);
+    for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
+        if (!dx && !dy) continue;
+        uint32_t h = shadow_key(a->canvas, a->glyph, a->x + dx, a->y + dy, a->font);
+        while (g_shadow_hash[eng][h]) {
+            const TxInst* b = &g_inst[g_shadow_hash[eng][h] - 1];
+            if (b != a && b->serial > a->serial && b->glyph == a->glyph && b->canvas == a->canvas && b->font == a->font
+                && b->x == a->x + dx && b->y == a->y + dy
+                && b->ox[eng] - a->ox[eng] == dx && b->oy[eng] - a->oy[eng] == dy) return 1;
+            h = (h + 1) & (SHADOW_HASH - 1);
+        }
     }
     return 0;
 }
@@ -370,6 +433,8 @@ void tx_frame_done(void) {
         }
         int n = g_tx_n[eng];
         qsort(g_tx_list[eng], n, sizeof g_tx_list[eng][0], by_serial);
+        g_tx_n[eng] = n;
+        shadow_build(eng);
         for (int i = 0; i < n; i++) {
             TxInst* in = &g_inst[g_tx_list[eng][i]];
             if (!g_tx_shadows && tx_is_shadow(in, eng)) continue;   /* its pixels are gone (the picture without the letters); no HD copy */
@@ -683,7 +748,7 @@ void text_snap(Snap* s) {
     SNAP(s, n); SNAP(s, g_inst_next); SNAP(s, g_serial);
     SNAP_OK(s, n <= TX_INSTS && g_inst_next < TX_INSTS);
     if (s->err) return;
-    if (s->loading) { memset(g_inst, 0, sizeof g_inst); memset(g_hash, 0, sizeof g_hash); }
+    if (s->loading) { memset(g_inst, 0, sizeof g_inst); memset(g_hash, 0, sizeof g_hash); memset(g_hash_gen, 0, sizeof g_hash_gen); }
     uint32_t done = 0;
     for (uint32_t i = 0; i < TX_INSTS && done < n && !s->err; i++) {
         if (!s->loading && !used[i]) continue;

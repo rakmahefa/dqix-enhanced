@@ -892,3 +892,38 @@ section; the two things not yet verified are here, with their unblocks:
   own checks, and they re-run with this change on them. Unlock: the
   owner's next golden-capture run (the standing rule: blocked with the
   hardware, never skipped).
+
+## Audit cycle 3 — Lots A–C (2026-12-25)
+
+A targeted hardening pass over memory, file writes, bounds and concurrency.
+The changes are source-reviewed and C-syntax-checked; `make test` runs green
+(109 tests, 3 skipped). No graphic frontend, Android device, Windows/macOS
+build or real ROM session was available here.
+
+Fixed in this pass:
+
+| Area | Files | Finding and decision |
+|---|---|---|
+| Atomic writes | `runtime/rom_extract.c`, `runtime/snapshot.c`, `runtime/frontend_sdl.c`, `runtime/controls.c`, `runtime/saveslots.c`, `runtime/mod_cheatcore.h`, Android `DQIXActivity` | A crash during a write could leave a truncated settings/state/save file. All now write a temporary file, fsync/`_commit`, then rename/`MoveFileExA`; failures remove the temporary and keep the previous file. |
+| Data bounds and allocations | `runtime/chat.c`, `runtime/frontend_sdl.c`, `runtime/gl_render.c`, `runtime/mod_cheatcore.h`, `runtime/air.c` | Checked image/texture dimensions, allocation results, truncated paths, index bounds and skin/rect values. `pack_scan` no longer accepts a truncated path; texture dumps mark success only after the write. |
+| Menu and name limits | `runtime/menu_ingame.c`, `runtime/menu_win32.c`, `runtime/menu_macos.m`, `runtime/battle_log.c`, `runtime/frontend_sdl.c` | Fixed 40-row/8-depth limits and `_99` collisions replaced by bounded growth and longer free-name searches. |
+| HD text state and lookup | `runtime/text_hd.c`, `runtime/gl_render.c`, `runtime/text_hd_glyphs.c/.h` | Shadow lookup uses a per-frame per-engine hash index with a linear fallback; font/mask/compose resets invalidate cached glyph state. |
+| Concurrency and shared memory | `runtime/mod_cheatcore.h`, `runtime/mod_cheatmenu.c`, `runtime/air.c` | Host-follow/host-on flags are atomic; `air_input_get` validates the shared mapping and index; `gone` uses atomic loads/stores; the shared-memory owner unlinks its name at exit. |
+| Battle overlay | `runtime/mod_hud.c`, `runtime/mod_hud.h`, `runtime/frontend_sdl.c` | Keyboard/controller focus and activation, visible focus ring, and a non-negative enemy sprite width. |
+| Launcher and Android | `tools/launcher/launcher.cpp`, Android `DQIXActivity` | Minimum window size, HiDPI scaling, preview cleanup/state reset, resettable workspace buffer, keyboard-focusable invisible buttons, streamed font copies with hash checks. |
+
+Deliberately left open or unverified:
+
+- **Launcher build**: `third_party/imgui` is not initialized in this local
+  checkout, so `make launcher` and the rendered preview could not run here.
+  Syntax and tests were checked; a launcher build and visual pass are still
+  needed.
+- **Windows/macOS menus**: `menu_win32.c` and `menu_macos.m` cannot be compiled
+  or exercised on this Linux host.
+- **Android**: no device or NDK build was run; the Java font-copy changes are
+  reviewed only.
+- **Graphic overlays**: HUD navigation, screenshots of the second window and
+  the DPI changes need a display/GL run with a ROM to confirm visually.
+- **`tools/options_model.py`**: now accepts the `settings_write` helper split
+  out of `settings_save`; this was a tooling adjustment, not a behaviour
+  change in the game.

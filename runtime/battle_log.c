@@ -220,7 +220,7 @@ static void file_name(time_t t, char* out, size_t cap) {
     struct tm* tm = localtime(&t); char d[32] = "0000-00-00_00-00-00";
     if (tm) strftime(d, sizeof d, "%Y-%m-%d_%H-%M-%S", tm);
     snprintf(out, cap, "%s" PREFIX "%s.txt", g_dir, d);
-    for (int k = 2; k < 100; k++) {
+    for (int k = 2; k < 1000000; k++) {
         FILE* f = fopen(out, "r");
         if (!f) return;
         fclose(f);

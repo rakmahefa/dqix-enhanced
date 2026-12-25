@@ -32,7 +32,10 @@ void menu_init(SDL_Window* win, const char* const* shell_names, int n_shells) {
     g_bar = CreateMenu();
 
     /* from the list of every option (menu_items.c) */
-    HMENU stack[8]; int depth = 0; stack[0] = g_bar;
+    size_t n_items = 0; for (const MenuItem* it = g_menu_items; it->kind != MK_STOP; it++) n_items++;
+    HMENU* stack = (HMENU*)calloc(n_items + 2, sizeof *stack);
+    if (!stack) return;
+    int depth = 0; stack[0] = g_bar;
     for (const MenuItem* it = g_menu_items; it->kind != MK_STOP; it++) {
         wchar_t w[300];
         if (it->kind == MK_END) { if (depth > 0) depth--; continue; }
@@ -44,9 +47,10 @@ void menu_init(SDL_Window* win, const char* const* shell_names, int n_shells) {
         char t[300];
         snprintf(t, sizeof t, it->key ? "%s\t%s" : "%s", it->label, it->key);
         MultiByteToWideChar(CP_UTF8, 0, t, -1, w, 300);
-        if (it->kind == MK_SUB) { HMENU m = sub(stack[depth], w); if (depth < 7) stack[++depth] = m; }
+        if (it->kind == MK_SUB) { HMENU m = sub(stack[depth], w); stack[++depth] = m; }
         else item(stack[depth], it->id, w);
     }
+    free(stack);
 
     SetMenu(g_hwnd, g_bar);
     SDL_EventState(SDL_SYSWMEVENT, SDL_ENABLE);

@@ -68,6 +68,8 @@ def code_keys() -> tuple[set[str], set[str]]:
     source = FRONTEND.read_text(encoding="utf-8")
     load = function_body(source, "static void settings_load")
     save = function_body(source, "static void settings_save")
+    if "static void settings_write" in source:
+        save += "\n" + function_body(source, "static void settings_write")
     read = set(re.findall(r'!strcmp\(key, "([a-z0-9_]+)"\)', load))
     written = set(re.findall(r'fprintf\(f, "([a-z0-9_]+) = ', save))
     return read, written

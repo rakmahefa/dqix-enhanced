@@ -3,6 +3,7 @@
  * name starts with the version, e.g. reports/v17-20261014-213000/):
  *   screenshot.bmp  what was on screen
  *   window.png      the window as it looked (the frontend adds it, with display.txt)
+ *   window-2.png    the second window, when two windows are shown
  *   input.txt       every button / touch since launch (DQIX_INPUT_FILE syntax)
  *   boot.sav        the save file as it was at launch (absent if there was none)
  *   now.sav         the save file at the time of the report
@@ -182,7 +183,7 @@ int zip_folder(const char* dir, const char* const* names, int nnames, const char
 }
 
 int report_zip(const char* dir, int with_saves, char* out, size_t outn) {
-    static const char* names[] = { "description.txt", "info.txt", "screenshot.bmp", "window.png", "display.txt", "input.txt",
+    static const char* names[] = { "description.txt", "info.txt", "screenshot.bmp", "window.png", "window-2.png", "display.txt", "input.txt",
                                    "log.txt", "perf.txt", "wireless.bin", "boot.sav", "now.sav" };
     const char* use[16]; int n = 0;
     for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) if (with_saves || !strstr(names[i], ".sav")) use[n++] = names[i];

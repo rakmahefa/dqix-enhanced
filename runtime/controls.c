@@ -3,6 +3,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <windows.h>
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
 
 /* DS key bits: A B SELECT START RIGHT LEFT UP DOWN R L X Y */
 const ControlAction g_ctl[CA_N] = {
@@ -142,7 +148,7 @@ int controls_key_held(int action, const Uint8* ks) {
         if (!k || !ks[k & 0xFFFF]) continue;
         int need = k & ~0xFFFF;
         if (need) { if ((m & need) == need) return 1; }
-        else if (!(m & CTL_MOD_ALT) || (k & 0xFFFF) != SDL_SCANCODE_RETURN) return 1;   /* Alt+Enter is fullscreen, not START */
+        else if (!(m & (CTL_MOD_CTRL | CTL_MOD_ALT))) return 1;   /* a plain key doesn't fire with Ctrl or Alt held */
     }
     return 0;
 }
@@ -252,21 +258,34 @@ void controls_load(void) {
 
 void controls_save(void) {
     if (getenv("DQIX_NO_SETTINGS")) return;
-    FILE* f = fopen(INI, "w");
+    char tmp[64]; snprintf(tmp, sizeof tmp, "%s.tmp", INI);
+    FILE* f = fopen(tmp, "w");
     if (!f) return;
-    fprintf(f, "# Dragon Quest IX controls (Game > Controls on Windows). The game writes this file.\n");
-    fprintf(f, "# version 3\n");
-    fprintf(f, "# action = key | second key | controller button\n");
-    fprintf(f, "# Keys by name (X, Return, Left Shift, F9, -, Ctrl+R), or none.\n");
-    fprintf(f, "# Controller (by position): a (bottom) b (right) x (left) y (top) back guide start leftstick rightstick\n");
-    fprintf(f, "# leftshoulder rightshoulder lefttrigger righttrigger dpup dpdown dpleft dpright misc1 paddle1-4 touchpad, or none.\n");
-    for (int a = 0; a < CA_N; a++) {
+    int ok = fprintf(f, "# Dragon Quest IX controls (Game > Controls on Windows). The game writes this file.\n") >= 0;
+    if (ok) ok = fprintf(f, "# version 3\n") >= 0;
+    if (ok) ok = fprintf(f, "# action = key | second key | controller button\n") >= 0;
+    if (ok) ok = fprintf(f, "# Keys by name (X, Return, Left Shift, F9, -, Ctrl+R), or none.\n") >= 0;
+    if (ok) ok = fprintf(f, "# Controller (by position): a (bottom) b (right) x (left) y (top) back guide start leftstick rightstick\n") >= 0;
+    if (ok) ok = fprintf(f, "# leftshoulder rightshoulder lefttrigger righttrigger dpup dpdown dpleft dpright misc1 paddle1-4 touchpad, or none.\n") >= 0;
+    for (int a = 0; a < CA_N && ok; a++) {
         char k0[64], k1[64]; const char* p = "none";
         controls_key_name(g_ctl_key[a][0], k0, sizeof k0); controls_key_name(g_ctl_key[a][1], k1, sizeof k1);
         if (!g_ctl_key[a][0]) strcpy(k0, "none");
         if (!g_ctl_key[a][1]) strcpy(k1, "none");
         for (int i = 0; i < N_PADS; i++) if (PADS[i].pad == g_ctl_pad[a]) p = PADS[i].ini;
-        fprintf(f, "%s = %s | %s | %s\n", g_ctl[a].id, k0, k1, p);
+        if (fprintf(f, "%s = %s | %s | %s\n", g_ctl[a].id, k0, k1, p) < 0) ok = 0;
     }
-    fclose(f);
+    if (ok && fflush(f) != 0) ok = 0;
+#ifdef _WIN32
+    if (ok && _commit(_fileno(f)) != 0) ok = 0;
+#else
+    if (ok && fsync(fileno(f)) != 0) ok = 0;
+#endif
+    if (fclose(f) != 0) ok = 0;
+    if (!ok) { remove(tmp); return; }
+#ifdef _WIN32
+    if (!MoveFileExA(tmp, INI, MOVEFILE_REPLACE_EXISTING)) remove(tmp);
+#else
+    if (rename(tmp, INI) != 0) remove(tmp);
+#endif
 }

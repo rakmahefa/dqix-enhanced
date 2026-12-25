@@ -73,6 +73,7 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <shellapi.h>                                          /* ShellExecuteA */
+#include <io.h>                                                 /* _commit, _fileno */
 #else
 #include <unistd.h>
 #include <pthread.h>
@@ -81,6 +82,25 @@
 #endif
 
 #define DS_FPS 59.8261
+
+/* Finish a temporary file and move it over its target: either the old file
+ * or the complete new one stays. On failure the temporary is removed. */
+static int write_file_atomic(FILE* f, const char* tmp, const char* path) {
+    if (!f) return 0;
+    if (fflush(f) != 0) { fclose(f); remove(tmp); return 0; }
+#ifdef _WIN32
+    if (_commit(_fileno(f)) != 0) { fclose(f); remove(tmp); return 0; }
+#else
+    if (fsync(fileno(f)) != 0) { fclose(f); remove(tmp); return 0; }
+#endif
+    if (fclose(f) != 0) { remove(tmp); return 0; }
+#ifdef _WIN32
+    if (!MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING)) { remove(tmp); return 0; }
+#else
+    if (rename(tmp, path) != 0) { remove(tmp); return 0; }
+#endif
+    return 1;
+}
 
 static SDL_Window* g_win;
 static SDL_Renderer* g_ren;
@@ -228,18 +248,25 @@ static int g_nskins;
 static int g_skin_loaded = -1;                 /* which photo is in the GPU */
 #define N_SHELLS (N_DRAWN + g_nskins)
 
+static int valid_skin_rect(const float r[4]) {
+    for (int i = 0; i < 4; i++) if (!isfinite(r[i])) return 0;
+    if (r[2] < 1 || r[3] < 1 || r[2] > 8192 || r[3] > 8192) return 0;
+    return r[0] > -8192 && r[0] < 8192 && r[1] > -8192 && r[1] < 8192;
+}
 static void skin_add(const char* png) {
-    if (g_nskins >= MAX_SKINS) return;
+    if (g_nskins >= MAX_SKINS || !png || !png[0]) return;
+    const char* dot = strrchr(png, '.');
+    if (!dot || dot == png || strcmp(dot, ".png")) return;
     Skin* k = &g_skins[g_nskins];
     memset(k, 0, sizeof *k);
     snprintf(k->file, sizeof k->file, "skins/%s", png);
     char txt[220]; snprintf(txt, sizeof txt, "%s", k->file);
-    char* dot = strrchr(txt, '.'); if (!dot) return;
-    strcpy(dot, ".txt");
+    char* tdot = strrchr(txt, '.'); if (!tdot) return;
+    strcpy(tdot, ".txt");
     FILE* f = fopen(txt, "r");
     if (!f) return;
     char line[256]; int got = 0;
-    snprintf(k->name, sizeof k->name, "%.*s (photo)", (int)(strrchr(png, '.') - png), png);
+    snprintf(k->name, sizeof k->name, "%.*s (photo)", (int)(dot - png), png);
     while (fgets(line, sizeof line, f)) {
         float a, b, c, d;
         if (sscanf(line, " top %f %f %f %f", &a, &b, &c, &d) == 4) { k->top[0] = a; k->top[1] = b; k->top[2] = c; k->top[3] = d; got |= 1; }
@@ -247,7 +274,8 @@ static void skin_add(const char* png) {
         else if (!strncmp(line, "name ", 5)) { snprintf(k->name, sizeof k->name, "%s", line + 5); k->name[strcspn(k->name, "\r\n")] = 0; }
     }
     fclose(f);
-    if (got == 3 && k->top[2] > 0) g_nskins++;
+    if (got == 3 && valid_skin_rect(k->top) && valid_skin_rect(k->bot)) g_nskins++;
+    else memset(k, 0, sizeof *k);
 }
 
 #ifdef _WIN32
@@ -292,13 +320,20 @@ static const Skin* current_skin(void) {
     int i = g_opt.shell_color - N_DRAWN;
     if (i < 0 || i >= g_nskins || !g_gl) return NULL;
     if (g_skin_loaded != i) {
+        static int bad = -1;
+        if (bad == i) return NULL;
         int w, h, n;
         uint8_t* px = stbi_load(g_skins[i].file, &w, &h, &n, 4);
-        if (!px) { fprintf(stderr, "can't load %s\n", g_skins[i].file); return NULL; }
+        if (!px || w <= 0 || h <= 0 || w > 8192 || h > 8192) {
+            if (px) stbi_image_free(px);
+            fprintf(stderr, "can't load %s\n", g_skins[i].file);
+            bad = i;
+            return NULL;
+        }
         gl_set_skin(px, w, h);
         stbi_image_free(px);
         g_skins[i].w = w; g_skins[i].h = h;
-        g_skin_loaded = i;
+        g_skin_loaded = i; bad = -1;
     }
     return &g_skins[i];
 }
@@ -331,10 +366,14 @@ static void scene_rules_load(void) {
     FILE* f = fopen("widescreen.txt", "r"); if (!f) return;
     char line[200];
     while (fgets(line, sizeof line, f) && g_n_user_rules < 128) {
+        if (!strchr(line, '\n') && !feof(f)) {                  /* truncated line: skip the rest of it */
+            int c; while ((c = fgetc(f)) != EOF && c != '\n') {}
+            continue;
+        }
         char w[16], k[16], n[64];
         if (line[0] == '#' || sscanf(line, "%15s %15s %63s", w, k, n) != 3) continue;
         SceneRule r = { !strcmp(w, "stacked") ? 's' : !strcmp(w, "bars") ? 'b' : !strcmp(w, "wide") ? 'w' : 0, !strcmp(k, "movie") ? 'v' : !strcmp(k, "map") ? 'm' : 0, "" };
-        if (!r.what || !r.kind) continue;
+        if (!r.what || !r.kind || strlen(n) >= sizeof r.name || strlen(n) < 1) continue;
         snprintf(r.name, sizeof r.name, "%s", n);
         g_user_rules[g_n_user_rules++] = r;
     }
@@ -392,16 +431,17 @@ static void scene_toggle_bars(void) {
     int found = -1;
     for (int i = 0; i < g_n_user_rules; i++) if (g_user_rules[i].kind == 'm' && !strcmp(g_user_rules[i].name, g_scene_map)) found = i;
     if (found >= 0) { g_user_rules[found] = g_user_rules[--g_n_user_rules]; notice("Widescreen as usual here (%s)", g_scene_map); }
-    else if (g_n_user_rules < 128) {
+    else if (g_n_user_rules < 128 && strlen(g_scene_map) < sizeof g_user_rules[0].name) {
         SceneRule r = { 'b', 'm', "" }; snprintf(r.name, sizeof r.name, "%s", g_scene_map);
         g_user_rules[g_n_user_rules++] = r; notice("Black sides here from now on (%s)", g_scene_map);
-    }
-    FILE* f = fopen("widescreen.txt", "w"); if (!f) return;
+    } else { notice("The widescreen list is full (%s not added)", g_scene_map); return; }
+    char tmp[64]; snprintf(tmp, sizeof tmp, "widescreen.txt.tmp");
+    FILE* f = fopen(tmp, "w"); if (!f) { notice("widescreen.txt couldn't be written"); return; }
     fprintf(f, "# Scenes with their own widescreen (Modern > Widescreen: black sides in this place).\n");
     fprintf(f, "# bars map NAME: black sides in that place; stacked movie NAME: both screens stacked while it plays\n# (movies are stacked anyway); wide movie NAME: that movie widescreen instead.\n");
     for (int i = 0; i < g_n_user_rules; i++)
-        fprintf(f, "%s %s %s\n", g_user_rules[i].what == 's' ? "stacked" : "bars", g_user_rules[i].kind == 'v' ? "movie" : "map", g_user_rules[i].name);
-    fclose(f);
+        fprintf(f, "%s %s %s\n", g_user_rules[i].what == 's' ? "stacked" : g_user_rules[i].what == 'w' ? "wide" : "bars", g_user_rules[i].kind == 'v' ? "movie" : "map", g_user_rules[i].name);
+    if (!write_file_atomic(f, tmp, "widescreen.txt")) notice("widescreen.txt couldn't be written");
 }
 
 /* Is the Alchemimicon (the recipe book, overlay 6) open? Its recipe list is on the
@@ -949,10 +989,7 @@ static void settings_load(void) {
         for (int i = 0; i < g_nskins; i++) if (!strcmp(color, g_skins[i].file + 6)) g_opt.shell_color = N_DRAWN + i;   /* a photo, by file name */
     }
 }
-static void settings_save(void) {
-    if (g_headless || getenv("DQIX_NO_SETTINGS")) return;
-    FILE* f = fopen(SETTINGS, "w");
-    if (!f) return;
+static void settings_write(FILE* f) {
     fprintf(f, "# Dragon Quest IX (PC) settings. The game saves this when you change something.\n");
     fprintf(f, "settings_version = %s\n", DQIX_VERSION);       /* (v35.1: its one change of an old default setup is done) */
     fprintf(f, "# mode: classic (exactly like the DS) or enhanced (sharper 3D on the graphics card). F5 switches.\n");
@@ -1101,7 +1138,14 @@ static void settings_save(void) {
     if (g_wireless.mac_set)
         fprintf(f, "wireless_mac = %02x:%02x:%02x:%02x:%02x:%02x\n", g_wireless.mac[0], g_wireless.mac[1],
                 g_wireless.mac[2], g_wireless.mac[3], g_wireless.mac[4], g_wireless.mac[5]);
-    fclose(f);
+}
+static void settings_save(void) {
+    if (g_headless || getenv("DQIX_NO_SETTINGS")) return;
+    char tmp[64]; snprintf(tmp, sizeof tmp, "%s.tmp", SETTINGS);
+    FILE* f = fopen(tmp, "w");
+    if (!f) return;
+    settings_write(f);
+    write_file_atomic(f, tmp, SETTINGS);
 }
 
 /* Classic or Enhanced: which 3D renderer runs. Without OpenGL 3.3 only Classic exists. */
@@ -1155,8 +1199,16 @@ static void menu_value_adjust(int id, int dir);
  * the start) the chosen size. */
 static float g_last_cw, g_last_ch;                              /* the canvas the window was last sized for */
 static void layout_window_keep(int keep) {
-    GlPresent v; canvas_layout(&v, 1, 1);
-    int w = (int)v.cw, h = (int)v.ch;
+    int dw = 1, dh = 1;
+    if (g_gl && g_win) {
+        SDL_GL_GetDrawableSize(g_win, &dw, &dh);
+        if (dw <= 0) dw = 1;
+        if (dh <= 0) dh = 1;
+    }
+    GlPresent v; canvas_layout(&v, dw, dh);
+    int w = (int)ceilf(v.cw), h = (int)ceilf(v.ch);
+    if (w <= 0) w = 1;
+    if (h <= 0) h = 1;
     if (!g_gl) SDL_RenderSetLogicalSize(g_ren, w, h);
     float lw = g_last_cw, lh = g_last_ch;
     g_last_cw = v.cw; g_last_ch = v.ch;
@@ -1455,9 +1507,16 @@ static int to_touch_in(SDL_Window* win, int wx, int wy, int* tx, int* ty, int cl
     GlPresent v;
     if (!win || (win != g_win && win != g_win2)) win = g_win;
     if (g_gl) {                                                  /* same layout as gl_present() */
-        int ww, wh; SDL_GetWindowSize(win, &ww, &wh);
-        canvas_layout_for(&v, ww, wh, win == g_win2);
-        lx = ((float)wx + 0.5f - v.ox) / v.sc; ly = ((float)wy + 0.5f - v.oy) / v.sc;
+        int ww, wh, dw, dh;
+        SDL_GetWindowSize(win, &ww, &wh);
+        SDL_GL_GetDrawableSize(win, &dw, &dh);
+        if (ww <= 0) ww = 1;
+        if (wh <= 0) wh = 1;
+        if (dw <= 0) dw = 1;
+        if (dh <= 0) dh = 1;
+        canvas_layout_for(&v, dw, dh, win == g_win2);
+        float px = ((float)wx + 0.5f) * (float)dw / (float)ww, py = ((float)wy + 0.5f) * (float)dh / (float)wh;
+        lx = (px - v.ox) / v.sc; ly = (py - v.oy) / v.sc;
     } else { canvas_layout(&v, 1, 1); SDL_RenderWindowToLogical(g_ren, wx, wy, &lx, &ly); }
     int touch_pieces = 0;                                         /* (pieces of the top screen, like Equip's panel, aren't touched) */
     for (int i = 0; i < v.npiece; i++) touch_pieces += v.piece[i][4] == 1;
@@ -1500,11 +1559,12 @@ static int to_touch_in(SDL_Window* win, int wx, int wy, int* tx, int* ty, int cl
 static int to_touch(int wx, int wy, int* tx, int* ty, int clamp) { return to_touch_in(g_win, wx, wy, tx, ty, clamp); }
 
 static int g_shot_req;
+static void present_overlays(SDL_Window* win, int w, int h, GlPresent* v, int capture);
 static void save_bmp_screens(const uint32_t scr[2][256 * 192], const char* path) {
     SDL_Surface* sf = SDL_CreateRGBSurfaceWithFormat(0, 256, 384, 32, SDL_PIXELFORMAT_ARGB8888);
-    if (!sf) return;
+    if (!sf) { fprintf(stderr, "can't save %s: %s\n", path, SDL_GetError()); return; }
     for (int y = 0; y < 384; y++) memcpy((uint8_t*)sf->pixels + y * sf->pitch, &scr[y / 192][(y % 192) * 256], 256 * 4);
-    SDL_SaveBMP(sf, path);
+    if (SDL_SaveBMP(sf, path) != 0) fprintf(stderr, "can't save %s: %s\n", path, SDL_GetError());
     SDL_FreeSurface(sf);
 }
 
@@ -1512,39 +1572,58 @@ static void save_bmp_screens(const uint32_t scr[2][256 * 192], const char* path)
  * folder, named by date and time (not the in-game menu, the mouse or the
  * title bar). */
 static void save_screenshot(void) {
-    int w = 0, h = 0;
+    int w = 0, h = 0, w2 = 0, h2 = 0;
     uint8_t* rgb = NULL;
+    uint8_t* rgb2 = NULL;
     if (g_gl && g_win) {
         SDL_GL_GetDrawableSize(g_win, &w, &h);
         if (w <= 0 || h <= 0) return;
         if (g_win2) SDL_GL_MakeCurrent(g_win, g_glctx);           /* (two windows: the main one) */
         GlPresent v; canvas_layout(&v, w, h); v.again = 1;       /* drawn again (not shown), as in a bug report */
+        present_overlays(g_win, w, h, &v, 1);
         gl_present(&v);
         rgb = gl_read_window(w, h);
+        if (rgb && g_win2) {                                      /* the second window, drawn again too */
+            SDL_GL_GetDrawableSize(g_win2, &w2, &h2);
+            if (w2 > 0 && h2 > 0 && SDL_GL_MakeCurrent(g_win2, g_glctx) == 0) {
+                GlPresent v2; canvas_layout_for(&v2, w2, h2, 1); v2.again = 1;
+                present_overlays(g_win2, w2, h2, &v2, 1);
+                gl_present(&v2);
+                rgb2 = gl_read_window(w2, h2);
+                SDL_GL_MakeCurrent(g_win, g_glctx);
+            }
+        }
     } else if (g_ren) {
         SDL_GetRendererOutputSize(g_ren, &w, &h);
         if (w <= 0 || h <= 0) return;
         rgb = malloc((size_t)w * h * 3);
         if (rgb && SDL_RenderReadPixels(g_ren, NULL, SDL_PIXELFORMAT_RGB24, rgb, w * 3) != 0) { free(rgb); rgb = NULL; }
     }
-    if (!rgb) return;
+    if (!rgb) { free(rgb2); return; }
 #ifdef _WIN32
     _mkdir("screenshots");
 #else
     mkdir("screenshots", 0755);
 #endif
     time_t now = time(NULL); struct tm* t = localtime(&now);
-    char base[64], path[96];
+    char base[64], path[96], path2[112];
     snprintf(base, sizeof base, "screenshots/dqix-%04d-%02d-%02d-%02d%02d%02d", t->tm_year + 1900, t->tm_mon + 1, t->tm_mday,
              t->tm_hour, t->tm_min, t->tm_sec);
-    snprintf(path, sizeof path, "%s.png", base);
-    for (int k = 2; k < 100; k++) {                              /* more than one in the same second */
-        FILE* f = fopen(path, "rb"); if (!f) break; fclose(f);
-        snprintf(path, sizeof path, "%s-%d.png", base, k);
+    int k = 1;
+    for (; k < 1000000; k++) {                                   /* more than one in the same second */
+        if (k == 1) { snprintf(path, sizeof path, "%s.png", base); snprintf(path2, sizeof path2, "%s-2.png", base); }
+        else { snprintf(path, sizeof path, "%s-%d.png", base, k); snprintf(path2, sizeof path2, "%s-%d-2.png", base, k); }
+        FILE* f = fopen(path, "rb"); int used = f != NULL; if (f) fclose(f);
+        if (!used && rgb2) { f = fopen(path2, "rb"); if (f) { used = 1; fclose(f); } }
+        if (!used) break;
     }
     if (stbi_write_png(path, w, h, 3, rgb, w * 3)) { fprintf(stderr, "screenshot: %s\n", path); notice("Screenshot saved: %s", path); }
     else notice("The screenshot couldn't be saved (%s)", path);
-    free(rgb);
+    if (rgb2 && k < 1000000) {
+        if (stbi_write_png(path2, w2, h2, 3, rgb2, w2 * 3)) fprintf(stderr, "screenshot: %s\n", path2);
+        else notice("The second window's screenshot couldn't be saved (%s)", path2);
+    }
+    free(rgb); free(rgb2);
 }
 
 /* tests: DQIX_MEMFIND="frame,hex,hex...": at that frame, the main RAM / DTCM
@@ -1773,7 +1852,6 @@ static void report_window_shot(int w, int h) {
 
 /* ... and the display settings (display.txt): the settings that change what
  * is on screen, nothing personal (no names, addresses or Wi-Fi ID). */
-static void settings_save(void);
 static void report_display(const char* dir) {
     static const char* KEEP[] = { "mode", "render_scale", "smooth_textures", "outlines", "soft_shadows", "smooth_shading", "hd_text", "hd_text_shadows",
         "texture_packs", "transmog", "upscale_textures", "widescreen_popout", "widescreen_battle_hud", "battle_hud_exact", "ui_size", "window_scale", "layout",
@@ -1791,16 +1869,29 @@ static void report_display(const char* dir) {
         if (disp < 0 || SDL_GetCurrentDisplayMode(disp, &m) != 0) m.w = m.h = 0;
         fprintf(out, "window: %dx%d (drawn at %dx%d)%s, display %dx%d, renderer %s\n", w, h, dw, dh, g_fullscreen ? " fullscreen" : "",
                 m.w, m.h, g_gl ? "OpenGL" : "software");
+        if (g_win2) {
+            int w2, h2, dw2, dh2, x2, y2; SDL_GetWindowSize(g_win2, &w2, &h2); SDL_GL_GetDrawableSize(g_win2, &dw2, &dh2);
+            SDL_GetWindowPosition(g_win2, &x2, &y2);
+            SDL_DisplayMode m2; int disp2 = SDL_GetWindowDisplayIndex(g_win2);
+            if (disp2 < 0 || SDL_GetCurrentDisplayMode(disp2, &m2) != 0) m2.w = m2.h = 0;
+            fprintf(out, "second window: %dx%d at %d,%d (drawn at %dx%d)%s, display %dx%d\n", w2, h2, x2, y2, dw2, dh2,
+                    g_win2_full ? " fullscreen" : "", m2.w, m2.h);
+        }
     }
-    settings_save();
-    FILE* in = fopen("settings.ini", "r");
-    char line[400];
-    while (in && fgets(line, sizeof line, in)) {
-        if (line[0] == '#') continue;
-        char key[64]; if (sscanf(line, " %63[a-z_0-9]", key) != 1) continue;
-        for (size_t i = 0; i < sizeof KEEP / sizeof KEEP[0]; i++) if (!strcmp(key, KEEP[i])) { fputs(line, out); break; }
+    /* Render the settings to an anonymous file so the Keep list filters out
+     * personal fields without touching settings.ini. */
+    FILE* tmp = tmpfile();
+    if (tmp) {
+        settings_write(tmp);
+        rewind(tmp);
+        char line[400];
+        while (fgets(line, sizeof line, tmp)) {
+            if (line[0] == '#') continue;
+            char key[64]; if (sscanf(line, " %63[a-z_0-9]", key) != 1) continue;
+            for (size_t i = 0; i < sizeof KEEP / sizeof KEEP[0]; i++) if (!strcmp(key, KEEP[i])) { fputs(line, out); break; }
+        }
+        fclose(tmp);
     }
-    if (in) fclose(in);
     fclose(out);
 }
 
@@ -2482,6 +2573,86 @@ static void present_gl_state(void) {
     }
 }
 
+/* Everything drawn over the game: the fast-forward badge, the in-game menu or
+ * a toast, the battle overlay, the enemy info panel, the battle log and the
+ * chat box. capture: draw as seen except the chat (never in screenshots or reports). */
+static void present_overlays(SDL_Window* win, int w, int h, GlPresent* v, int capture) {
+    if (win == g_win) {                                         /* fast forward on: three arrows in the picture's bottom left corner */
+        static int tests = -1; if (tests < 0) tests = getenv("DQIX_FAST") != NULL;
+        if (g_fast && !tests) {
+            float pw = v->cw * v->sc, ph = v->ch * v->sc;
+            float bh = fmaxf(16.0f, ph * 0.04f), m = fmaxf(8.0f, ph * 0.02f);
+            v->badge[0] = v->ox + m; v->badge[1] = v->oy + ph - m - bh; v->badge[2] = bh * 1.8f; v->badge[3] = bh;
+            (void)pw;
+        }
+    }
+    if (ingame_menu_is_open()) {                                  /* the in-game menu over the picture */
+        const uint8_t* m = ingame_menu_draw(w, h, 0);
+        if (m) gl_set_overlay(m, w, h);
+        v->overlay = 1;
+        { void mod_hud_invalidate(void); mod_hud_invalidate(); }    /* (the layer is the menu's now: the overlay sends its own again afterwards) */
+    }
+    else {                                                        /* a short message (a snapshot taken), or else the battle overlay */
+        int tvis; const uint8_t* t = ingame_toast_draw(w, h, &tvis);
+        if (tvis) {
+            if (t) gl_set_overlay(t, w, h);
+            v->overlay = 1;
+            { void mod_hud_invalidate(void); mod_hud_invalidate(); }  /* (the layer is the message's now) */
+        } else {                                                  /* the battle overlay (mod_hud.c): life bars, status icons, the Effects button */
+        const uint8_t* mod_hud_draw(int ww, int wh, const float* lay, int mx, int my, int down, int* shown);
+        int hmx = -1, hmy = -1, hww = 0, hwh = 0, hdown = 0, hside = 0, hshown = 0;
+        uint32_t hb = SDL_GetMouseState(&hmx, &hmy); SDL_GetWindowSize(win, &hww, &hwh);
+        if (SDL_GetMouseFocus() == win && hww > 0 && hwh > 0) { hmx = hmx * w / hww; hmy = hmy * h / hwh; hdown = (hb & SDL_BUTTON_LMASK) != 0; } else hmx = hmy = -1;
+        int hwhich = g_gl ? gl_wide_shown(&hside) : -1;
+        if (hwhich < 0) { uint16_t hpw; memcpy(&hpw, &g_io[0x304], 2); hwhich = (hpw >> 15) ? 0 : 1; hside = 0; }   /* (not composed wide: the screen with the 3D) */
+        float hlay[10] = { v->ox, v->oy, v->sc, v->top[0], v->top[1], v->top[2], v->top[3], v->topx[0], v->topx[1], hwhich == 0 ? (float)hside : -1.0f };
+        {   /* keyboard / controller: arrows/D-pad move the focus, Enter/Space/A activates, Esc/B closes */
+            static int was[6];
+            const Uint8* ks = SDL_GetKeyboardState(NULL);
+            int now[6];
+            now[0] = ks[SDL_SCANCODE_UP] || (g_pad && SDL_GameControllerGetButton(g_pad, SDL_CONTROLLER_BUTTON_DPAD_UP));
+            now[1] = ks[SDL_SCANCODE_DOWN] || (g_pad && SDL_GameControllerGetButton(g_pad, SDL_CONTROLLER_BUTTON_DPAD_DOWN));
+            now[2] = ks[SDL_SCANCODE_LEFT] || (g_pad && SDL_GameControllerGetButton(g_pad, SDL_CONTROLLER_BUTTON_DPAD_LEFT));
+            now[3] = ks[SDL_SCANCODE_RIGHT] || (g_pad && SDL_GameControllerGetButton(g_pad, SDL_CONTROLLER_BUTTON_DPAD_RIGHT));
+            now[4] = ks[SDL_SCANCODE_RETURN] || ks[SDL_SCANCODE_SPACE] || (g_pad && SDL_GameControllerGetButton(g_pad, SDL_CONTROLLER_BUTTON_A));
+            now[5] = ks[SDL_SCANCODE_ESCAPE] || (g_pad && SDL_GameControllerGetButton(g_pad, SDL_CONTROLLER_BUTTON_B));
+            void mod_hud_nav(int code);
+            for (int i = 0; i < 6; i++) { if (now[i] && !was[i]) mod_hud_nav(i); was[i] = now[i]; }
+        }
+        const uint8_t* hm = mod_hud_draw(w, h, hlay, hmx, hmy, hdown, &hshown);
+        if (hm) gl_set_overlay(hm, w, h);
+        if (hshown) v->overlay = 1;
+        }
+    }
+    {   /* Mods: the enemy info panel during battles */
+        {   /* the panel stays right of a screen on the left of the window that isn't the whole width (the small
+             * screen in widescreen's top left corner, the left one side by side) */
+            int left = 0;
+            for (int i = 0; i < 2; i++) {
+                const float* q = i ? v->bot : v->top;
+                float x = v->ox + q[0] * v->sc, y = v->oy + q[1] * v->sc, qw = q[2] * v->sc;
+                if (qw > 1 && x < w * 0.25f && y < h * 0.5f && x + qw < w * 0.75f && (int)(x + qw) > left) left = (int)(x + qw);
+            }
+            enemy_info_left(left);
+        }
+        enemy_info_opacity((float)g_small_opacity / 100.0f);      /* (its background, if enemy_info.ini says so) */
+        battle_log_opacity((float)g_small_opacity / 100.0f);      /* (the same, if battle_log.ini says so) */
+        int r[4]; const uint8_t* e = enemy_info_draw(w, h, r);
+        if (e) { int lw, lh; enemy_info_layer_size(&lw, &lh); gl_set_info(e, lw, lh); }
+        for (int i = 0; i < 4; i++) v->info[i] = (float)r[i];
+        int lr[4] = { 0, 0, 0, 0 };                             /* the battle log in the same corner, unless the enemy info is up */
+        const uint8_t* lg = r[2] > 0 ? NULL : battle_log_draw(w, h, lr);
+        if (lg) { int lw, lh; battle_log_layer_size(&lw, &lh); gl_set_log(lg, lw, lh); }
+        for (int i = 0; i < 4; i++) v->log[i] = (float)lr[i];
+    }
+    if (win == g_win) {                                         /* playing together: the chat box (not in screenshots or reports) */
+        int r[4]; const uint8_t* c = chat_draw(w, h, r);
+        if (c) { int lw, lh; chat_layer_size(&lw, &lh); gl_set_chat(c, lw, lh); }
+        for (int i = 0; i < 4; i++) v->chat[i] = (float)r[i];
+        if (capture || (g_report_shot_dir[0] && !strcmp(g_report_shot_file, "window.png"))) v->chat[2] = 0;   /* never the chat */
+    }
+}
+
 static void present_gl(void) {
     auto_scale();
     present_gl_state();
@@ -2529,11 +2700,12 @@ static void present_gl(void) {
     test_hooks();
     {   /* widescreen: the small screen see-through (O), but solid while the mouse is on it */
         float target = (float)g_small_opacity / 100.0f;
-        int ww, wh, mx, my; SDL_GetWindowSize(g_win, &ww, &wh);
-        if (target < 1.0f && SDL_GetMouseFocus() == g_win) {
-            GlPresent m; canvas_layout(&m, ww, wh);
+        int ww, wh, dw, dh, mx, my; SDL_GetWindowSize(g_win, &ww, &wh); SDL_GL_GetDrawableSize(g_win, &dw, &dh);
+        if (target < 1.0f && SDL_GetMouseFocus() == g_win && ww > 0 && wh > 0 && dw > 0 && dh > 0) {
+            GlPresent m; canvas_layout(&m, dw, dh);
             SDL_GetMouseState(&mx, &my);
-            float lx = ((float)mx + 0.5f - m.ox) / m.sc, ly = ((float)my + 0.5f - m.oy) / m.sc;
+            float px = ((float)mx + 0.5f) * (float)dw / (float)ww, py = ((float)my + 0.5f) * (float)dh / (float)wh;
+            float lx = (px - m.ox) / m.sc, ly = (py - m.oy) / m.sc;
             const float* r = m.front ? m.bot : m.top;
             if (lx >= r[0] && lx < r[0] + r[2] && ly >= r[1] && ly < r[1] + r[3]) target = 1.0f;
         }
@@ -2548,67 +2720,7 @@ static void present_gl(void) {
         int win_w_pts, win_h_pts;
         if (g_win) { SDL_GetWindowSize(g_win, &win_w_pts, &win_h_pts); text_box_set_frame(win_h_pts > 0 && h > 0 ? (int)(192.0f * v.sc * (float)win_h_pts / (float)h + 0.5f) : 0, gl_render_scale()); }
     }
-    {   /* fast forward on: three arrows in the picture's bottom left corner */
-        static int tests = -1; if (tests < 0) tests = getenv("DQIX_FAST") != NULL;
-        if (g_fast && !tests) {
-            float pw = v.cw * v.sc, ph = v.ch * v.sc;
-            float bh = fmaxf(16.0f, ph * 0.04f), m = fmaxf(8.0f, ph * 0.02f);
-            v.badge[0] = v.ox + m; v.badge[1] = v.oy + ph - m - bh; v.badge[2] = bh * 1.8f; v.badge[3] = bh;
-            (void)pw;
-        }
-    }
-    if (ingame_menu_is_open()) {                                  /* the in-game menu over the picture */
-        const uint8_t* m = ingame_menu_draw(w, h, 0);
-        if (m) gl_set_overlay(m, w, h);
-        v.overlay = 1;
-        { void mod_hud_invalidate(void); mod_hud_invalidate(); }    /* (the layer is the menu's now: the overlay sends its own again afterwards) */
-    }
-    else {                                                        /* a short message (a snapshot taken), or else the battle overlay */
-        int tvis; const uint8_t* t = ingame_toast_draw(w, h, &tvis);
-        if (tvis) {
-            if (t) gl_set_overlay(t, w, h);
-            v.overlay = 1;
-            { void mod_hud_invalidate(void); mod_hud_invalidate(); }  /* (the layer is the message's now) */
-        } else {                                                  /* the battle overlay (mod_hud.c): life bars, status icons, the Effects button */
-        const uint8_t* mod_hud_draw(int ww, int wh, const float* lay, int mx, int my, int down, int* shown);
-        int hmx = -1, hmy = -1, hww = 0, hwh = 0, hdown = 0, hside = 0, hshown = 0;
-        uint32_t hb = SDL_GetMouseState(&hmx, &hmy); SDL_GetWindowSize(g_win, &hww, &hwh);
-        if (SDL_GetMouseFocus() == g_win && hww > 0 && hwh > 0) { hmx = hmx * w / hww; hmy = hmy * h / hwh; hdown = (hb & SDL_BUTTON_LMASK) != 0; } else hmx = hmy = -1;
-        int hwhich = g_gl ? gl_wide_shown(&hside) : -1;
-        if (hwhich < 0) { uint16_t hpw; memcpy(&hpw, &g_io[0x304], 2); hwhich = (hpw >> 15) ? 0 : 1; hside = 0; }   /* (not composed wide: the screen with the 3D) */
-        float hlay[10] = { v.ox, v.oy, v.sc, v.top[0], v.top[1], v.top[2], v.top[3], v.topx[0], v.topx[1], hwhich == 0 ? (float)hside : -1.0f };
-        const uint8_t* hm = mod_hud_draw(w, h, hlay, hmx, hmy, hdown, &hshown);
-        if (hm) gl_set_overlay(hm, w, h);
-        if (hshown) v.overlay = 1;
-        }
-    }
-    {   /* Mods: the enemy info panel during battles */
-        {   /* the panel stays right of a screen on the left of the window that isn't the whole width (the small
-             * screen in widescreen's top left corner, the left one side by side) */
-            int left = 0;
-            for (int i = 0; i < 2; i++) {
-                const float* q = i ? v.bot : v.top;
-                float x = v.ox + q[0] * v.sc, y = v.oy + q[1] * v.sc, qw = q[2] * v.sc;
-                if (qw > 1 && x < w * 0.25f && y < h * 0.5f && x + qw < w * 0.75f && (int)(x + qw) > left) left = (int)(x + qw);
-            }
-            enemy_info_left(left);
-        }
-        enemy_info_opacity((float)g_small_opacity / 100.0f);      /* (its background, if enemy_info.ini says so) */
-        battle_log_opacity((float)g_small_opacity / 100.0f);      /* (the same, if battle_log.ini says so) */
-        int r[4]; const uint8_t* e = enemy_info_draw(w, h, r);
-        if (e) { int lw, lh; enemy_info_layer_size(&lw, &lh); gl_set_info(e, lw, lh); }
-        for (int i = 0; i < 4; i++) v.info[i] = (float)r[i];
-        int lr[4] = { 0, 0, 0, 0 };                             /* the battle log in the same corner, unless the enemy info is up */
-        const uint8_t* lg = r[2] > 0 ? NULL : battle_log_draw(w, h, lr);
-        if (lg) { int lw, lh; battle_log_layer_size(&lw, &lh); gl_set_log(lg, lw, lh); }
-        for (int i = 0; i < 4; i++) v.log[i] = (float)lr[i];
-    }
-    {   /* playing together: the chat box (not in screenshots or reports: those draw again without it) */
-        int r[4]; const uint8_t* c = chat_draw(w, h, r);
-        if (c) { int lw, lh; chat_layer_size(&lw, &lh); gl_set_chat(c, lw, lh); }
-        for (int i = 0; i < 4; i++) v.chat[i] = (float)r[i];
-        if (g_report_shot_dir[0] && !strcmp(g_report_shot_file, "window.png")) v.chat[2] = 0;   /* a bug report's window.png: never the chat */
-    }
+    present_overlays(g_win, w, h, &v, 0);
     gl_present(&v);
     window_shot_hook(w, h, 0);
     if (g_report_shot_dir[0]) report_window_shot(w, h);          /* tests: DQIX_WINSHOTS */
@@ -2616,12 +2728,14 @@ static void present_gl(void) {
     if (g_win2 && SDL_GL_MakeCurrent(g_win2, g_glctx) == 0) {   /* two windows: the other screen */
         int w2, h2; SDL_GL_GetDrawableSize(g_win2, &w2, &h2);
         GlPresent v2; canvas_layout_for(&v2, w2, h2, 1); v2.again = 1;
+        present_overlays(g_win2, w2, h2, &v2, 0);
         gl_present(&v2);
         window_shot_hook(w2, h2, 1);
         SDL_GL_SwapWindow(g_win2);
         SDL_GL_MakeCurrent(g_win, g_glctx);
     }
 }
+
 
 static void present(void) {
     static long long skip = -2;                               /* DQIX_PRESENT_FROM=frame: don't draw before it (tests) */
@@ -4450,7 +4564,8 @@ static void outfit_pieces(int n, const char* path, TmOutfit* o) {
 }
 /* a name no other outfit has: "Garen", else "Garen 2", "Garen 3"... */
 static void unique_name(int n, const char* base, char* out, size_t sz) {
-    for (int k = 1; k < 100; k++) {
+    int k;
+    for (k = 1; k < 1000000; k++) {
         if (k == 1) snprintf(out, sz, "%s", base); else snprintf(out, sz, "%s %d", base, k);
         int clash = 0;
         for (int m = 1; m <= TM_OUTFITS && !clash; m++) {
@@ -4460,6 +4575,7 @@ static void unique_name(int n, const char* base, char* out, size_t sz) {
         }
         if (!clash) return;
     }
+    snprintf(out, sz, "%s %d", base, k);
 }
 static void transmog_turn_on(void) { g_transmog = 1; transmog_enable(1); transmog_refresh(); settings_save(); }
 static void transmog_outfits(void) {
@@ -4824,8 +4940,20 @@ static void do_action(int id) {
                 snprintf(g_report_shot_dir, sizeof g_report_shot_dir, "%s", g_report_last_dir); snprintf(g_report_shot_file, sizeof g_report_shot_file, "window.png");
                 int w, h; SDL_GL_GetDrawableSize(g_win, &w, &h);
                 GlPresent v; canvas_layout(&v, w, h); v.again = 1;
+                present_overlays(g_win, w, h, &v, 1);
                 gl_present(&v);
                 report_window_shot(w, h);
+                if (g_win2) {                                      /* the second window too */
+                    int w2, h2; SDL_GL_GetDrawableSize(g_win2, &w2, &h2);
+                    if (w2 > 0 && h2 > 0 && SDL_GL_MakeCurrent(g_win2, g_glctx) == 0) {
+                        snprintf(g_report_shot_dir, sizeof g_report_shot_dir, "%s", g_report_last_dir); snprintf(g_report_shot_file, sizeof g_report_shot_file, "window-2.png");
+                        GlPresent v2; canvas_layout_for(&v2, w2, h2, 1); v2.again = 1;
+                        present_overlays(g_win2, w2, h2, &v2, 1);
+                        gl_present(&v2);
+                        report_window_shot(w2, h2);
+                        SDL_GL_MakeCurrent(g_win, g_glctx);
+                    }
+                }
             }
         }
         char* text = g_win ? ask_text_any("Bug report " DQIX_VERSION,

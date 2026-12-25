@@ -91,6 +91,45 @@ Notable changes in this fork. The full history is in git.
     checks both ARM cores and the overlay table, prepare catches all runtime
     failures, and source-asset extraction refuses Zip Slip paths and writes
     atomically.
+- **Lot B — robustness, limits and UI hardening**:
+  - `runtime/frontend_sdl.c`: settings, widescreen rules and reports are
+    written through temporary files + fsync + atomic rename (`write_file_atomic`),
+    screenshots and F12 capture the second window as well as overlays, `_99`
+    name collisions use a 1,000,000-step suffix search, skin and rule files
+    are bounded and validated, touch/hover coordinates use drawable DPI, and
+    `layout_window_keep` preserves the window zoom.
+  - `runtime/chat.c`: safe growth/allocation, bounded tab width and text
+    fitting.
+  - `runtime/menu_ingame.c`, `runtime/menu_win32.c`, `runtime/menu_macos.m`:
+    menu rows/columns and submenu stacks grow without fixed 40/8-item
+    overflow; `runtime/controls.c`, `runtime/saveslots.c`, `runtime/battle_log.c`:
+    atomic saves, boot path sync and collision-safe log/file names.
+  - `runtime/gl_render.c`, `runtime/text_hd_glyphs.c/.h`: HD font cache reset
+    on compose/LCD/mask changes so stale font state cannot leak across
+    renderer resets.
+  - Android `DQIXActivity`: HD fonts are streamed with SHA-256 comparison,
+    copied via temporary + rename, and asset names are path-checked.
+  - `tools/launcher/launcher.cpp`: minimum window size, HiDPI style/font
+    scaling, cleaned-up `--preview` workspace/state, resettable workspace
+    field, and keyboard-navigable InvisibleButton controls with a visible
+    focus ring and no global Enter shortcut.
+  - `tools/options_model.py`: reads the split `settings_write` helper when
+    checking option keys.
+- **Lot C — races, leaks and defensive bounds**:
+  - `runtime/text_hd.c`: shadow lookup uses a per-frame per-engine hash
+    index instead of a quadratic scan, with a linear fallback.
+  - `runtime/gl_render.c`: `pack_scan` rejects truncated paths and texture
+    dump failures no longer mark the texture as dumped (allocation checked).
+  - `runtime/mod_hud.c/.h`, `runtime/frontend_sdl.c`: keyboard/controller
+    navigation for the battle overlay, focus feedback, and a lower bound on
+    enemy sprite width.
+  - `runtime/mod_cheatcore.h`, `runtime/mod_cheatmenu.c`: host-follow and
+    host-on flags use atomics, `S_CHOICE` releases its member list,
+    state save is atomic with error checks, catalog/state allocations are
+    checked, and the missing-catalog message names the platform's build
+    script.
+  - `runtime/air.c`: input index and shared-memory pointer validation,
+    atomic `gone` transitions and owner-only `shm_unlink` cleanup.
 
 ### Documentation
 
@@ -103,3 +142,5 @@ Notable changes in this fork. The full history is in git.
   `docs/CREDITS.md`.
 - `docs/images/` was reduced to a single screenshot:
   `docs/images/enhanced-6.jpg`.
+- `docs/REVIEW.md` and `docs/PERF.md` record the Lot A–C audit findings,
+  fixed items and the limits of what could be verified locally.

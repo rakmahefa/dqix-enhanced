@@ -252,6 +252,7 @@ public:
             setError(std::string("Could not create the launcher window: ") + SDL_GetError());
             return false;
         }
+        SDL_SetWindowMinimumSize(m_window, 960, 640);
         m_renderer = SDL_CreateRenderer(m_window, -1, hidden ? SDL_RENDERER_SOFTWARE :
                                         (SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC));
         if (!m_renderer)
@@ -276,6 +277,7 @@ public:
         ImGuiIO &io = ImGui::GetIO();
         io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
         io.IniFilename = nullptr;
+        m_scale = displayScale();
         applyStyle();
         loadFonts();
         loadBackdrop();
@@ -352,7 +354,12 @@ public:
         }
         m_preview = true;
         m_rom.clear();
+        m_romBuffer[0] = '\0';
         m_workspace = (fs::current_path() / "preview-workspace").string();
+        m_workspaceSynced.clear();
+        m_workspaceBufferInit = false;
+        fs::remove_all(m_workspace, ec);
+        { std::lock_guard<std::mutex> lock(m_logMutex); m_log.clear(); }
         openLogFile(m_workspace, false);
         m_tools = {
             {"C compiler", "Compiles the native game and runtime", false, false, "not found"},
@@ -425,10 +432,32 @@ public:
             SDL_FreeSurface(surface);
         }
         fs::remove(standIn, ec);
+        {
+            std::lock_guard<std::mutex> lock(m_logMutex);
+            if (m_logFile.is_open()) { m_logFile.flush(); m_logFile.close(); }
+            m_log.clear();
+        }
+        fs::remove_all(m_workspace, ec);
         m_preview = false;
+        m_previewFailed = false;
+        m_previewToolsReady = false;
         m_previewRomReady = false;
         m_previewGameReady = false;
         m_buildRunning = false;
+        m_buildFinished = false;
+        m_buildSuccess = false;
+        m_buildCancelled = false;
+        m_stage = 0;
+        m_exitCode = 0;
+        m_logFeedback.clear();
+        m_tools.clear();
+        m_workspace.clear();
+        m_workspaceSynced.clear();
+        m_workspaceBufferInit = false;
+        m_workspaceBuffer[0] = '\0';
+        m_rom.clear();
+        m_romBuffer[0] = '\0';
+        clearError();
         return ok;
     }
 
@@ -437,8 +466,12 @@ private:
     fs::path m_payload;
     fs::path m_source;
     std::string m_workspace;
+    std::string m_workspaceSynced;
     std::string m_rom;
     std::array<char, 4096> m_romBuffer{};
+    std::array<char, 4096> m_workspaceBuffer{};
+    bool m_workspaceBufferInit = false;
+    float m_scale = 1.0f;
     SDL_Window *m_window = nullptr;
     SDL_Renderer *m_renderer = nullptr;
     SDL_Texture *m_backdrop = nullptr;
@@ -518,6 +551,17 @@ private:
 
     // ---------------------------------------------------------------- look ---
 
+    float displayScale() const {
+        if (!m_window) return 1.0f;
+        int winW = 0, winH = 0, outW = 0, outH = 0;
+        SDL_GetWindowSize(m_window, &winW, &winH);
+        if (m_renderer) SDL_GetRendererOutputSize(m_renderer, &outW, &outH);
+        if (winW <= 0 || winH <= 0 || outW <= 0 || outH <= 0) return 1.0f;
+        const float sx = static_cast<float>(outW) / static_cast<float>(winW);
+        const float sy = static_cast<float>(outH) / static_cast<float>(winH);
+        return std::clamp(std::max(sx, sy), 1.0f, 3.0f);
+    }
+
     void loadFonts() {
         ImGuiIO &io = ImGui::GetIO();
         ImFontConfig headingConfig;
@@ -526,14 +570,14 @@ private:
         headingConfig.OversampleV = 2;
         m_headingFont = io.Fonts->AddFontFromMemoryTTF(
             const_cast<unsigned char *>(assets::kHeadingFont),
-            static_cast<int>(assets::kHeadingFontSize), 24.0f, &headingConfig);
+            static_cast<int>(assets::kHeadingFontSize), 24.0f * m_scale, &headingConfig);
         ImFontConfig bodyConfig;
         bodyConfig.FontDataOwnedByAtlas = false;
         bodyConfig.OversampleH = 2;
         bodyConfig.OversampleV = 2;
         m_bodyFont = io.Fonts->AddFontFromMemoryTTF(
             const_cast<unsigned char *>(assets::kBodyFont),
-            static_cast<int>(assets::kBodyFontSize), 17.0f, &bodyConfig);
+            static_cast<int>(assets::kBodyFontSize), 17.0f * m_scale, &bodyConfig);
         if (m_bodyFont) io.FontDefault = m_bodyFont;
     }
 
@@ -590,7 +634,7 @@ private:
         style.WindowBorderSize = 0.0f;
         style.ChildBorderSize = 1.0f;
         style.FrameBorderSize = 0.0f;
-        style.FontSizeBase = 17.0f;
+        style.FontSizeBase = 17.0f * m_scale;
         style.Colors[ImGuiCol_Text] = kText;
         style.Colors[ImGuiCol_TextDisabled] = kMuted;
         style.Colors[ImGuiCol_WindowBg] = ImVec4(12.0f / 255.0f, 16.0f / 255.0f, 42.0f / 255.0f, 0.90f);
@@ -616,6 +660,7 @@ private:
         style.Colors[ImGuiCol_SliderGrabActive] = kGoldLight;
         style.Colors[ImGuiCol_NavHighlight] = kGold;
         style.Colors[ImGuiCol_TextSelectedBg] = ImVec4(240.0f / 255.0f, 199.0f / 255.0f, 92.0f / 255.0f, 0.28f);
+        if (m_scale > 1.001f) style.ScaleAllSizes(m_scale);
     }
 
     void addLog(const std::string &line) {
@@ -1003,8 +1048,8 @@ private:
 
     // ------------------------------------------------------------- widgets ---
 
-    void pushHeading(float size) { ImGui::PushFont(m_headingFont, size); }
-    void pushSmall() { ImGui::PushFont(m_bodyFont, 15.0f); }
+    void pushHeading(float size) { ImGui::PushFont(m_headingFont, size * m_scale); }
+    void pushSmall() { ImGui::PushFont(m_bodyFont, 15.0f * m_scale); }
 
     void caption(const char *text) {
         pushSmall();
@@ -1013,7 +1058,7 @@ private:
     }
 
     void centredText(const char *text, const ImVec4 &color, float fontSize, float width) {
-        ImGui::PushFont(m_bodyFont, fontSize);
+        ImGui::PushFont(m_bodyFont, fontSize * m_scale);
         const float textWidth = ImGui::CalcTextSize(text).x;
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0f, (width - textWidth) * 0.5f));
         ImGui::TextColored(color, "%s", text);
@@ -1022,13 +1067,19 @@ private:
 
     // A gold primary action with a soft gloss. It is drawn even when disabled,
     // so the next step is always visible: only its colour changes.
-    bool goldButton(const char *label, const ImVec2 &size, bool enabled, float fontSize = 18.0f) {
+    bool goldButton(const char *label, const ImVec2 &size, bool enabled, float fontSize = 18.0f, bool defaultFocus = false) {
         ImGui::PushID(label);
         const ImVec2 position = ImGui::GetCursorScreenPos();
+        ImGui::BeginDisabled(!enabled);
         const bool pressed = ImGui::InvisibleButton("##gold", size);
-        const bool hovered = enabled && ImGui::IsItemHovered();
-        const bool held = hovered && ImGui::IsMouseDown(ImGuiMouseButton_Left);
+        const bool focused = enabled && ImGui::IsItemFocused();
+        const bool hoveredItem = enabled && ImGui::IsItemHovered();
+        if (defaultFocus && enabled) ImGui::SetItemDefaultFocus();
+        ImGui::EndDisabled();
+        const bool hovered = hoveredItem || focused;
+        const bool held = hovered && (ImGui::IsMouseDown(ImGuiMouseButton_Left) || ImGui::IsItemActive());
         const bool clicked = pressed && enabled;
+        const float scaledFontSize = fontSize * m_scale;
 
         ImDrawList *draw = ImGui::GetWindowDrawList();
         const ImVec2 max(position.x + size.x, position.y + size.y);
@@ -1045,12 +1096,15 @@ private:
         draw->AddRect(ImVec2(position.x + 1, position.y + 1), ImVec2(max.x - 1, max.y - 1),
                       enabled ? IM_COL32(255, 244, 200, 170) : IM_COL32(132, 138, 160, 110),
                       rounding - 1.0f, 0, 1.2f);
+        if (focused)
+            draw->AddRect(ImVec2(position.x - 2.5f, position.y - 2.5f), ImVec2(max.x + 2.5f, max.y + 2.5f),
+                          IM_COL32(255, 232, 168, 235), rounding + 2.5f, 0, 2.2f);
 
         // The label is drawn, not laid out, so the cursor keeps its place and
         // the next widget on the same line starts after the button.
         ImFont *font = m_bodyFont ? m_bodyFont : ImGui::GetFont();
-        const ImVec2 textSize = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, label);
-        draw->AddText(font, fontSize,
+        const ImVec2 textSize = font->CalcTextSizeA(scaledFontSize, FLT_MAX, 0.0f, label);
+        draw->AddText(font, scaledFontSize,
                       ImVec2(position.x + (size.x - textSize.x) * 0.5f,
                              position.y + (size.y - textSize.y) * 0.5f),
                       enabled ? IM_COL32(26, 20, 6, 255) : IM_COL32(214, 218, 232, 255), label);
@@ -1280,19 +1334,20 @@ private:
         drawPageHeader("Where should the game live?",
                        "The ROM copy, the generated C code, the compiled game and your saves stay in this workspace. Move or back it up like any other folder.");
 
-        static std::array<char, 4096> workspaceBuffer{};
-        static bool initialized = false;
-        if (!initialized) {
-            std::snprintf(workspaceBuffer.data(), workspaceBuffer.size(), "%s", m_workspace.c_str());
-            initialized = true;
+        if (!m_workspaceBufferInit || m_workspace != m_workspaceSynced) {
+            std::snprintf(m_workspaceBuffer.data(), m_workspaceBuffer.size(), "%s", m_workspace.c_str());
+            m_workspaceSynced = m_workspace;
+            m_workspaceBufferInit = true;
         }
 
         beginCard("workspace-card", 126.0f);
         caption("WORKSPACE FOLDER");
         ImGui::SetNextItemWidth(-1);
         ImGui::BeginDisabled(m_buildRunning);
-        if (ImGui::InputText("##workspace", workspaceBuffer.data(), workspaceBuffer.size()))
-            m_workspace = workspaceBuffer.data();
+        if (ImGui::InputText("##workspace", m_workspaceBuffer.data(), m_workspaceBuffer.size())) {
+            m_workspace = m_workspaceBuffer.data();
+            m_workspaceSynced = m_workspace;
+        }
         if (ImGui::IsItemDeactivatedAfterEdit()) openLogFile(m_workspace, false);
         ImGui::EndDisabled();
         ImGui::Dummy(ImVec2(0, 4));
@@ -1301,7 +1356,9 @@ private:
             const std::string selected = chooseDirectory();
             if (!selected.empty()) {
                 m_workspace = selected;
-                std::snprintf(workspaceBuffer.data(), workspaceBuffer.size(), "%s", selected.c_str());
+                std::snprintf(m_workspaceBuffer.data(), m_workspaceBuffer.size(), "%s", selected.c_str());
+                m_workspaceSynced = m_workspace;
+                m_workspaceBufferInit = true;
                 openLogFile(m_workspace, false);
             }
         }
@@ -1405,7 +1462,7 @@ private:
             ImGui::SameLine();
             if (outlineButton("Copy build log", ImVec2(158, 40))) copyBuildLog();
         } else {
-            if (goldButton("Start building", ImVec2(196, 44), true)) startBuild();
+            if (goldButton("Start building", ImVec2(196, 44), true, 18.0f, true)) startBuild();
             ImGui::SameLine();
             pushSmall();
             ImGui::TextColored(kMuted, "  Nothing is uploaded: the ROM, the build and the game stay here.");
@@ -1472,7 +1529,7 @@ private:
         ImGui::PopTextWrapPos();
         ImGui::Dummy(ImVec2(0, 12));
         if (ready) {
-            if (goldButton("Play Dragon Quest IX", ImVec2(258, 48), true, 19.0f)) launchGame();
+            if (goldButton("Play Dragon Quest IX", ImVec2(258, 48), true, 19.0f, true)) launchGame();
             ImGui::SameLine();
             if (outlineButton("Open folder", ImVec2(146, 48))) openGameFolder();
         } else if (outlineButton("Go to Build", ImVec2(156, 46))) {
@@ -1545,7 +1602,7 @@ private:
                 draw->AddCircle(centre, 12.0f, ring, 24, 1.3f);
                 char number[4];
                 std::snprintf(number, sizeof number, "%d", i + 1);
-                ImGui::PushFont(m_bodyFont, 14.0f);
+                ImGui::PushFont(m_bodyFont, 14.0f * m_scale);
                 const ImVec2 size = ImGui::CalcTextSize(number);
                 ImGui::SetCursorScreenPos(ImVec2(centre.x - size.x * 0.5f, centre.y - size.y * 0.5f));
                 ImGui::TextColored(selected ? ImVec4(26.0f / 255.0f, 20.0f / 255.0f, 6.0f / 255.0f, 1.0f)
@@ -1570,9 +1627,16 @@ private:
                 draw->AddCircle(ImVec2(lockX, centre.y - 2), 4.0f, lock, 12, 1.6f);
             }
             ImGui::SetCursorPos(ImVec2(0, 0));
-            if (ImGui::InvisibleButton("hit", ImVec2(rowWidth, rowHeight)) && unlocked)
-                m_page = target;
-            if (!unlocked && ImGui::IsItemHovered())
+            ImGui::BeginDisabled(!unlocked);
+            const bool activated = ImGui::InvisibleButton("hit", ImVec2(rowWidth, rowHeight));
+            const bool focused = unlocked && ImGui::IsItemFocused();
+            const bool hovered = unlocked && ImGui::IsItemHovered();
+            ImGui::EndDisabled();
+            if (activated && unlocked) m_page = target;
+            if (focused || (hovered && !selected))
+                draw->AddRect(ImVec2(origin.x + 2.0f, origin.y + 2.0f), ImVec2(origin.x + rowWidth - 2.0f, origin.y + rowHeight - 2.0f),
+                              IM_COL32(240, 199, 92, focused ? 220 : 120), 8.0f, 0, focused ? 2.0f : 1.2f);
+            if (!unlocked && hovered)
                 ImGui::SetTooltip("Finish the earlier steps to unlock this one.");
             ImGui::EndChild();
             ImGui::PopStyleColor(2);
@@ -1606,7 +1670,7 @@ private:
         draw->AddCircleFilled(crest, 27.0f, IM_COL32(240, 199, 92, 20), 40);
         draw->AddCircle(crest, 27.0f, IM_COL32(240, 199, 92, 210), 40, 1.6f);
         draw->AddCircle(crest, 21.0f, IM_COL32(240, 199, 92, 90), 40, 1.0f);
-        ImGui::PushFont(m_headingFont, 24.0f);
+        ImGui::PushFont(m_headingFont, 24.0f * m_scale);
         const ImVec2 crestSize = ImGui::CalcTextSize("IX");
         ImGui::SetCursorScreenPos(ImVec2(crest.x - crestSize.x * 0.5f, crest.y - crestSize.y * 0.5f + 1.0f));
         ImGui::TextColored(kGoldLight, "IX");
@@ -1624,7 +1688,7 @@ private:
         // Status pills, right aligned.
         const char *payloadText = m_payloadAvailable ? "RELEASE PAYLOAD" : "SOURCE BUILD";
         const std::string sourceText = m_source.empty() ? "SOURCE MISSING" : "SOURCE FOUND";
-        ImGui::PushFont(m_bodyFont, 14.0f);
+        ImGui::PushFont(m_bodyFont, 14.0f * m_scale);
         const ImVec2 sourceSize = ImGui::CalcTextSize(sourceText.c_str());
         const ImVec2 payloadSize = ImGui::CalcTextSize(payloadText);
         const float rightEdge = ImGui::GetWindowWidth() - 30.0f;
@@ -1715,7 +1779,7 @@ private:
             : (m_page == Page::Play ? "Play" : (m_page == Page::Tools ? "Continue" : "Continue"));
         const ImVec2 buttonPosition(origin.x + width - 32.0f - buttonWidth, origin.y + buttonY);
         ImGui::SetCursorScreenPos(buttonPosition);
-        if (goldButton(label, ImVec2(buttonWidth, buttonHeight), enabled))
+        if (goldButton(label, ImVec2(buttonWidth, buttonHeight), enabled, 18.0f, true))
             advance();
 
         if (!blocker.empty()) {
@@ -1764,13 +1828,14 @@ private:
         ImGui::NewFrame();
 
         ImGuiIO &io = ImGui::GetIO();
+        ImGuiViewport *viewport = ImGui::GetMainViewport();
         const ImVec2 display = io.DisplaySize;
+        const ImVec2 fbScale = viewport ? viewport->FramebufferScale : ImVec2(1.0f, 1.0f);
 
-        // Keyboard shortcuts. Text fields keep their own keys.
+        // Keyboard shortcuts. Text fields keep their own keys. Enter and Space
+        // act on the focused button (ImGui navigation), so there is no global Enter shortcut.
         if (!io.WantTextInput) {
             if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) goBack();
-            if (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false))
-                advance();
         }
 
         const ImVec2 origin(kPanelMargin, kPanelMargin);
@@ -1827,7 +1892,7 @@ private:
         ImGui::Render();
         SDL_SetRenderDrawColor(m_renderer, 5, 7, 20, 255);
         SDL_RenderClear(m_renderer);
-        drawBackdrop(display);
+        drawBackdrop(ImVec2(display.x * fbScale.x, display.y * fbScale.y));
         ImGui_ImplSDLRenderer2_RenderDrawData(ImGui::GetDrawData(), m_renderer);
         if (present) SDL_RenderPresent(m_renderer);
     }

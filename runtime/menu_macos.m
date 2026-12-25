@@ -89,16 +89,16 @@ void menu_init(SDL_Window* win, const char* const* shell_names, int n_shells) {
         NSInteger at = NSApp.windowsMenu ? [bar indexOfItemWithSubmenu:NSApp.windowsMenu] : -1;
         if (at < 0) at = bar.numberOfItems;
 
-        NSMenu* stack[8]; int depth = -1;
+        NSMutableArray<NSMenu*>* stack = [NSMutableArray array];
         for (const MenuItem* it = g_menu_items; it->kind != MK_STOP; it++) {
-            if (it->kind == MK_END) { if (depth >= 0) depth--; continue; }
-            if (depth < 0 && it->kind != MK_SUB) continue;      /* only menus at the top */
-            if (it->kind == MK_SEP) { [stack[depth] addItem:[NSMenuItem separatorItem]]; continue; }
+            if (it->kind == MK_END) { if (stack.count) [stack removeLastObject]; continue; }
+            if (stack.count == 0 && it->kind != MK_SUB) continue;      /* only menus at the top */
+            if (it->kind == MK_SEP) { [stack.lastObject addItem:[NSMenuItem separatorItem]]; continue; }
             if (it->kind == MK_SHELLS) {
                 for (int i = 0; i < n_shells; i++) {
                     NSMenuItem* mi = [[NSMenuItem alloc] initWithTitle:ns(shell_names[i]) action:@selector(choose:) keyEquivalent:@""];
                     mi.target = g_target; mi.tag = MI_SHELLC0 + i;
-                    [stack[depth] addItem:mi];
+                    [stack.lastObject addItem:mi];
                 }
                 continue;
             }
@@ -108,9 +108,9 @@ void menu_init(SDL_Window* win, const char* const* shell_names, int n_shells) {
                 m.autoenablesItems = NO;                        /* greyed out only when the game says (menu_enable) */
                 NSMenuItem* holder = [[NSMenuItem alloc] initWithTitle:ns(plain) action:nil keyEquivalent:@""];
                 holder.submenu = m;
-                if (depth < 0) { [bar insertItem:holder atIndex:at++]; [g_menus addObject:m]; }
-                else [stack[depth] addItem:holder];
-                if (depth < 7) stack[++depth] = m;
+                if (stack.count == 0) { [bar insertItem:holder atIndex:at++]; [g_menus addObject:m]; }
+                else [stack.lastObject addItem:holder];
+                [stack addObject:m];
                 continue;
             }
             /* "Exit": macOS calls it Quit, and it already has one (Cmd+Q) */
@@ -120,7 +120,7 @@ void menu_init(SDL_Window* win, const char* const* shell_names, int n_shells) {
             if (it->key) mi.representedObject = ns(it->key);
             mi.state = menu_is_checked(it->id) ? NSControlStateValueOn : NSControlStateValueOff;
             mi.enabled = menu_is_enabled(it->id);
-            [stack[depth] addItem:mi];
+            [stack.lastObject addItem:mi];
         }
         for (NSMenu* m in g_menus) align_keys(m);
     }

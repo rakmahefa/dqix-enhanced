@@ -10,6 +10,7 @@
 #ifdef _WIN32
 #include <windows.h>
 #else
+#include <errno.h>
 #include <fcntl.h>
 #include <sched.h>
 #include <sys/mman.h>
@@ -53,6 +54,8 @@ typedef struct {
 
 static AirShared* g_air;
 static int g_me = -1, g_n;
+static int g_air_owner;
+static char g_air_name[160];
 void (*air_idle_hook)(void);
 
 /* frames taken from the rings with rx_tick <= now, not yet delivered */
@@ -64,6 +67,7 @@ static uint64_t g_pulled_seq;
 
 static uint64_t ld(volatile uint64_t* p) { return __atomic_load_n(p, __ATOMIC_ACQUIRE); }
 static void st(volatile uint64_t* p, uint64_t v) { __atomic_store_n(p, v, __ATOMIC_RELEASE); }
+static int air_gone(int k) { return __atomic_load_n(&g_air->con[k].gone, __ATOMIC_ACQUIRE) != 0; }
 
 static double now_ms(void) {
 #ifdef _WIN32
@@ -139,7 +143,7 @@ void air_status(char* buf, size_t n) {
     for (int k = 0; k < g_n && o < n; k++)
         o += (size_t)snprintf(buf + o, n - o, "%sP%d tick %llu in %llu/%llu%s", k ? ", " : "", k + 1,
                               (unsigned long long)ld(&g_air->con[k].tick), (unsigned long long)ld(&g_air->in[k].read),
-                              (unsigned long long)ld(&g_air->in[k].count), g_air->con[k].gone ? " gone" : "");
+                              (unsigned long long)ld(&g_air->in[k].count), air_gone(k) ? " gone" : "");
 }
 
 /* The radio was off up to this tick: frames that reached this console by then
@@ -174,13 +178,23 @@ static void waiting(double* last) {
 }
 
 /* this console is switched off: nobody waits for it any more */
-static void air_leave(void) { if (g_air && g_me >= 0) g_air->con[g_me].gone = 1; }
-void air_leave_now(void) { air_leave(); }
+static void air_mark_gone(void) {
+    if (g_air && g_me >= 0 && g_me < AIR_MAX) __atomic_store_n(&g_air->con[g_me].gone, 1u, __ATOMIC_RELEASE);
+}
+static void air_leave(void) {
+    air_mark_gone();
+#ifndef _WIN32
+#ifndef __ANDROID__
+    if (g_air_owner && g_air_name[0]) { shm_unlink(g_air_name); g_air_owner = 0; }
+#endif
+#endif
+}
+void air_leave_now(void) { air_mark_gone(); }
 /* how far all the consoles have got, together (a host sees whether anything moved) */
 uint64_t air_progress(void) {
     if (!g_air) return 0;
     uint64_t p = 0;
-    for (int k = 0; k < g_n; k++) p += ld(&g_air->con[k].tick) + ld(&g_air->in[k].count) * 1000003u + ld(&g_air->in[k].read) * 7919u + g_air->con[k].gone;
+    for (int k = 0; k < g_n; k++) p += ld(&g_air->con[k].tick) + ld(&g_air->in[k].count) * 1000003u + ld(&g_air->in[k].read) * 7919u + (uint64_t)air_gone(k);
     return p;
 }
 
@@ -188,10 +202,12 @@ int air_init(const char* name, int index, int count) {
     if (count < 1 || count > AIR_MAX || index < 0 || index >= count) return 0;
     size_t size = sizeof(AirShared);
     char nm[160];
+    g_air_owner = 0; g_air_name[0] = 0;
 #ifdef _WIN32
     snprintf(nm, sizeof nm, "Local\\dqix-air-%s", name);
     HANDLE h = CreateFileMappingA(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, (DWORD)size, nm);
     if (!h) { LOG_WARN("air: cannot create shared memory %s\n", nm); return 0; }
+    g_air_owner = GetLastError() != ERROR_ALREADY_EXISTS;
     g_air = (AirShared*)MapViewOfFile(h, FILE_MAP_ALL_ACCESS, 0, 0, size);
 #else
     snprintf(nm, sizeof nm, "/dqix-air-%s", name);
@@ -210,18 +226,24 @@ int air_init(const char* name, int index, int count) {
     LOG_WARN("air: no POSIX shm on Android (bionic below 26): the linked-console session needs it\n");
     return 0;
 #else
-    int fd = shm_open(nm, O_CREAT | O_RDWR, 0600);
+    int fd = shm_open(nm, O_CREAT | O_EXCL | O_RDWR, 0600);
+    if (fd >= 0) g_air_owner = 1;
+    else if (errno == EEXIST) fd = shm_open(nm, O_RDWR, 0600);
     if (fd < 0) { LOG_WARN("air: cannot open shared memory %s\n", nm); return 0; }
     /* macOS sizes a POSIX shared memory object only once: the second console's
      * ftruncate fails there, and finds it already the right size */
-    { struct stat sb; if (ftruncate(fd, (off_t)size) != 0 && (fstat(fd, &sb) != 0 || sb.st_size < (off_t)size)) { close(fd); return 0; } }
+    { struct stat sb; if (ftruncate(fd, (off_t)size) != 0 && (fstat(fd, &sb) != 0 || sb.st_size < (off_t)size)) {
+        close(fd); if (g_air_owner) shm_unlink(nm); return 0; } }
     void* p = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     close(fd);
-    g_air = p == MAP_FAILED ? NULL : (AirShared*)p;
+    if (p == MAP_FAILED) { if (g_air_owner) shm_unlink(nm); return 0; }
+    g_air = (AirShared*)p;
+    snprintf(g_air_name, sizeof g_air_name, "%s", nm);
 #endif
 #endif
     if (!g_air) return 0;
     if (g_air->magic != AIR_MAGIC) { g_air->count = (uint32_t)count; g_air->magic = AIR_MAGIC; }
+    if (g_air_name[0] == 0) snprintf(g_air_name, sizeof g_air_name, "%s", name);
     g_me = index; g_n = count;
     g_air->con[g_me].attached = 1;
 #ifdef _WIN32
@@ -237,7 +259,7 @@ int air_init(const char* name, int index, int count) {
 int air_active(void) { return g_air != NULL; }
 int air_index(void) { return g_me; }
 int air_count(void) { return g_n; }
-void air_set_gone(int index) { if (g_air && index >= 0 && index < g_n) g_air->con[index].gone = 1; }
+void air_set_gone(int index) { if (g_air && index >= 0 && index < g_n) __atomic_store_n(&g_air->con[index].gone, 1u, __ATOMIC_RELEASE); }
 
 void air_reach(uint64_t tick, int listening) {
     if (!g_air) return;
@@ -247,23 +269,24 @@ void air_reach(uint64_t tick, int listening) {
     for (int k = 0; k < g_n; k++) {
         if (k == g_me) continue;
         unsigned spins = 0; double last = 0;
-        if (g_air->con[k].gone || ld(&g_air->con[k].tick) >= need) continue;
+        if (air_gone(k) || ld(&g_air->con[k].tick) >= need) continue;
         wait_begin(W_TICK, k, need);
-        while (!g_air->con[k].gone && ld(&g_air->con[k].tick) < need) { relax(&spins); waiting(&last); }
+        while (!air_gone(k) && ld(&g_air->con[k].tick) < need) { relax(&spins); waiting(&last); }
         wait_end();
     }
 }
 
 void air_send(uint64_t rx_tick, int kind, int aid, uint32_t cmd_id, const uint8_t* data, int len) {
-    if (!g_air || len <= 0) return;
+    if (!g_air || len <= 0 || g_me < 0 || g_me >= g_n) return;
+    if (air_gone(g_me)) return;
     if (len > AIR_FRAME_MAX) len = AIR_FRAME_MAX;
-    uint64_t w = g_air->wr[g_me];
+    uint64_t w = ld(&g_air->wr[g_me]);
     /* ring full: wait until every receiver that is still around has taken the oldest */
     for (int k = 0; k < g_n; k++) {
         if (k == g_me) continue;
         unsigned spins = 0; double last = 0;
         wait_begin(W_RING, k, w);
-        while (!g_air->con[k].gone && w - ld(&g_air->rd[k][g_me]) >= RING) { relax(&spins); waiting(&last); }
+        while (!air_gone(k) && w - ld(&g_air->rd[k][g_me]) >= RING) { relax(&spins); waiting(&last); }
         wait_end();
     }
     AirFrame* f = &g_air->ring[g_me][w % RING];
@@ -355,7 +378,7 @@ void air_input_put(int k, uint64_t frame, uint32_t v) {
     while (c <= frame) {
         unsigned spins = 0; double last = 0;
         wait_begin(W_INRING, k, c);
-        while (c - ld(&in->read) >= INRING && !g_air->con[k].gone) { relax(&spins); waiting(&last); }
+        while (c - ld(&in->read) >= INRING && !air_gone(k)) { relax(&spins); waiting(&last); }
         wait_end();
         in->v[c % INRING] = c == frame ? v : 0;
         c++;
@@ -372,6 +395,7 @@ int air_input_peek(int k, uint64_t frame, uint32_t* v) {
     return 1;
 }
 uint32_t air_input_get(int k, uint64_t frame) {
+    if (!g_air || k < 0 || k >= g_n) return 0;
     AirInput* in = &g_air->in[k];
     unsigned spins = 0; double last = 0;
     wait_begin(W_INPUT, k, frame);

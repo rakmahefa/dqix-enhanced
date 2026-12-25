@@ -2,12 +2,15 @@ package com.rakmahefa.dqix;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.system.Os;
 import android.util.Log;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.security.MessageDigest;
+import java.util.Arrays;
 import org.libsdl.app.SDLActivity;
 
 /**
@@ -86,6 +89,15 @@ public class DQIXActivity extends SDLActivity {
      *  away, a read-only volume) is logged and skipped: the game runs,
      *  the menu's text is the one thing missing (text_hd.c says so in
      *  the run's own log). */
+    private static byte[] digest(File file) throws Exception {
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        byte[] buf = new byte[1 << 16];
+        try (InputStream in = new FileInputStream(file)) {
+            for (int n; (n = in.read(buf)) > 0; ) md.update(buf, 0, n);
+        }
+        return md.digest();
+    }
+
     private void copyFontsIntoWorkspace() {
         Intent intent = getIntent();
         String ws = intent != null ? intent.getStringExtra(EXTRA_WORKSPACE) : null;
@@ -94,20 +106,31 @@ public class DQIXActivity extends SDLActivity {
         File root = (ws != null && !ws.isEmpty()) ? new File(ws) : getExternalFilesDir(null);
         if (root == null) return;
         File dir = new File(root, "fonts");
+        byte[] buf = new byte[1 << 16];
         try {
             String[] names = getAssets().list("fonts");
             if (names == null || names.length == 0) return;    // an APK without the fonts asset (make android-fonts)
             if (!dir.isDirectory() && !dir.mkdirs()) return;
-            byte[] buf = new byte[1 << 16];
             for (String name : names) {
+                if (name.indexOf('/') >= 0 || name.indexOf('\\') >= 0 || name.equals(".") || name.equals(".."))
+                    continue;
                 File out = new File(dir, name);
-                ByteArrayOutputStream data = new ByteArrayOutputStream();
-                try (InputStream in = getAssets().open("fonts/" + name)) {
-                    for (int n; (n = in.read(buf)) > 0; ) data.write(buf, 0, n);
-                }
-                if (out.isFile() && out.length() == data.size()) continue;
-                try (OutputStream os = new FileOutputStream(out)) {
-                    data.writeTo(os);
+                File tmp = File.createTempFile("font-", ".tmp", dir);
+                try {
+                    MessageDigest md = MessageDigest.getInstance("SHA-256");
+                    try (InputStream in = getAssets().open("fonts/" + name);
+                         OutputStream os = new FileOutputStream(tmp)) {
+                        for (int n; (n = in.read(buf)) > 0; ) {
+                            os.write(buf, 0, n);
+                            md.update(buf, 0, n);
+                        }
+                    }
+                    if (out.isFile() && Arrays.equals(md.digest(), digest(out))) continue;
+                    Os.rename(tmp.getAbsolutePath(), out.getAbsolutePath());
+                } catch (Exception e) {
+                    Log.w("dqix", "fonts: " + name + " could not be copied: " + e);
+                } finally {
+                    if (tmp.exists()) tmp.delete();
                 }
             }
             Log.i("dqix", "fonts: the HD text fonts are in " + dir);

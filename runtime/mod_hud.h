@@ -14,6 +14,8 @@ void mod_hud_scan(ModHud* h);                                  /* mod_cheats.c *
 /* mod_cheatcore.h: what a Battle button does (a one-time cheat runs, a switch toggles). 0 = not done (no such cheat, locked in a session...). */
 int mod_hud_press(const char* id);
 int mod_hud_is_on(const char* id);                             /* 1 on, 0 off, -1 no such cheat */
+/* Keyboard / controller navigation (frontend_sdl.c): 0 up, 1 down, 2 left, 3 right, 4 activate, 5 back */
+void mod_hud_nav(int code);
 const char* mod_hud_enemy_name(int species);          /* "Metal slime" (monsters.tsv: the species whose field values, +8 / +0xA of its record, are these), or NULL */
 
 /* frontend_sdl.c, once per frame. lay: ox, oy, sc, then top[0..3], topx[0..1], side, which (the picture's layout, GlPresent); mx, my: the mouse in window

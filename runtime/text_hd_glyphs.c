@@ -416,6 +416,7 @@ static const uint8_t* cell_for(int font, int index) {
     return cell_cache[c];
 }
 void txg_forget_cells(void) { for (int i = 0; i < 512; i++) { free(cell_cache[i]); cell_cache[i] = NULL; } }
+void txg_forget_fonts(void) { memset(g_met, 0, sizeof g_met); }
 
 static uint8_t texv8(uint32_t a) { uint8_t* p = g_tex_slot[(a >> 17) & 3]; return p ? p[a & 0x1FFFF] : 0; }
 static const TxTag* tex_tag(uint32_t a, int hi) {

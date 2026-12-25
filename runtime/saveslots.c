@@ -4,6 +4,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#ifdef _WIN32
+#include <windows.h>
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
 
 static char g_base[1024];                 /* slot 1 */
 static char g_ini[1100];
@@ -21,12 +27,25 @@ void slot_path(int n, char* out, size_t size) {
 }
 
 static void ini_save(void) {
-    FILE* f = fopen(g_ini, "w");
+    char tmp[1120]; snprintf(tmp, sizeof tmp, "%s.tmp", g_ini);
+    FILE* f = fopen(tmp, "w");
     if (!f) return;
-    fprintf(f, "# Save slots (Game > Save file > Save slots). The game writes this file.\n");
-    fprintf(f, "active = %d\n", g_active);
-    for (int i = 1; i <= SLOTS_MAX; i++) if (g_names[i][0]) fprintf(f, "name%d = %s\n", i, g_names[i]);
-    fclose(f);
+    int ok = fprintf(f, "# Save slots (Game > Save file > Save slots). The game writes this file.\n") >= 0;
+    if (ok) ok = fprintf(f, "active = %d\n", g_active) >= 0;
+    for (int i = 1; i <= SLOTS_MAX && ok; i++) if (g_names[i][0]) ok = fprintf(f, "name%d = %s\n", i, g_names[i]) >= 0;
+    if (ok && fflush(f) != 0) ok = 0;
+#ifdef _WIN32
+    if (ok && _commit(_fileno(f)) != 0) ok = 0;
+#else
+    if (ok && fsync(fileno(f)) != 0) ok = 0;
+#endif
+    if (fclose(f) != 0) ok = 0;
+    if (!ok) { remove(tmp); return; }
+#ifdef _WIN32
+    if (!MoveFileExA(tmp, g_ini, MOVEFILE_REPLACE_EXISTING)) remove(tmp);
+#else
+    if (rename(tmp, g_ini) != 0) remove(tmp);
+#endif
 }
 
 void slots_init(const char* base) {
@@ -60,7 +79,7 @@ void slots_init(const char* base) {
 
 const char* slots_boot_path(void) { return g_boot; }
 int slots_active(void) { return g_active; }
-void slots_set_active(int n) { if (n >= 1 && n <= SLOTS_MAX) { g_active = n; ini_save(); } }
+void slots_set_active(int n) { if (n >= 1 && n <= SLOTS_MAX) { g_active = n; slot_path(g_active, g_boot, sizeof g_boot); ini_save(); } }
 const char* slot_name(int n) { return n >= 1 && n <= SLOTS_MAX ? g_names[n] : ""; }
 void slot_set_name(int n, const char* name) {
     if (n < 1 || n > SLOTS_MAX) return;

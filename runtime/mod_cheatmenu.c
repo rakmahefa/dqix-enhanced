@@ -444,10 +444,10 @@ static void list_chosen(const ModUi* ui, int at) {
         choose_row(at); return;
     case S_CHOICE:
         g_screen = S_PAGE;
-        if (at < 0) return;
         if (at == 0) {
             for (int k = 0; k < g_choice.nm; k++) { int m = g_choice.members[k]; if (ent_on(&g_e[m])) change(m, 0, S_PAGE); }
-        } else if (at - 1 < g_choice.nm) change(g_choice.members[at - 1], 1, S_PAGE);
+        } else if (at > 0 && at - 1 < g_choice.nm) change(g_choice.members[at - 1], 1, S_PAGE);
+        free(g_choice.members); g_choice.members = NULL; g_choice.nm = 0;
         return;
     default: g_screen = S_NONE; return;
     }
@@ -489,7 +489,12 @@ void mod_ui_tick(const ModUi* ui) {
         ready();
         g_note[0] = 0; g_query[0] = 0; g_sel_top = 0; g_sel_page = 0; g_mode = want;
         if (!g_loaded) info("Cheats", "The list of cheats and codes is missing: it's made when the game is built from your ROM "
-                            "(BUILD.bat). The game's own cheats are in the Cheats menu as before.", S_NONE);
+#ifdef _WIN32
+                            "(BUILD.bat)."
+#else
+                            "(BUILD.sh)."
+#endif
+                            " The game's own cheats are in the Cheats menu as before.", S_NONE);
         else {
             EnterCriticalSection(&g_cs); load_state(); LeaveCriticalSection(&g_cs);
             if (want == 1) open_battle();
@@ -622,9 +627,13 @@ static void* agent(void* unused) {
             was = fol; last = g; g_nmir = 0; g_mir_seq = 0;
             uint16_t all[1] = { (uint16_t)(4 << 12) }; post_words(all, 1);
             if (fol) {
-                if (!g_hon) g_hon = (uint8_t*)calloc((size_t)(g_ne ? g_ne : 1), 1);
-                if (g_hon) { memset(g_hon, 0, (size_t)g_ne); g_fol = 1; }
-            } else { g_fol = 0; if (g_hon) memset(g_hon, 0, (size_t)g_ne); resend_all(); }
+                if (!host_on_ptr()) {
+                    uint8_t* hon = (uint8_t*)calloc((size_t)(g_ne ? g_ne : 1), 1);
+                    if (hon) set_host_on_ptr(hon);
+                }
+                uint8_t* hon = host_on_ptr();
+                if (hon) { memset(hon, 0, (size_t)g_ne); set_host_follows(1); }
+            } else { set_host_follows(0); { uint8_t* hon = host_on_ptr(); if (hon) memset(hon, 0, (size_t)g_ne); } resend_all(); }
         } else if (g != last) { last = g; g_nmir = 0; g_mir_seq = 0; resend_all(); }
         if (fol) follow_sync();
         if (test_in >= 0 && (test_in -= 200) < 0) test_run();

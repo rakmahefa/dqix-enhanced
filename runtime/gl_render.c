@@ -994,7 +994,8 @@ static void pack_scan(const char* dir, int depth) {             /* every folder 
         if (fd.name[0] == '.') continue;
         if (fd.attrib & _A_SUBDIR) {
             if (depth == 0 && !strcmp(fd.name, "dump")) continue;
-            char sub[1024]; snprintf(sub, sizeof sub, "%s/%s", dir, fd.name); pack_scan(sub, depth + 1);
+            char sub[1024]; int n = snprintf(sub, sizeof sub, "%s/%s", dir, fd.name);
+            if (n > 0 && (size_t)n < sizeof sub) pack_scan(sub, depth + 1);
         } else pack_add_file(dir, fd.name);
     } while (_findnext(h, &fd) == 0);
     _findclose(h);
@@ -1004,7 +1005,8 @@ static void pack_scan(const char* dir, int depth) {             /* every folder 
     struct dirent* e;
     while ((e = readdir(d))) {
         if (e->d_name[0] == '.') continue;
-        char sub[1024]; snprintf(sub, sizeof sub, "%s/%s", dir, e->d_name);
+        char sub[1024]; int n = snprintf(sub, sizeof sub, "%s/%s", dir, e->d_name);
+        if (n < 0 || (size_t)n >= sizeof sub) continue;
         struct stat st;
         if (stat(sub, &st) == 0 && S_ISDIR(st.st_mode)) { if (!(depth == 0 && !strcmp(e->d_name, "dump"))) pack_scan(sub, depth + 1); }
         else pack_add_file(dir, e->d_name);
@@ -1052,15 +1054,24 @@ static GLuint pack_texture(uint64_t key) {
     return t->tex;
 }
 
+static int dumped_mark(uint64_t key) {
+    if (g_dumped_n == g_dumped_cap) {
+        int cap = g_dumped_cap ? g_dumped_cap * 2 : 1024;
+        uint64_t* grown = realloc(g_dumped, sizeof *g_dumped * (size_t)cap);
+        if (!grown) return 0;
+        g_dumped = grown; g_dumped_cap = cap;
+    }
+    g_dumped[g_dumped_n++] = key;
+    return 1;
+}
 static void dump_texture(uint64_t key, const uint8_t* rgba, int w, int h) {
     for (int i = 0; i < g_dumped_n; i++) if (g_dumped[i] == key) return;   /* (few thousand at most) */
-    if (g_dumped_n == g_dumped_cap) { g_dumped_cap = g_dumped_cap ? g_dumped_cap * 2 : 1024; g_dumped = realloc(g_dumped, sizeof *g_dumped * (size_t)g_dumped_cap); }
-    g_dumped[g_dumped_n++] = key;
     char path[64]; snprintf(path, sizeof path, PACK_DIR "/dump/%016llx.png", (unsigned long long)key);
     FILE* f = fopen(path, "rb");
-    if (f) { fclose(f); return; }                              /* dumped in an earlier run */
+    if (f) { fclose(f); dumped_mark(key); return; }            /* dumped in an earlier run */
     mkdir_one(PACK_DIR); mkdir_one(PACK_DIR "/dump");
-    stbi_write_png(path, w, h, 4, rgba, w * 4);
+    if (!stbi_write_png(path, w, h, 4, rgba, w * 4)) return;
+    dumped_mark(key);
 }
 
 static void texcache_redo(void) { for (int i = 0; i < TEXCACHE; i++) g_texcache[i].w = 0; }   /* every texture decodes again */
@@ -1652,7 +1663,7 @@ static void upload_rgb(GLuint tex, const uint32_t* src) {
 /* HD text: the letters seen this frame (their atlas cells drawn when first
  * needed), the picture without them, and which are over each pixel. */
 void gl_set_hd_text(int on) { g_hd_text = on != 0; g_tx_active = g_hd_text; }
-void gl_hd_fonts(const char* dir) { txg_load_fonts(dir); txg_forget_cells(); memset(g_atlas_made, 0, sizeof g_atlas_made); }
+void gl_hd_fonts(const char* dir) { txg_load_fonts(dir); txg_forget_fonts(); txg_forget_cells(); texcache_redo(); memset(g_atlas_made, 0, sizeof g_atlas_made); }
 static int hd_upload(int eng) {
     int n = g_tx_n[eng];
     { static int lg = -1; if (lg < 0) lg = getenv("DQIX_TXLOG") != NULL;
@@ -1907,7 +1918,7 @@ void gl_compose(int a_on_top, int lcd_on) {
     p_glDisable(GL_DEPTH_TEST); p_glDisable(GL_BLEND);
     p_glClearColor(0, 0, 0, 1); p_glClear(GL_COLOR_BUFFER_BIT);
     g_wide_shown = -1;
-    if (!lcd_on) { g_ui_bg2d = 0; g_ui_area = 0; p_glBindFramebuffer(GL_FRAMEBUFFER, 0); return; }   /* (screens off: no menu screen either) */
+    if (!lcd_on) { g_ui_bg2d = 0; g_ui_area = 0; g_ui_shift_now = 0; g_ui_split = 0; memset(g_move, 0, sizeof g_move); p_glBindFramebuffer(GL_FRAMEBUFFER, 0); return; }   /* (screens off: no menu screen either) */
     float W = (float)(256 + 2 * g_wside);
     p_glUseProgram(prog_comp);
     p_glUniform1i(p_glGetUniformLocation(prog_comp, "u_col"), 0);
@@ -1921,7 +1932,7 @@ void gl_compose(int a_on_top, int lcd_on) {
     p_glUniform1i(p_glGetUniformLocation(prog_comp, "u_bars"), g_gl_bars);
     {   /* dynamic widescreen: which of the 3D screen's 2D windows move right */
         int sh = has3d && g_wside > 0 ? ui_classify() : 0;
-        if (!(has3d && g_wside > 0)) { g_ui_bg2d = 0; g_ui_area = 0; g_ui_all3d = 0; g_ui_flat2d = 0; memset(g_move, 0, sizeof g_move); }
+        if (!(has3d && g_wside > 0)) { g_ui_bg2d = 0; g_ui_area = 0; g_ui_all3d = 0; g_ui_flat2d = 0; g_ui_shift_now = 0; g_ui_split = 0; memset(g_move, 0, sizeof g_move); }
         p_glUniform1i(p_glGetUniformLocation(prog_comp, "u_shift"), sh);
         p_glUniform1i(p_glGetUniformLocation(prog_comp, "u_move"), 8);
         p_glActiveTexture(GL_TEXTURE8); p_glBindTexture(GL_TEXTURE_2D, tex_move);
@@ -2032,9 +2043,10 @@ void gl_set_piece_mask(const uint8_t* m) {                        /* 256x192, on
         p_glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, 256, 192, 0, GL_RED, GL_UNSIGNED_BYTE, NULL);
     }
     p_glBindTexture(GL_TEXTURE_2D, piece_mask_tex);
+    GLint align = 4; p_glGetIntegerv(GL_UNPACK_ALIGNMENT, &align);
     p_glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     p_glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 256, 192, GL_RED, GL_UNSIGNED_BYTE, m);
-    p_glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    p_glPixelStorei(GL_UNPACK_ALIGNMENT, align);
 }
 static void draw_pieces(const GlPresent* v, GLuint src) {
     float W = (float)(256 + 2 * g_wside);

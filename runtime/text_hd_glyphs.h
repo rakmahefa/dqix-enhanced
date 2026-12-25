@@ -51,4 +51,5 @@ int txg_render(int font, int index, uint8_t* cell);
  * resolution, into out ((w*TXG_S) x (h*TXG_S) RGBA). 0 if it has no letters. */
 int txg_texture_hd(uint32_t ti, uint32_t pl, const uint8_t* rgba, int w, int h, uint8_t* out);
 void txg_forget_cells(void);
+void txg_forget_fonts(void);           /* forget the metrics worked out from the fonts */
 int txg_texture_label(uint32_t ti, uint32_t pl, const uint8_t* rgba, int w, int h, int label, int bx, int by, uint8_t* out);
