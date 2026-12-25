@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdarg.h>
+#include <stdatomic.h>
 #include "nds.h"
 #include "air.h"
 #include "session.h"
@@ -1066,7 +1067,7 @@ static _Atomic int g_kick_req = -1;
 static void peer_lost(int i);
 void session_kick(int k) { if (g_host && k > 0 && k < SESSION_MAX) astore(g_kick_req, k); }
 static void kick_now(void) {
-    int k = __atomic_exchange_n(&g_kick_req, -1, __ATOMIC_ACQ_REL);
+    int k = atomic_exchange_explicit(&g_kick_req, -1, memory_order_acq_rel);
     if (k < 0) return;
     for (int i = 1; i < SESSION_MAX; i++) {
         if (g_peer[i].s == BADSOCK || g_peer[i].index != k) continue;
@@ -1260,7 +1261,7 @@ static void* net_thread(void* u)
             host_send_lobby();
         }
         if (g_host && aload(g_state) == 2) {
-            int req = __atomic_exchange_n(&g_start_req, 0, __ATOMIC_ACQ_REL);
+            int req = atomic_exchange_explicit(&g_start_req, 0, memory_order_acq_rel);
             if (req || (g_auto_players && aload(g_n) >= g_auto_players)) host_start();
         }
         if (aload(g_running)) { send_mine(); check_hashes(); check_children(); watch(); keep_alive(); }
