@@ -223,7 +223,7 @@ Development happens directly on `main` or on feature branches cut from it. There
 
 Quality is enforced by the repository:
 
-- `make test` runs the recompiler semantics, packaging and policy tests, options model, and ownership map.
+- `make test` runs the recompiler semantics, packaging and policy tests, options model, ownership map, and the ICM contract/link check (`tools/check_context.py`).
 - `make golden` / `make golden-check` verify Classic mode pixel identity.
 - `make release` builds the deterministic launcher and payload archives.
 

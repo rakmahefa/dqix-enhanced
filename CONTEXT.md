@@ -32,5 +32,6 @@ All stages run from the repository root. Outputs go to `build/` and `game/` (git
 - `python3 tools/options_model.py` — options declaration and generated table are valid and in sync.
 - `python3 tools/ownership.py` — every tracked path has one ownership rule.
 - `python3 tests/semantics/run.py 2000` — recompiler vs native semantics.
+- `python3 tools/check_context.py` — entry file, contract sections and relative links.
 - `python3 -m unittest discover -s tests/packaging -v` — packaging, release and policy contracts.
-- `make test` runs all four; a failure stops the change there.
+- `make test` runs all of these; a failure stops the change there.

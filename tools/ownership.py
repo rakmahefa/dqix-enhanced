@@ -132,6 +132,7 @@ RULES: list[tuple[str, str, str]] = [
     ("tools/map_index.py", "fork", "map index generator (M4)"),
     ("tools/options_model.py", "fork", "options model check and generator (M3)"),
     ("tools/ownership.py", "fork", "ownership map check and generator (M5)"),
+    ("tools/check_context.py", "fork", "ICM walk-test check: entry under 60 lines, contract sections present, relative links resolve"),
 
     # ICM layer: entry catalog, contracts and per-folder context
     ("AGENTS.md", "fork", "ICM entry catalog: where things live and which contract to read for a task"),
@@ -145,7 +146,7 @@ RULES: list[tuple[str, str, str]] = [
     ("android/CONTEXT.md", "fork", "ICM contract for android/: APK and arm64 payload inputs, outputs and checks"),
 
     # base-project files edited on purpose: the allowed conflict set
-    ("Makefile", "shared", "root targets; this fork adds test/options/map/golden/release, M7: android-sdl2 (SDL2 for arm64) and android (the payload as the shared library the SDL2 activity calls), and M8: android-source (the source asset the APK carries)"),
+    ("Makefile", "shared", "root targets; this fork adds test/options/map/golden/release, M7: android-sdl2 (SDL2 for arm64) and android (the payload as the shared library the SDL2 activity calls), and M8: android-source (the source asset the APK carries); the test target also runs tools/check_context.py"),
     ("README.md", "shared", "player documentation; this fork adds options and download notes"),
     (".gitignore", "shared", "this fork ignores the golden corpus and build output, and M8: the APK's source asset (make android-source's output, never tracked)"),
     ("tools/launcher/package.py", "shared", "release archive; this fork makes it deterministic"),

@@ -278,6 +278,7 @@ android-fonts:
 test:
 	$(PYTHON) "$(ROOT)/tools/options_model.py"
 	$(PYTHON) "$(ROOT)/tools/ownership.py"
+	$(PYTHON) "$(ROOT)/tools/check_context.py"
 	$(PYTHON) "$(ROOT)/tests/semantics/run.py" 2000
 	$(PYTHON) -m unittest discover -s "$(ROOT)/tests/packaging" -v
 

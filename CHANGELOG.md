@@ -11,6 +11,9 @@ Notable changes in this fork. The full history is in git.
   build and validation pipeline, and a `CONTEXT.md` contract in `docs/`,
   `recomp/`, `runtime/`, `tools/`, `tests/` and `android/`. Every new path
   has its rule in `tools/ownership.py`; `docs/OWNERSHIP.md` was regenerated.
+- **ICM walk-test check**: `tools/check_context.py` verifies the entry file
+  stays under 60 lines, every `CONTEXT.md` carries Inputs/Process/Outputs/
+  Check, and relative links resolve; `make test` and the CI `checks` job run it.
 - **`README.md` development section** now routes through `AGENTS.md`,
   `CONTEXT.md` and `docs/CONTEXT.md` instead of repeating the document list.
 

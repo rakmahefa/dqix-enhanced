@@ -33,5 +33,6 @@ Do NOT load: `tools/relay/*` or `tools/research/*` when editing the launcher.
 ## Check
 
 - `python3 -m unittest discover -s tests/packaging -v` — release, artifact, launcher, packaging and policy contracts.
+- `python3 tools/check_context.py` — ICM walk test: entry size, contract sections, relative links.
 - `python3 tools/options_model.py` and `python3 tools/ownership.py` — model and ownership checks.
 - `python3 -m compileall -q tools` — tools syntax.
