@@ -489,7 +489,7 @@ void mod_ui_tick(const ModUi* ui) {
         ready();
         g_note[0] = 0; g_query[0] = 0; g_sel_top = 0; g_sel_page = 0; g_mode = want;
         if (!g_loaded) info("Cheats", "The list of cheats and codes is missing: it's made when the game is built from your ROM "
-                            "(BUILD.bat, or Help > Check for updates). The game's own cheats are in the Cheats menu as before.", S_NONE);
+                            "(BUILD.bat). The game's own cheats are in the Cheats menu as before.", S_NONE);
         else {
             EnterCriticalSection(&g_cs); load_state(); LeaveCriticalSection(&g_cs);
             if (want == 1) open_battle();

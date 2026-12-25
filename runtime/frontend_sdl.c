@@ -61,13 +61,13 @@
 #include "battle_log.h"
 #include "cheats.h"
 #define DISCORD_INVITE "https://discord.gg/CczgRv36NK"                   /* the players' Discord server (Help > Join the Discord) */
+#define REPORT_REPO "rakmahefa/dqix-enhanced"                             /* bug reports open issues in this fork's repository */
 #include "android_log.h"                                      /* device_log_exit (a no-op off Android): the fatal start's own log end */
 #include "text_hd.h"
 #include "menu.h"
 #include "version.h"
 #include "session.h"
 #include "air.h"
-#include "update.h"
 #include "text.h"
 #include "controls.h"
 #ifdef _WIN32
@@ -732,7 +732,6 @@ static const struct { const char* key; const char* dns; } WFC[] = {
 static char g_wfc_server[64] = "builtin";       /* a key above or a DNS address */
 static char g_player_name[32] = "";              /* sessions: what friends see */
 static int g_session_port = SESSION_PORT;
-static int g_update_auto = 1;                    /* look for a new stable version at start */
 static int g_battle_overlay = 0;                 /* Cheats > Battle overlay: life bars, status icons and the Effects button on the 3D picture in a battle (mod_hud.c) */
 int mod_overlay_on(void) { return g_battle_overlay; }
 /* the game's language as the columns of game/cheats/monsters-lang.tsv: 0 en, 1 de, 2 fr, 3 es, 4 it (g_fw_language: 1 en, 2 fr, 3 de, 4 it, 5 es) */
@@ -789,7 +788,6 @@ static int g_confirm_quit = 1;                   /* Esc / closing the window ask
 static void research_start(void);
 static void research_ask(void);
 static void research_frame(void);
-static char g_update_skip[32];                   /* ...but not this one (the player said so) */
 static int g_net_want = 1;                     /* the menu's "connect" check: on for a new install (settings.ini keeps each player's choice) */
 static const char* wfc_dns(void) {
     for (unsigned i = 0; i < sizeof WFC / sizeof WFC[0]; i++) if (!strcmp(g_wfc_server, WFC[i].key)) return WFC[i].dns;
@@ -844,7 +842,6 @@ static void settings_load(void) {
             continue;
         }
         if (!strcmp(key, "settings_version")) { from_v351 = 1; snprintf(from_ver, sizeof from_ver, "%s", val); continue; }
-        if (!strcmp(key, "update_check")) { g_update_auto = atoi(val) != 0; continue; }
         if (!strcmp(key, "battle_overlay")) { g_battle_overlay = atoi(val) != 0; continue; }
         if (!strcmp(key, "player_count")) { g_count_me = atoi(val) != 0; continue; }
         if (!strcmp(key, "research_mode")) { g_research = atoi(val) != 0; continue; }
@@ -854,7 +851,6 @@ static void settings_load(void) {
         if (!strcmp(key, "player_count_number")) { snprintf(g_count_id, sizeof g_count_id, "%s", val); continue; }
         if (!strcmp(key, "confirm_quit")) { g_confirm_quit = atoi(val) != 0; continue; }
         if (!strcmp(key, "fast_forward")) { g_ff_hold = !strcmp(val, "hold"); continue; }
-        if (!strcmp(key, "update_skip")) { snprintf(g_update_skip, sizeof g_update_skip, "%s", val); continue; }
         if (!strcmp(key, "session_port")) { int v = atoi(val); if (v > 0 && v < 65536) g_session_port = v; continue; }
         if (!strcmp(key, "session_consoles")) { if (!strcmp(val, "processes")) { static char e[] = "DQIX_PROCESSES=1"; putenv(e); } continue; }
         if (!strcmp(key, "mode")) g_classic = strcmp(val, "enhanced") != 0;
@@ -1087,8 +1083,6 @@ static void settings_save(void) {
     fprintf(f, "wfc_server = %s\n", g_wfc_server);
     fprintf(f, "# playing with friends far away: your name, and the port friends connect to when you host\n");
     fprintf(f, "player_name = %s\n", g_player_name);
-    fprintf(f, "# updates: look for a new stable version when the game starts (Help menu); a version not to offer again\n");
-    fprintf(f, "update_check = %d\n", g_update_auto);
     fprintf(f, "# Cheats menu: the battle overlay (life bars under the enemies, their status icons, an Effects button): 0 or 1\n");
     fprintf(f, "battle_overlay = %d\n", g_battle_overlay);
     fprintf(f, "# the daily player count (anonymous: the version, the system, the game's region; README, The player count): 0 = off\n");
@@ -1100,7 +1094,6 @@ static void settings_save(void) {
     fprintf(f, "confirm_quit = %d\n", g_confirm_quit);
     fprintf(f, "# Tab (fast forward): toggle (press once on, once off) or hold\n");
     fprintf(f, "fast_forward = %s\n", g_ff_hold ? "hold" : "toggle");
-    fprintf(f, "update_skip = %s\n", g_update_skip[0] ? g_update_skip : "-");
     fprintf(f, "session_port = %d\n", g_session_port);
     fprintf(f, "# how your friends' DSes run on this PC: thread (one thread, the usual) or processes (if thread misbehaves)\n");
     fprintf(f, "session_consoles = %s\n", getenv("DQIX_PROCESSES") ? "processes" : "thread");
@@ -1412,7 +1405,6 @@ void frontend_init(int argc, char** argv) {
             for (int i = 0; i < N_SHELLS; i++) keep[i] = names[i];
             ingame_menu_set_shells(keep, N_SHELLS);
             ingame_menu_set_values(menu_value_get, menu_value_adjust); }
-        if (g_update_auto && !session_requested() && update_project_dir()) update_check_async();
         player_count_start();
         update_actual();
         menu_sync();
@@ -2655,7 +2647,6 @@ static void present(void) {
 }
 
 /* ---------------------------------------------------------------- settings changes (keys and menu) */
-static void update_offer(const UpdateInfo* u);
 static double g_last_fps;
 static void update_title(double fps);
 /* a short message in the title bar for two seconds ("Volume 70%") */
@@ -2667,7 +2658,6 @@ static void notice(const char* fmt, ...) {
 static int g_lobby_dlg;                                         /* the lobby's in-game window is the one open (lobby_ingame) */
 static void update_title(double fps) {
     if (fps > 0) g_last_fps = fps;
-    { UpdateInfo u; if (update_poll(&u)) update_offer(&u); }
     session_window_close();                                     /* the lobby is over */
     if (g_lobby_dlg && session_running()) { g_lobby_dlg = 0; if (ingame_dialog_is_on()) ingame_dialog_cancel(); (void)ingame_dialog_result(NULL); }   /* (its in-game window too) */
     char title[400], ses[300] = "";
@@ -2704,7 +2694,6 @@ static void menu_sync(void) {
     int stacked = !g_side_by_side && !g_single && !((g_corner || g_wide || g_two) && g_gl);
     int wide = g_wide && g_gl && !g_side_by_side;
     menu_check(MI_PAUSE, g_paused);
-    menu_check(MI_UPDATE_AUTO, g_update_auto);
     menu_check(MI_AR_OVERLAY, g_battle_overlay);
     menu_check(MI_COUNT_ME, g_count_me);
     menu_check(MI_RESEARCH, g_research);
@@ -3269,7 +3258,6 @@ static void session_action(int id) {
     }
 }
 
-/* ---------------------------------------------------------------- updates (update.c) */
 /* ---------------------------------------------------------------- sending a bug report (GitHub)
  * Nothing is uploaded by the game: it packs the report into one .zip, opens a
  * new GitHub issue in the browser with the details filled in, and opens the
@@ -3343,7 +3331,7 @@ static void file_url(char* out, size_t n, const char* path) {
 static void open_folder(const char* path) {
 #ifdef _WIN32
     char full[MAX_PATH]; if (!GetFullPathNameA(path, sizeof full, full, NULL)) return;
-    ShellExecuteA(NULL, "open", full, NULL, NULL, SW_SHOWNORMAL);   /* (not explorer.exe started by hand: see update.c) */
+    ShellExecuteA(NULL, "open", full, NULL, NULL, SW_SHOWNORMAL);   /* (ShellExecuteA opens the default handler) */
 #else
     char url[2200]; file_url(url, sizeof url, path); SDL_OpenURL(url);
 #endif
@@ -3419,13 +3407,13 @@ static void report_send(const char* dir, const char* description) {
              description && description[0] ? description : "(please describe what you did and what went wrong)",
              zname, with_saves ? "" : " (without the save file)", copied ? "" : " (in the folder that opened)");
     static char url[16000];
-    snprintf(url, sizeof url, "https://github.com/" UPDATE_REPO "/issues/new?labels=bug&title=");
+    snprintf(url, sizeof url, "https://github.com/" REPORT_REPO "/issues/new?labels=bug&title=");
     url_add(url, sizeof url, title);
     strncat(url, "&body=", sizeof url - strlen(url) - 1);
     url_add(url, sizeof url, body);
     if (!copied) show_in_folder(zip);
     if (SDL_OpenURL(url) != 0) {
-        char m[600]; snprintf(m, sizeof m, "The browser didn't open. Go to https://github.com/%s/issues/new and attach %s.", UPDATE_REPO, zip);
+        char m[600]; snprintf(m, sizeof m, "The browser didn't open. Go to https://github.com/%s/issues/new and attach %s.", REPORT_REPO, zip);
         info_box(SDL_MESSAGEBOX_INFORMATION, "Send the bug report", m, g_win);
     }
     /* the two steps left, until the player says it's done */
@@ -4066,91 +4054,10 @@ static void save_rollback(void) {
     }
 }
 
-static void update_go(const char* branch, const char* version) {
-    if (session_requested()) { info_box(SDL_MESSAGEBOX_INFORMATION, "Update", "Leave the session first (Wireless menu), then update.", g_win); return; }
-    if (!update_project_dir()) {
-        info_box(SDL_MESSAGEBOX_INFORMATION, "Update", "This copy of the game wasn't made with BUILD.bat, so it can't update itself. "
-                 "Download the new version from https://github.com/" UPDATE_REPO " instead.", g_win);
-        return;
-    }
-    char text[700];
-    snprintf(text, sizeof text, "Update to %s?\n\nThe game closes, downloads %s, builds it from your ROM again (a few minutes; "
-             "a window shows how far it is) and starts again. Your saves, settings and extras are kept, and the current "
-             "version is kept in the update folder in case you want to go back (update\\rollback.bat).", version, version);
-    { const char* b[2] = { "Update", "Cancel" }; if (choose("Update", text, b, 2, 0, 1) != 0) return; }
-    backup_flush();
-    settings_save();
-    if (g_win) SDL_SetWindowTitle(g_win, "Dragon Quest IX - downloading the update...");
-    char err[200] = "";
-    if (update_install(branch, version, err, sizeof err)) exit(0);
-    char m[400]; snprintf(m, sizeof m, "The update couldn't be downloaded: %s.", err);
-    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Update", m, g_win);
-}
-
-/* the players' Discord: news of every version, help (Help > Join the Discord, the update dialogs) */
-#define UPDATE_DISCORD_LINE "\n\nJoin the players' Discord to see what's new, get help or ask questions."
+/* the players' Discord: questions, help and news (Help > Join the Discord) */
 static void open_discord(void) {
     if (SDL_OpenURL(DISCORD_INVITE) != 0)
         info_box(SDL_MESSAGEBOX_INFORMATION, "Join the Discord", "The browser didn't open. The invite: " DISCORD_INVITE, g_win);
-}
-
-/* at start: a newer stable version */
-static void update_offer(const UpdateInfo* u) {
-    if (!u->ok || !update_newer(u->stable, DQIX_VERSION) || !strcmp(u->stable, g_update_skip) || session_requested()) return;
-    /* the nightly too, when it's newer still: an optional second choice */
-    int nightly = u->nightly[0] && strcmp(u->nightly, u->stable) && update_newer(u->nightly, u->stable);
-    char text[700];
-    snprintf(text, sizeof text, "Dragon Quest IX %s is available (you have %s).\n\nUpdate now?%s%s", u->stable, DQIX_VERSION,
-             nightly ? "\n\nOr try the nightly version, with the newest work but less testing." : "", UPDATE_DISCORD_LINE);
-    char upd[64], ngt[64];
-    snprintf(upd, sizeof upd, "Update to %s", u->stable);
-    snprintf(ngt, sizeof ngt, "Install nightly %s", u->nightly);
-    const char* b[5]; int id[5], nb = 0;
-    id[nb] = 1; b[nb++] = upd;
-    if (nightly) { id[nb] = 2; b[nb++] = ngt; }
-    id[nb] = 4; b[nb++] = "Join the Discord";
-    id[nb] = 3; b[nb++] = "Skip this version";
-    id[nb] = 0; b[nb++] = "Later";
-    int r;
-    while ((r = choose("Update available", text, b, nb, 0, nb - 1)) >= 0 && r < nb && id[r] == 4) open_discord();   /* (and back here) */
-    if (r < 0 || r >= nb) return;
-    if (id[r] == 1) update_go("stable", u->stable);
-    else if (id[r] == 2) update_go("main", u->nightly);
-    else if (id[r] == 3) { snprintf(g_update_skip, sizeof g_update_skip, "%s", u->stable); settings_save(); }
-}
-
-/* Help > Check for updates */
-static void update_menu(void) {
-    if (g_win) SDL_SetWindowTitle(g_win, "Dragon Quest IX - checking for updates...");
-    UpdateInfo u; update_check_now(&u);
-    if (!u.ok) {
-        char m[300]; snprintf(m, sizeof m, "Couldn't check for updates: %s.", u.error[0] ? u.error : "no answer");
-        info_box(SDL_MESSAGEBOX_INFORMATION, "Updates", m, g_win);
-        return;
-    }
-    const char* tag_s = update_newer(u.stable, DQIX_VERSION) ? " (newer)" : !strcmp(u.stable, DQIX_VERSION) ? " (this one)" : " (older)";
-    const char* tag_n = update_newer(u.nightly, DQIX_VERSION) ? " (newer)" : !strcmp(u.nightly, DQIX_VERSION) ? " (this one)" : " (older)";
-    char back[200] = "";
-    if (update_newer(DQIX_VERSION, u.stable))
-        snprintf(back, sizeof back, "\n\nInstalling stable goes back to %s, an older version than this one. Your saves and settings are kept.", u.stable);
-    char text[1100];
-    snprintf(text, sizeof text,
-             "This copy: %s\n\nStable: %s%s\nTested; recommended for everyone.\n\nNightly: %s%s\nThe newest work: new features "
-             "and fixes first, but less tested.%s\n\nFriends playing together need the same version.%s",
-             DQIX_VERSION, u.stable, tag_s, u.nightly, tag_n, back, UPDATE_DISCORD_LINE);
-    char bs[64], bn[64];
-    snprintf(bs, sizeof bs, "Install stable %s", u.stable);
-    snprintf(bn, sizeof bn, "Install nightly %s", u.nightly);
-    const char* b[4]; int id[4], nb = 0;
-    if (strcmp(u.stable, DQIX_VERSION)) { id[nb] = 1; b[nb++] = bs; }
-    if (strcmp(u.nightly, DQIX_VERSION) && strcmp(u.nightly, u.stable)) { id[nb] = 2; b[nb++] = bn; }
-    id[nb] = 4; b[nb++] = "Join the Discord";
-    id[nb] = 0; b[nb++] = "Close";
-    int r;
-    while ((r = choose("Updates", text, b, nb, nb - 1, nb - 1)) >= 0 && r < nb && id[r] == 4) open_discord();   /* (and back here) */
-    if (r < 0 || r >= nb) return;
-    if (id[r] == 1) update_go("stable", u.stable);
-    else if (id[r] == 2) update_go("main", u.nightly);
 }
 
 /* the lobby: until everyone is in */
@@ -5321,7 +5228,6 @@ static void do_action(int id) {
         relayout = !g_fullscreen;
         break;
     case MI_CONTROLS: info_box(SDL_MESSAGEBOX_INFORMATION, "Controls", CONTROLS_TEXT, g_win); break;
-    case MI_UPDATE: update_menu(); break;
     case MI_AR_ALL: case MI_AR_BATTLE:
         if (!g_gl || !g_win) { info_box(SDL_MESSAGEBOX_INFORMATION, "Cheats", "The lists of cheats and codes are shown inside the game window (Enhanced mode).", g_win); break; }
         if (id == MI_AR_BATTLE) mod_battle_show(); else mod_cheatwin_show();
@@ -5332,7 +5238,6 @@ static void do_action(int id) {
         journal_show();
         if (!ingame_menu_is_open()) ingame_menu_open();
         break;
-    case MI_UPDATE_AUTO: g_update_auto = !g_update_auto; settings_save(); break;
     case MI_AR_OVERLAY: g_battle_overlay = !g_battle_overlay; settings_save(); notice(g_battle_overlay ? "Battle overlay on" : "Battle overlay off"); break;
     case MI_RESEARCH: research_toggle(); break;
     case MI_RESEARCH_ABOUT: research_about(); break;

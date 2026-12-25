@@ -66,7 +66,7 @@ function Test-Folder([string]$Path) {
     foreach ($root in @($env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramW6432, $env:windir, $env:ProgramData)) {
         if (Test-Under $full $root) {
             $r.Ok = $false
-            $r.Text = "Windows protects this folder: the game couldn't save there, or update itself. Choose another one, such as your Documents."
+            $r.Text = "Windows protects this folder: the game couldn't save there. Choose another one, such as your Documents."
             return $r
         }
     }
@@ -105,7 +105,7 @@ function Copy-Project([string]$Dest) {
     if ($src -ieq $dst) { return }
     New-Item -ItemType Directory -Force -Path $dst | Out-Null
     # an install folder inside this folder (#96) is left out of the copy, or robocopy would copy it into itself again and again
-    $skip = @('.git', 'build', 'game', 'update')
+    $skip = @('.git', 'build', 'game')
     if ($dst.StartsWith($src + '\', [StringComparison]::OrdinalIgnoreCase)) { $skip += $dst }
     & robocopy.exe $src $dst /E /XD @skip /XF last-rom.txt /NFL /NDL /NJH /NJS /NP | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "Copying the files to $dst failed (robocopy $LASTEXITCODE)." }
@@ -296,7 +296,7 @@ function Show-Rom {
         if ($d.ShowDialog($form) -eq 'OK') { & $check $d.FileName }
     }.GetNewClosure())
     $script:dropCheck = $check
-    [void](New-Label "Only a ROM you made from your own cartridge. It's copied into the game's folder, so updates can rebuild the game later." (S 170) (S 50))
+    [void](New-Label "Only a ROM you made from your own cartridge. It's copied into the game's folder, so the build can rebuild the game later." (S 170) (S 50))
     $btnBack.Enabled = $true; $btnNext.Text = 'Next >'; $btnNext.Enabled = $state.RomOk
     if ($state.Rom) { & $check $state.Rom }
 }
@@ -467,7 +467,7 @@ function Show-Done {
     if ($where.Count) { $start += ', or later from ' + ($where -join ' or ') }
     [void](New-Label "$start." 0 (S 30))
     [void](New-Label 'Tip: to pin it to the taskbar or to Start, right-click the Dragon Quest IX shortcut and choose "Pin to taskbar" or "Pin to Start". (Windows only lets you do that yourself.)' (S 40) (S 60))
-    [void](New-Label "Your saves and settings are in $(Join-Path $state.Folder 'game'). Updates come from inside the game: Help > Check for updates." (S 110) (S 60))
+    [void](New-Label "Your saves and settings are in $(Join-Path $state.Folder 'game'). To update, download a new release and run BUILD.bat again." (S 110) (S 60))
     [void](New-Label 'If you downloaded a zip to get this setup, you can delete it and the folder you unpacked: the game is installed now.' (S 180) (S 50))
     $btnBack.Enabled = $false
     $btnNext.Text = 'Play now'; $btnNext.Enabled = $true

@@ -1173,8 +1173,6 @@
   "player_name": "Personal: session name.",
   "session_port": "Hosting port.",
   "session_consoles": "How friends' consoles run on this PC.",
-  "update_check": "Update lookup.",
-  "update_skip": "Update version to skip.",
   "confirm_quit": "Quit confirmation.",
   "fast_forward": "Fast-forward key mode.",
   "settings_version": "The version that wrote the settings file; gates the one-time default migrations (v35.1: Dynamic Widescreen; v35.2: DS Lite filter off in widescreen - see docs/OPTIONS.md, 'Defaults migration').",

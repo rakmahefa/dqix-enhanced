@@ -2,7 +2,7 @@
   "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
   "format": 1,
   "name": "DQIX Enhanced",
-  "repo": "sackchief/dqix-enhanced",
+  "repo": "rakmahefa/dqix-enhanced",
   "game": {
     "kind": "iso",
     "label": "Your own Dragon Quest IX ROM (.nds, or a .zip with it inside), dumped from your DS cartridge: the USA (YDQE) or European (YDQP) version."

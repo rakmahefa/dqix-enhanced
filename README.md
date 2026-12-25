@@ -205,9 +205,9 @@ The game asks once whether to enable research mode. When enabled, it sends a ses
 
 No screenshots, personal files, or other information from your PC are sent. Recordings are anonymous and cannot be traced back to you or deleted individually. Short sessions, sessions with cheats enabled, and sessions with friends are not recorded. Recordings that cannot be sent yet wait in the `research` folder and are sent the next time the game starts. Change the setting any time under **Help > Research mode**; **Help > About research mode** explains it again.
 
-## Updating and troubleshooting
+## Troubleshooting
 
-The game checks for a new release when it starts and asks before changing anything. **Help > Check for updates** downloads the new version, rebuilds the game from your ROM, and restarts. Your saves and settings are kept, and the previous version remains in the `update` folder (`update\rollback.bat` restores it).
+To update, download the new release (or `git pull` in a checkout), then rebuild with `BUILD.bat` on Windows or `BUILD.sh` on Linux. Your saves, settings and extras in `game/` are kept.
 
 If you are updating from v34 or older, your settings move once to the Dynamic Widescreen preset (Enhanced 4x, DS Lite filter off) on the first start, with a note in the window title. You can change everything back by hand; the migration never runs again. Details are in [docs/OPTIONS.md](docs/OPTIONS.md).
 

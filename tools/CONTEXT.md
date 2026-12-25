@@ -4,7 +4,7 @@ One job: hold the scripts the build, launcher, release and maintenance tasks cal
 
 ## Inputs
 
-- Working (this run): `rom/dqix.nds` (for ROM tools), `build/` intermediates, `android/app/**` (for APK tools)
+- Working (this run): `rom/dq9.nds` (for ROM tools), `build/` intermediates, `android/app/**` (for APK tools)
 - Reference (every run): `Makefile` targets, `docs/RELEASE.md` (artifact contract), `docs/options.json` (options model), `docs/OWNERSHIP.md` (ownership map)
 - Do NOT load: every script; read the one matching the job below.
 
@@ -18,7 +18,7 @@ One job: hold the scripts the build, launcher, release and maintenance tasks cal
    - Launcher build and packaging → `tools/launcher/` (`Makefile`, `launcher.cpp`, `package.py`, `payload.py`, `embed_assets.py`, `convert-screenshots.py`), `make launcher`, `make release`.
    - Release zips → `tools/make-release.py` with `tools/launcher/package.py` (`docs/RELEASE.md`).
    - Cheats / live codes → `tools/cheats/` (`catalog.py`, `usrcheat.py`, `livepatch.py`, `rom_text.py`, `apply_code_mods.py`).
-   - Relay / research / updates → `tools/relay/`, `tools/research/`, `tools/update/`.
+   - Relay / research → `tools/relay/`, `tools/research/`.
    - Player run scripts → `tools/play.sh`, `tools/play.bat`, `tools/where.sh`.
 2. Run scripts from the repository root with `python3 tools/<script>.py ...` as documented in their header or the `Makefile` target.
 3. Generated outputs belong in `build/` (never committed).

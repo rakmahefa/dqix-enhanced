@@ -31,21 +31,20 @@ const CODE = /^\/room\/([A-HJ-NP-Z2-9]{8})$/;
 // MIN_PROTO (with RELAY_PROTO in runtime/relay.c) when old builds must stop.
 const APP = "dqix-enhanced", MIN_PROTO = 2;
 const WHO = "This online service is for DQIX Enhanced only, and this version is too old for it. " +
-            "DQIX Enhanced players: update (Help > Check for updates, or RecompLauncher) and try again. " +
-            "Get DQIX Enhanced at github.com/sackchief/dqix-enhanced";
+            "DQIX Enhanced players: update (RecompLauncher, or download a new release) and try again. " +
+            "Get DQIX Enhanced at github.com/rakmahefa/dqix-enhanced";
 const MAX_HOURS = 12;                               // a session longer than this is closed (a forgotten one costs all day)
 
-// ...and only the current versions: the game sends its version (&ver=v34.2),
-// and this takes the one on the stable branch, the one on main (the nightly)
-// and, for 48 hours after a new stable, the stable before it (so nobody is cut
-// off the evening it comes out). It reads them from GitHub every 5 minutes;
-// if GitHub can't be reached it keeps the last ones it saw, and if it has
-// never seen any, the version isn't checked at all (online play never stops
-// because of GitHub).
-const REPO = "https://raw.githubusercontent.com/sackchief/dqix-enhanced";
+// ...and only the current version: the game sends its version (&ver=v34.2),
+// and this takes the one on main and, for 48 hours after it changes, the one
+// before it (so nobody is cut off mid-session after an update). It reads it
+// from GitHub every 5 minutes; if GitHub can't be reached it keeps the last
+// one it saw, and if it has never seen any, the version isn't checked at all
+// (online play never stops because of GitHub).
+const REPO = "https://raw.githubusercontent.com/rakmahefa/dqix-enhanced";
 const GRACE_MS = 48 * 3600 * 1000, REFRESH_MS = 5 * 60 * 1000;
 const OLD = "This version of DQIX Enhanced is out of date for playing online. " +
-            "Update (Help > Check for updates, or RecompLauncher) and try again: everyone in a session needs the newest version.";
+            "Update (RecompLauncher, or download a new release) and try again: everyone in a session needs the newest version.";
 let known = null, knownAt = 0;                     // { allowed: [...] } (this copy of the relay's memory)
 
 async function versionOn(branch) {
@@ -58,12 +57,12 @@ async function versionOn(branch) {
 }
 async function allowedVersions(env) {
   if (known && Date.now() - knownAt < REFRESH_MS) return known;
-  const [stable, nightly] = await Promise.all([versionOn("stable"), versionOn("main")]);
+  const current = await versionOn("main");
   try {                                            // remembered across restarts (and the 48 hours) in one small object
     const r = await env.ROOMS.get(env.ROOMS.idFromName("~versions"))
-      .fetch("https://relay/~versions", { method: "POST", body: JSON.stringify({ stable, nightly }) });
+      .fetch("https://relay/~versions", { method: "POST", body: JSON.stringify({ current }) });
     if (r.ok) { known = await r.json(); knownAt = Date.now(); }
-  } catch (e) { /* keep the last ones */ }
+  } catch (e) { /* keep the last one */ }
   return known;                                    // (null: never seen any: not checked)
 }
 
@@ -472,15 +471,14 @@ export class Room {
 
   host() { return this.ctx.getWebSockets("host")[0]; }
 
-  // (only in the object named "~versions") the versions seen, kept: the stable,
-  // the one before it and when the stable changed, the nightly
-  async versions({ stable, nightly }) {
+  // (only in the object named "~versions") the version on main, the one
+  // before it and when it changed
+  async versions({ current }) {
     const st = (await this.ctx.storage.get("v")) || {};
     const now = Date.now();
-    if (stable && stable !== st.stable) { if (st.stable) { st.prev = st.stable; st.since = now; } st.stable = stable; }
-    if (nightly) st.nightly = nightly;
+    if (current && current !== st.current) { if (st.current) { st.prev = st.current; st.since = now; } st.current = current; }
     await this.ctx.storage.put("v", st);
-    const allowed = [st.stable, st.nightly].filter(Boolean);
+    const allowed = [st.current].filter(Boolean);
     if (st.prev && st.since && now - st.since < GRACE_MS) allowed.push(st.prev);
     return new Response(JSON.stringify({ allowed }), { headers: { "content-type": "application/json" } });
   }

@@ -4,7 +4,7 @@ One job: turn the owner's own ROM into the native PC game and its release artifa
 
 ## Inputs
 
-- Working (this run): `rom/dqix.nds` (the owner's ROM, ignored by git; scripted as `ROM=/path/to/dqix.nds`)
+- Working (this run): `rom/dq9.nds` (the owner's ROM, ignored by git; scripted as `ROM=/path/to/dq9.nds`)
 - Reference (every run): recompiler lists `hle.txt`, `hle7.txt`, `interpret.txt`, `patches.txt`, `tags.txt`, `wrap.txt`
 - Reference (every run): `config/usa/arm9/symbols.txt` and `config/usa/arm9/relocs.txt`
 - Reference (every run): `Makefile`, `build.mk`, `tools/`, `recomp/`, `runtime/`, `docs/options.json`

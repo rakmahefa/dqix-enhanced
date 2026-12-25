@@ -64,9 +64,7 @@ for case in m["cases"]:
     env["DQIX_INPUT_FILE"] = "input.txt"
     env["DQIX_CRC"] = "crc.txt"
     env["DQIX_DUMP"] = "frames,1"
-    env["DQIX_DUMP_AT"] = ""  # capture every frame
-    # remove DQIX_DUMP_AT (empty disables the filter, captures all)
-    env.pop("DQIX_DUMP_AT", None)
+    env.pop("DQIX_DUMP_AT", None)  # capture every frame (no frame filter)
     print(f"== running case {cid} ({frames} frames)")
     r = subprocess.run(args, cwd=work, env=env, capture_output=True, text=True)
     (open(os.path.join(out, "stdout.txt"), "w")).write(r.stdout)

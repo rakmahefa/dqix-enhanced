@@ -281,8 +281,6 @@ const MenuItem g_menu_items[] = {
     END,
     SUB("&Help"),
         IT(MI_CONTROLS, "&Controls", NULL),
-        IT(MI_UPDATE, "Check for &updates...", NULL),
-        IT(MI_UPDATE_AUTO, "Check for updates at &start", NULL),
         IT(MI_COUNT_ME, "Count me in the daily &player count (anonymous)", NULL),
         IT(MI_RESEARCH, "&Research mode (helps us decompile the game)", NULL),
         IT(MI_RESEARCH_ABOUT, "About r&esearch mode...", NULL),

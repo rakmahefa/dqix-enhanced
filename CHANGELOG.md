@@ -27,6 +27,20 @@ Notable changes in this fork. The full history is in git.
 - **Upstream sync retired**: development starts from `main` or a feature
   branch cut from it. The ownership map remains as the provenance record and
   guards against reintroducing removed paths.
+- **Windows auto-updater removed** as inoperative. `runtime/update.c`,
+  `runtime/update.h` and `tools/update/**` are gone, along with the
+  `update_check`/`update_skip` settings keys, the Help menu entries and the
+  update dialogs. Updating is now downloading a new release (or `git pull`)
+  and rebuilding with `BUILD.bat`/`BUILD.sh`; saves and settings are kept.
+  `README.md` and `tools/setup-wizard.ps1` say so, under "Troubleshooting".
+- **Fork repository and `main`-only relay**: bug reports and
+  `recomplauncher.json` point at `rakmahefa/dqix-enhanced`;
+  `tools/relay/worker.js` reads the version from `main` only (no `stable`
+  branch).
+- **`BUILD.sh` repaired** after the old shell orchestrator and AppImage
+  toolchains were removed: it checks the system toolchain and calls
+  `make -f Makefile build` directly instead of the deleted
+  `tools/build-game.sh` and `packaging/linux/environment*.yml`.
 
 ### Removed
 
@@ -42,6 +56,8 @@ Notable changes in this fork. The full history is in git.
 
 ### Documentation
 
+- `CONTEXT.md` and `tools/CONTEXT.md` now name `rom/dq9.nds` (the renamed
+  default local ROM); the golden harness default already matched.
 - `README.md` was reorganized into a shorter, player-first guide covering
   downloads, features, controls, online play, privacy, troubleshooting, and
   development, with the single release channel and Android download.
