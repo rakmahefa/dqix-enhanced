@@ -9,9 +9,9 @@ exactly one category, declared in `tools/ownership.py` and checked by
 |---|---|---|
 | `upstream` | consumed from the base project; edits must be additive, marked and listed here | 388 |
 | `shared` | base-project file this fork edits on purpose — the former upstream sync's conflict set | 14 |
-| `fork` | this fork's own file; upstream has no equivalent | 133 |
+| `fork` | this fork's own file; upstream has no equivalent | 142 |
 | `deleted-upstream` | deliberately removed and must stay removed | 0 tracked (none, by design; see below) |
-| **total** | | **535** |
+| **total** | | **544** |
 
 ## Rules
 
@@ -119,6 +119,15 @@ the `deleted-upstream` rules keep removed paths out of the tree.
 | `tools/map_index.py` | `fork` | map index generator (M4) |
 | `tools/options_model.py` | `fork` | options model check and generator (M3) |
 | `tools/ownership.py` | `fork` | ownership map check and generator (M5) |
+| `AGENTS.md` | `fork` | ICM entry catalog: where things live and which contract to read for a task |
+| `CLAUDE.md` | `fork` | ICM one-line pointer to AGENTS.md for tools that look for CLAUDE.md |
+| `CONTEXT.md` | `fork` | ICM root contract: the build and validation pipeline, inputs, outputs and checks |
+| `docs/CONTEXT.md` | `fork` | ICM contract for docs/: which reference or generated page answers which question |
+| `recomp/CONTEXT.md` | `fork` | ICM contract for recomp/: recompiler inputs, commands, outputs and checks |
+| `runtime/CONTEXT.md` | `fork` | ICM contract for runtime/: feature-to-option-to-proof table and build inputs |
+| `tools/CONTEXT.md` | `fork` | ICM contract for tools/: routing by job and verification commands |
+| `tests/CONTEXT.md` | `fork` | ICM contract for tests/: which suite proves which change |
+| `android/CONTEXT.md` | `fork` | ICM contract for android/: APK and arm64 payload inputs, outputs and checks |
 | `Makefile` | `shared` | root targets; this fork adds test/options/map/golden/release, M7: android-sdl2 (SDL2 for arm64) and android (the payload as the shared library the SDL2 activity calls), and M8: android-source (the source asset the APK carries) |
 | `README.md` | `shared` | player documentation; this fork adds options and download notes |
 | `.gitignore` | `shared` | this fork ignores the golden corpus and build output, and M8: the APK's source asset (make android-source's output, never tracked) |
