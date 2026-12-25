@@ -227,15 +227,13 @@ Quality is enforced by the repository:
 - `make golden` / `make golden-check` verify Classic mode pixel identity.
 - `make release` builds the deterministic launcher and payload archives.
 
-Useful references:
+Entry points for contributors and agents:
 
-- [CHANGELOG.md](CHANGELOG.md) — recent fork changes
-- [docs/RELEASE.md](docs/RELEASE.md) — release artifacts and CI
-- [docs/OPTIONS.md](docs/OPTIONS.md) — options model, maturity, and rollback
-- [docs/PORTS.md](docs/PORTS.md) — DQ9Recompiled feature map
-- [docs/MAP.md](docs/MAP.md) — map of the recompiled game
-- [docs/OWNERSHIP.md](docs/OWNERSHIP.md) — ownership map
-- [android/README.md](android/README.md) — Android build and APK flow
+- [AGENTS.md](AGENTS.md) — where things live and which contract to read for each task
+- [CONTEXT.md](CONTEXT.md) — the build and validation pipeline: inputs, commands, outputs, checks
+- [docs/CONTEXT.md](docs/CONTEXT.md) — which document answers which question: release artifacts, options, ports, maps, ownership, review, performance, credits, Android, and the changelog
+
+Each working folder (`runtime/`, `recomp/`, `tools/`, `tests/`, `docs/`, `android/`) has its own `CONTEXT.md`; everything else is routed from the pages above.
 
 ## Credits and license
 

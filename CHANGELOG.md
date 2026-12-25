@@ -4,6 +4,16 @@ Notable changes in this fork. The full history is in git.
 
 ## 2026-12-25
 
+### Added
+
+- **ICM layer**: `AGENTS.md` as the root entry and routing catalog,
+  `CLAUDE.md` as its one-line pointer, a root `CONTEXT.md` describing the
+  build and validation pipeline, and a `CONTEXT.md` contract in `docs/`,
+  `recomp/`, `runtime/`, `tools/`, `tests/` and `android/`. Every new path
+  has its rule in `tools/ownership.py`; `docs/OWNERSHIP.md` was regenerated.
+- **`README.md` development section** now routes through `AGENTS.md`,
+  `CONTEXT.md` and `docs/CONTEXT.md` instead of repeating the document list.
+
 ### Changed
 
 - **One CI pipeline**: the six workflows (`checks`, `rakmahefa_matrix`,
