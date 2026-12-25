@@ -79,9 +79,6 @@ class UpstreamPolicyTests(unittest.TestCase):
         self.assertEqual(
             shared,
             [
-                ".github/workflows/linux-release.yml",
-                ".github/workflows/macos-ci.yml",
-                ".github/workflows/recomplauncher-zips.yml",
                 ".gitignore",
                 "Makefile",
                 "README.md",

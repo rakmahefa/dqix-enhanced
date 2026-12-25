@@ -27,8 +27,11 @@ reintroduce the files that the cleanup merge deliberately removed.
 ## Automated guard
 
 tests/packaging/test_upstream_policy.py makes CI fail if any former AppImage
-workflow or source path returns, if tools/build-game.sh is restored, or if
-the upstream `ROADMAP.md` returns (a `deleted-upstream` ownership rule). It
+workflow or source path returns, if `tools/build-game.sh` is restored, or if
+the upstream `ROADMAP.md` returns (a `deleted-upstream` ownership rule). The
+six workflows consolidated into `ci.yml` are guarded the same way (the
+former AppImage workflow and `linux-release.yml`, `recomplauncher-zips.yml`,
+`macos-ci.yml`, `android-ci.yml`, `checks.yml`, `rakmahefa_matrix.yml`). It
 deliberately does not prohibit unrelated future workflows: upstream can add
 valid workflows without weakening this deletion policy.
 
@@ -41,14 +44,16 @@ The intended sync unit is `upstream-dev`, not main. Keep changes as normal
 merge commits so the cleanup ancestry remains visible to Git's merge
 algorithm.
 
+The fork's CI is one `fork` file, `.github/workflows/ci.yml`; the six former
+workflows are `deleted-upstream` rules so a later merge cannot restore them:
+`linux-release.yml`, `recomplauncher-zips.yml`, `macos-ci.yml`,
+`android-ci.yml`, `checks.yml` and `rakmahefa_matrix.yml`.
+
 ## Conflict budget
 
 Only the `shared` paths listed in `docs/OWNERSHIP.md` may conflict:
 
-- `Makefile`, `README.md`, `.gitignore`, `.github/workflows/linux-release.yml`
-- `.github/workflows/macos-ci.yml` (moved to `shared` at M5: the workflow now
-  runs on `upstream-dev`/`dev` — the macOS decision, `docs/RELEASE.md` — and
-  syntax-checks `tools/play.sh` because this fork deleted `tools/build-game.sh`)
+- `Makefile`, `README.md`, `.gitignore`
 - `runtime/frontend_sdl.c`, `runtime/menu_items.c`
 - `runtime/mod_cheats.c` (moved to `shared` at M5: this fork ports the cheats
   mailbox's program-self check to macOS — `dladdr` + dyld's first image —

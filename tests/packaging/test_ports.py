@@ -286,7 +286,7 @@ class SkipIntrosHarnessTests(unittest.TestCase):
         manifest = (ROOT / "android" / "app" / "src" / "main" / "AndroidManifest.xml").read_text(encoding="utf-8")
         activity = (ROOT / "android" / "app" / "src" / "main" / "java" / "com" / "rakmahefa" / "dqix" / "DQIXActivity.java").read_text(encoding="utf-8")
         gradle = (ROOT / "android" / "app" / "build.gradle.kts").read_text(encoding="utf-8")
-        workflow = (ROOT / ".github" / "workflows" / "android-ci.yml").read_text(encoding="utf-8")
+        workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
         package = (ROOT / "tools" / "launcher" / "package.py").read_text(encoding="utf-8")
         notice = (ROOT / "android" / "NOTICE").read_text(encoding="utf-8")
         android_readme = (ROOT / "android" / "README.md").read_text(encoding="utf-8")

@@ -31,11 +31,11 @@
  * exist at load time.
  *
  * The list is the runtime's own, and the link keeps it honest:
- * android-ci.yml links the template payload strict (--no-undefined),
+ * ci.yml links the template payload strict (--no-undefined),
  * so a runtime hook without its stub entry fails CI naming the
  * symbol - the day the list is stale is the day CI says so.
  *
- * android-ci.yml's own file list lets this one in (stub_runtime and
+ * ci.yml's own file list lets this one in (stub_runtime and
  * frontend_none are the filtered ones); every other build filters it
  * out instead (build.mk's RT) - a ROM build links the real generated
  * tables and the real chain, and the two together would define the

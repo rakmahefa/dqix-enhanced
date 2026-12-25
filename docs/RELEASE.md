@@ -34,7 +34,8 @@ archives, not one:
 
 `tools/launcher/payload.py --source-out` assembles the two halves, 
 `tools/launcher/package.py` builds both archives (`make release`), the
-`publish` job attaches all three, and
+`release` job attaches all three (plus the RecompLauncher zips on any `v*`
+tag), and
 `tests/packaging/test_artifact_contract.py` checks the naming, the layout,
 the separation (no source in the product, no product in the source), the
 checksums and the reproducibility of both on fake inputs.
@@ -64,13 +65,13 @@ list on 2026-12-08) show the growth the split removes.
 
 | Asset | Made by | Workflow / job | Contract |
 |---|---|---|---|
-| `DQIX-Enhanced-<version>-Linux-x86_64.tar.gz` | `make release` → `tools/launcher/package.py` | `linux-release.yml`, build (x86_64) | **is the product** |
-| `DQIX-Enhanced-<version>-Linux-arm64.tar.gz` | same | `linux-release.yml`, build (arm64) | **is the product** |
-| `DQIX-Enhanced-<version>-source.tar.gz` | same | `linux-release.yml`, build (x86_64 leg only uploads it; built on both) | **the build materials** — with the product, the player has everything |
-| `SHA256SUMS-Linux-<arch>.txt` | `package.py` | build | checksum, per arch |
-| `SHA256SUMS-source.txt` | `package.py` | build (x86_64 leg) | checksum, source archive |
-| `SHA256SUMS.txt` | `sha256sum` | publish | aggregate checksum over all three |
-| `DQIX-Enhanced-<version>-Windows-x64.zip`, `-Linux-x64.zip` | `tools/make-release.py` | `recomplauncher-zips.yml`, on a published stable release | secondary channel, **not checksummed** |
+| `DQIX-Enhanced-<version>-Linux-x86_64.tar.gz` | `make release` → `tools/launcher/package.py` | `ci.yml`, `matrix-linux` (x86_64) | **is the product** |
+| `DQIX-Enhanced-<version>-Linux-arm64.tar.gz` | same | `ci.yml`, `matrix-linux` (arm64) | **is the product** |
+| `DQIX-Enhanced-<version>-source.tar.gz` | same | `ci.yml`, `matrix-linux` (x86_64 leg only uploads it; built on both) | **the build materials** — with the product, the player has everything |
+| `SHA256SUMS-Linux-<arch>.txt` | `package.py` | `matrix-linux` | checksum, per arch |
+| `SHA256SUMS-source.txt` | `package.py` | `matrix-linux` (x86_64 leg) | checksum, source archive |
+| `SHA256SUMS.txt` | `sha256sum` | `release` | aggregate checksum over all three |
+| `DQIX-Enhanced-<version>-Windows-x64.zip`, `-Linux-x64.zip` | `tools/make-release.py` | `ci.yml`, `release`, on every `v*` tag (no nightly/prerelease filter) | secondary channel, **not checksummed** |
 | `DQIX-PC-<version>.zip`, `-extras.zip` | `tools/make-release.py` | no workflow; made locally | secondary channel, not attached to a release |
 
 ## Delta: what does not match the contract
@@ -95,13 +96,16 @@ list on 2026-12-08) show the growth the split removes.
    and compares the SHA256.
 4. **The full matrix ran on every push, and nothing else did.** A push to
    `upstream-dev` started the two-architecture build (and, on `feat/**`, another
-   one) while the fast checks lived only inside it. Split: `checks.yml` runs
-   the fast, required checks on every push and pull request; the build matrix
-   runs on pull requests, tags and manually.
-5. **macOS is not tested on the branch we release from.** `macos-ci.yml` runs
-   on `main`/`stable` only, so `upstream-dev` can break the macOS build
-   unnoticed. Recorded, not changed: making it run on `upstream-dev` doubles
-   macOS minutes and is a budget decision for the owner.
+   one) while the fast checks lived only inside it. The fork now has one
+   workflow, `ci.yml`: `checks` runs on every push and pull request, both
+   matrices (`matrix-linux`, `matrix-android`) run on every push, pull request
+   and tag, and `release` runs on every `v*` tag. The six former workflows
+   (`checks.yml`, `rakmahefa_matrix.yml`, `android-ci.yml`, `linux-release.yml`,
+   `macos-ci.yml`, `recomplauncher-zips.yml`) were consolidated into it.
+5. **macOS is not tested in this fork's CI.** The former upstream
+   `macos-ci.yml` was removed with the single-workflow consolidation; macOS
+   compatibility fixes already carried by the shared source stay, but no
+   hosted macOS job is part of `ci.yml`.
 6. **CI was red on every push since M3, and the local runs said green.**
    `tools/options_model.py` required a `settings.ini` that the game writes on
    first run and `.gitignore` excludes, so it passed on a developer machine and
@@ -159,17 +163,20 @@ The upstream v36.5 merge forces two decisions before any release
 
 ## CI jobs and budgets
 
-Local numbers are from this development container (Ubuntu 24.04, clang 18 +
+Since the workflow consolidation, one workflow (`.github/workflows/ci.yml`)
+carries the whole fork pipeline. Every push to `main` (and every pull request
+to `main`) runs `checks`, `matrix-linux` and `matrix-android`; the `release`
+job runs on every `v*` tag with no nightly/prerelease/stable filter. Local
+numbers are from this development container (Ubuntu 24.04, clang 18 +
 SDL2 2.32.4 from a local prefix), wall clock. Cycle 1 measured on 2026-11-28;
 the cycle-2 M5 re-measurement after the v36.5 merge is in the second table.
 
 | Job | Workflow | Trigger | Local measurement (cycle 1, 2026-11-28) | Budget |
 |---|---|---|---|---|
-| Fast required checks | `checks.yml` | every push and pull request | options model 0.06 s, ownership 0.05 s, semantics subset (500 cases / 27,000 checks) 3.1 s, packaging 36 tests 0.6 s | 10 min |
-| Recompiler semantic tests | `linux-release.yml` | pull request, tag, manual | semantics 2000 cases / 48,000 checks | 15 min |
-| Build Linux x86_64 / arm64 | `linux-release.yml` | pull request, tag, manual | payload + launcher + screenshots + release archive + packaging tests | 45 min |
-| Publish GitHub Release | `linux-release.yml` | tag `v*` | checksums, two assets | 15 min |
-| macOS recompiler + runtime | `macos-ci.yml` | `main`/`stable`, manual | not measured (did not run on this branch) | none enforced |
+| `checks` | `ci.yml` | every push, pull request, manual | options model 0.06 s, ownership 0.05 s, semantics full (2000 cases / 48,000 checks), packaging/contract/policy suite | 15 min |
+| `matrix-linux` | `ci.yml` | every push, pull request, tag, manual | payload + launcher + screenshots + release archive + packaging tests, x86_64 and arm64 | 45 min |
+| `matrix-android` | `ci.yml` | every push, pull request, tag, manual | SDL2 for arm64, aarch64 runtime, coro switch under qemu, strict payload link, source/fonts assets, APK | 40 min |
+| `release` | `ci.yml` | every `v*` tag | Linux + source archives, aggregate checksums, RecompLauncher zips (Windows/Linux/Android) | 30 min |
 
 **Cycle-2 M5 re-measurement (2026-12-08, after the v36.5 merge, on the M5
 head `3b7ae44` + the split):**
@@ -201,29 +208,11 @@ queue), against a 10 min budget.
 
 ### The macOS decision (cycle 2 M5)
 
-`macos-ci.yml` ran on `main`/`stable` only, so a macOS break surfaced at
-release time rather than on the branch that caused it. Decided and applied:
-macOS CI now runs wherever the Linux checks run — `push` and `pull_request`
-on `upstream-dev` and `dev` as well. The repository is public, so hosted
-minutes cost nothing; the price is queue time on every push, which the
-re-measured local budget numbers above say is minutes, and the alternative
-was learning about a macOS break when the release branch builds.
-
-The decision paid for itself on its first two runs. Run #1 on `dev`
-(2026-12-08) failed at its syntax check — the workflow still checked
-`tools/build-game.sh`, which this fork deleted in cycle 1, so the step had
-been broken on every fork tree and invisible because the workflow never ran
-on a fork branch; fixed to `tools/play.sh` (the same check the other
-workflows run). Run #2 then failed on a real upstream defect:
-`runtime/mod_cheats.c` includes glibc's `link.h` / `dl_iterate_phdr`, which
-macOS does not have — upstream's own macOS CI is red on their `main`
-(verified 2026-12-08 on their `2a0adfd` run) since the cheats landed in
-v36.5, invisible to a workflow that never ran on a fork branch. The fork
-ports the mailbox constructor's program-self check to macOS (`dladdr` +
-dyld's first image — the same check the Windows side already makes);
-`mod_cheats.c` is declared `shared` with the reason, and the owner files the
-fix upstream. Both workflows are `shared` in the ownership map, so the next
-upstream merge resolves them deliberately.
+Historically, `macos-ci.yml` ran on `main`/`stable` only, so a macOS break
+surfaced at release time rather than on the branch that caused it. This
+workflow was later removed when the fork consolidated its CI into `ci.yml`;
+the macOS compatibility fixes in the shared source remain, but there is no
+hosted macOS job in the unified pipeline.
 
 Flakiness policy: a check that fails without a code change is quarantined with
 an issue and removed from the required set; it is not silently retried. No
@@ -232,9 +221,10 @@ retry loops are configured in either workflow.
 ## Channels and rollback (the launcher artifact)
 
 - **Stable** is the only player channel: the `v*` tag releases, built by
-  `linux-release.yml`'s publish job, three assets + the aggregate checksum.
-  The artifact contract above is what a stable release must satisfy.
-- **No nightly channel**: the matrix workflow's `dqix-linux-*` artifacts
+  `ci.yml`'s `release` job, three archives + the aggregate checksum (plus the
+  RecompLauncher zips produced on every tag). The artifact contract above is
+  what a stable release must satisfy.
+- **No nightly channel**: the `matrix-linux` job's `dqix-linux-*` artifacts
   (14-day retention) are the closest thing — unreviewed builds of a branch
   head, named by commit, for whoever wants to test a fix early. They are not
   published as releases and carry no promise.
@@ -250,7 +240,8 @@ Done, with the evidence in `MILESTONES.md`'s cycle-2 log:
 
 - The release split in two archives (the contract above), the reason
   measured and recorded; the artifact-contract, payload and separation tests
-  pin it, and the workflows build and publish three assets.
+  pin it, and the single `ci.yml` workflow builds and publishes three assets
+  plus the RecompLauncher zips.
 - The last published releases' asset list read from the API and recorded
   (delta item 7 above).
 - The clean-machine install verified on x86_64: both archives extracted
@@ -270,9 +261,9 @@ Remaining, gated and owned:
 - **The publish itself** is gated on the relay decision (the section above):
   the fork's worker is deployed and `DQIX_RELAY_URL` carries its address
   before a `v*` tag is pushed. When it is, publishing is one command:
-  `git tag vX.Y && git push origin vX.Y` — `linux-release.yml` builds both
-  architectures, produces the three archives, and attaches them with the
-  aggregate `SHA256SUMS.txt`.
+  `git tag vX.Y && git push origin vX.Y` — `ci.yml` builds both
+  architectures, produces the three archives and the RecompLauncher zips,
+  and attaches them with the aggregate `SHA256SUMS.txt`.
 - `docs/OWNERSHIP.md` and the conflict set stay green in `make test` —
   continuous, re-checked by CI on every push.
 

@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 class ReleaseArtifactSeparationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.workflow = (ROOT / ".github/workflows/linux-release.yml").read_text(encoding="utf-8")
+        cls.workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
 
     def test_screenshots_use_a_distinct_artifact_outside_release_download_pattern(self) -> None:
         workflow = self.workflow
@@ -25,7 +25,7 @@ class ReleaseArtifactSeparationTests(unittest.TestCase):
             "- name: Upload launcher PNG screenshots separately", 1
         )[0]
         screenshot_step = workflow.split("- name: Upload launcher PNG screenshots separately", 1)[1].split(
-            "\n  publish:", 1
+            "\n  matrix-android:", 1
         )[0]
 
         self.assertIn("name: dqix-linux-${{ matrix.arch }}", release_step)
@@ -59,19 +59,19 @@ class ReleaseArtifactSeparationTests(unittest.TestCase):
 
     def test_the_publish_job_expects_two_products_and_one_source_archive(self) -> None:
         workflow = self.workflow
-        publish = workflow.split("\n  publish:", 1)[1]
+        publish = workflow.split("\n  release:", 1)[1]
         self.assertIn("pattern: dqix-linux-*", publish)
         self.assertIn("-eq 3", publish)
         self.assertIn("sha256sum ./*.tar.gz > SHA256SUMS.txt", publish)
 
-    def test_the_matrix_workflow_carries_the_source_archive_too(self) -> None:
-        matrix = (ROOT / ".github/workflows/rakmahefa_matrix.yml").read_text(encoding="utf-8")
+    def test_the_single_ci_workflow_carries_the_source_archive_too(self) -> None:
+        matrix = self.workflow
         self.assertIn("--source-out", matrix)
         self.assertIn("DQIX-Enhanced-*-source.tar.gz", matrix)
         self.assertIn("SHA256SUMS-source.txt", matrix)
         # No bare DQIX-Enhanced-*.tar.gz glob that would double-count archives.
         release_upload = matrix.split("- name: Upload Linux release archive", 1)[1].split(
-            "- name: Upload launcher screenshots", 1
+            "- name: Upload launcher PNG screenshots separately", 1
         )[0]
         self.assertNotIn("DQIX-Enhanced-*.tar.gz", release_upload)
 

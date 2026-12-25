@@ -70,7 +70,7 @@ class AndroidLauncherSurfaceTests(unittest.TestCase):
         self.assertIn("the app's launcher", exe_main)
 
     def test_the_release_workflow_carries_the_android_zip(self) -> None:
-        workflow = (ROOT / ".github/workflows/recomplauncher-zips.yml").read_text(encoding="utf-8")
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         self.assertIn("--apk", workflow)
         self.assertIn("Android-arm64.zip", workflow)
         # the APK is built at the tag, not shipped from a cache
@@ -83,7 +83,7 @@ class AndroidLauncherSurfaceTests(unittest.TestCase):
         # and its text does not (text_hd.c drops the labels it has no
         # picture of). The fonts are tracked and hold nothing of the
         # game's bytes, so the APK carries them (the Makefile's
-        # android-fonts, asserted by both Android workflows) and the
+        # android-fonts, asserted by the CI Android job) and the
         # game's start copies them into the workspace (DQIXActivity) —
         # the desktop's game folder carries fonts/ the same way (the
         # Makefile's assemble), so the launcher's prepare and a USB push
@@ -94,10 +94,9 @@ class AndroidLauncherSurfaceTests(unittest.TestCase):
         activity = (ROOT / "android/app/src/main/java/com/rakmahefa/dqix/DQIXActivity.java").read_text(encoding="utf-8")
         self.assertIn('getAssets().list("fonts")', activity)
         self.assertIn('new File(root, "fonts")', activity)
-        for wf in ("android-ci.yml", "recomplauncher-zips.yml"):
-                text = (ROOT / ".github/workflows" / wf).read_text(encoding="utf-8")
-                self.assertIn("android-fonts", text)
-                self.assertIn("assets/fonts/labels.bin", text)
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        self.assertIn("android-fonts", workflow)
+        self.assertIn("assets/fonts/labels.bin", workflow)
 
 
 class AndroidDeviceLogTests(unittest.TestCase):
@@ -186,13 +185,13 @@ class AndroidDeviceLogTests(unittest.TestCase):
         self.assertIn("android/app/src/main/assets/source.zip", gitignore)
 
     def test_the_android_job_builds_the_asset_into_the_apk(self) -> None:
-        workflow = (ROOT / ".github/workflows/android-ci.yml").read_text(encoding="utf-8")
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         self.assertIn("make android-source", workflow)
         self.assertIn("assets/source.zip", workflow)
 
 
 class AndroidZipContractTests(unittest.TestCase):
-    """tools/make-release.py --apk: the Android product archive."""
+    """tools/make-release.py --apk: the Android product archive (every version)."""
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -212,9 +211,8 @@ class AndroidZipContractTests(unittest.TestCase):
             r'DQIX_VERSION "([^"]+)"',
             (ROOT / "runtime/version.h").read_text(encoding="utf-8"),
         ).group(1)
-        cls.zip_path = out / "zips" / "stable" / f"DQIX-Enhanced-{version}-Android-arm64.zip"
-        if "nightly" in version:
-            raise unittest.SkipTest("a nightly version carries no stable zips")
+        cls.version = version
+        cls.zip_path = out / "zips" / f"DQIX-Enhanced-{version}-Android-arm64.zip"
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -226,11 +224,10 @@ class AndroidZipContractTests(unittest.TestCase):
     def test_the_zip_carries_the_product_not_the_tree(self) -> None:
         with zipfile.ZipFile(self.zip_path) as z:
             names = z.namelist()
-        version = self.zip_path.name.split("-")[2]
         self.assertEqual(
             sorted(names),
             sorted([
-                f"DQIX-Enhanced-{version}-Android-arm64.apk",
+                f"DQIX-Enhanced-{self.version}-Android-arm64.apk",
                 "ANDROID.txt",
                 "recomplauncher.json",
             ]),
