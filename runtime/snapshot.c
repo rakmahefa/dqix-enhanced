@@ -15,7 +15,10 @@
 #include <string.h>
 #include <time.h>
 #ifdef _WIN32
+#include <io.h>
 __declspec(dllimport) int __stdcall MoveFileExA(const char *from, const char *to, unsigned long flags);
+#else
+#include <unistd.h>
 #endif
 
 #define SNAP_FORMAT 1
@@ -125,7 +128,13 @@ static uint64_t get64(const uint8_t *p) { uint64_t v; memcpy(&v, p, 8); return v
 static int write_file(const char *path, const uint8_t *a, size_t an, const uint8_t *b, size_t bn, const uint8_t *c, size_t cn) {
     char tmp[1110]; snprintf(tmp, sizeof tmp, "%s.tmp", path);
     FILE *f = fopen(tmp, "wb"); if (!f) return 0;
-    int ok = fwrite(a, 1, an, f) == an && fwrite(b, 1, bn, f) == bn && fwrite(c, 1, cn, f) == cn && fflush(f) == 0; ok &= fclose(f) == 0;
+    int ok = fwrite(a, 1, an, f) == an && fwrite(b, 1, bn, f) == bn && fwrite(c, 1, cn, f) == cn && fflush(f) == 0;
+#ifdef _WIN32
+    if (ok && _commit(_fileno(f)) != 0) ok = 0;
+#else
+    if (ok && fsync(fileno(f)) != 0) ok = 0;
+#endif
+    if (fclose(f) != 0) ok = 0;
     if (!ok) { remove(tmp); return 0; }
 #ifdef _WIN32
     if (!MoveFileExA(tmp, path, 1 | 8)) { remove(tmp); return 0; }
@@ -263,10 +272,22 @@ void snapshot_poll(void) {
             const uint32_t (*scr)[256 * 192] = (const uint32_t (*)[256 * 192])g_screen;
             if (g_report_capture) { g_report_capture(cap); scr = (const uint32_t (*)[256 * 192])cap; }
             const char *e = rt_snap_write(g_snap_q.take_path, DQIX_VERSION, scr[0], scr[1]);
-            g_snap_q.take = 0; if (!g_snap_q.undo) finish(1, e == NULL, e ? e : "", g_snap_q.take_path);
-            if (g_snap_q.undo) { g_snap_q.undo = 0; return; }                    /* (the load goes on next time) */
+            g_snap_q.take = 0;
+            if (g_snap_q.undo) {
+                g_snap_q.undo = 0;
+                if (e) {                                                         /* no safety net: do not load */
+                    g_snap_q.load = 0;
+                    finish(2, 0, "The snapshot was not loaded: the game could not be saved first (disk full or the folder is read-only?).", g_snap_q.load_path);
+                }
+                return;                                                          /* (on success the load goes on next time) */
+            }
+            finish(1, e == NULL, e ? e : "", g_snap_q.take_path);
         } else if (g_frame - g_snap_q.asked > 600) {                                /* ten seconds without a moment: the game is too busy */
-            if (g_snap_q.undo) { g_snap_q.take = 0; g_snap_q.undo = 0; return; } /* nothing kept to undo with: the load itself goes on */
+            if (g_snap_q.undo) {
+                g_snap_q.take = 0; g_snap_q.undo = 0; g_snap_q.load = 0;
+                finish(2, 0, "The game was too busy: the snapshot was not loaded (nothing changed).", g_snap_q.load_path);
+                return;
+            }
             g_snap_q.take = 0; finish(1, 0, g_frame - g_wifi_busy_frame < 120 ? "The game's wireless connection is on (Nintendo Wi-Fi, or tag mode): a snapshot cannot be taken while it is." : "The game was too busy to take a snapshot just now. Try again in a moment.", g_snap_q.take_path);
             if (g_snap_q.load) { g_snap_q.load = 0; finish(2, 0, "The game was too busy: the snapshot was not loaded (nothing changed).", g_snap_q.load_path); }
         }

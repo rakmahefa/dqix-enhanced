@@ -68,6 +68,30 @@ Notable changes in this fork. The full history is in git.
   `docs/RELEASE.md`, `docs/PERF.md`, `runtime/version.h` and
   `android/app/build.gradle.kts`; `docs/OWNERSHIP.md` was regenerated.
 
+### Fixed
+
+- **Lot A — memory and data robustness**:
+  - `runtime/rom_extract.c`: BLZ output zeroed, compressed overlay length
+    bounded to its ROM file, extracted files written via temporary + fsync +
+    atomic rename (Windows uses `MoveFileExA` replace).
+  - `runtime/session.c`: 32 MiB message cap with overflow-safe parsing,
+    checked allocations and queue errors, peers closed cleanly on malformed
+    or oversized frames, host refuses a fifth player safely, `M_PONG` accepts
+    the host side (`index == 0`), and shared network/UI state is atomic.
+  - `runtime/card.c`: out-of-memory boot backup handled, flush propagates
+    write/close failures before clearing the dirty flag, erase bounded to
+    the logical save size.
+  - `runtime/snapshot.c`: snapshots fsync before rename; an undo snapshot
+    that fails or times out cancels the load instead of proceeding without
+    its safety copy.
+  - `runtime/gl_render.c`: framebuffer read helpers reject bad sizes and
+    failed allocations; screenshot/dump callers handle NULL.
+  - Android `LauncherActivity`: ROM copies land in a temporary and rename
+    only when complete (the previous ROM is kept on failure), `prepared()`
+    checks both ARM cores and the overlay table, prepare catches all runtime
+    failures, and source-asset extraction refuses Zip Slip paths and writes
+    atomically.
+
 ### Documentation
 
 - `CONTEXT.md` and `tools/CONTEXT.md` now name `rom/dq9.nds` (the renamed

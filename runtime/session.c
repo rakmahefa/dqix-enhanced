@@ -95,11 +95,17 @@ static uint64_t build_id(void);
 enum { M_HELLO = 1, M_WELCOME, M_LOBBY, M_START, M_INPUT, M_HASH, M_LEAVE, M_PING, M_PONG, M_REFUSE, M_CHAT };
 #define MAGIC "DQIXMP01"
 #define HASH_EVERY 120
+#define SESSION_MSG_MAX (32u << 20)     /* a message's payload: no peer can make us hold more than this */
+/* shared between the network thread and the window: _Atomic gives every plain
+ * load/store the ordering; the helpers keep the intent visible at the call. */
+#define aload(v) (v)
+#define astore(v, x) ((v) = (x))
 
 typedef struct {
     sock_t s;
     uint8_t* in; size_t in_len, in_cap;
     uint8_t* out; size_t out_len, out_cap;
+    int out_bad;                    /* out of memory while queueing a message: the connection is done */
     int index;                      /* console number (host side: the guest's) */
     int hello;                      /* host: its HELLO arrived */
     double ping_sent;
@@ -115,15 +121,15 @@ typedef struct {
     uint8_t* fw; uint32_t fw_len;
 } Console;
 
-static int g_hidden, g_running, g_requested, g_host, g_me, g_n = 1, g_delay = 4;
-static int g_state;                 /* SessionInfo.state */
-static int g_start_req, g_cancel_req, g_auto_players;
+static _Atomic int g_hidden, g_running, g_requested, g_host, g_me, g_n = 1, g_delay = 4;
+static _Atomic int g_state;         /* SessionInfo.state */
+static _Atomic int g_start_req, g_cancel_req, g_auto_players;
 static Console g_con[SESSION_MAX];
-static int g_ping[SESSION_MAX], g_gone[SESSION_MAX];
+static int g_ping[SESSION_MAX]; static _Atomic int g_gone[SESSION_MAX];
 static char g_addr[128], g_msg[256], g_name[32] = "Player", g_hint[1000];
-static int g_port = SESSION_PORT, g_upnp_done;
+static int g_port = SESSION_PORT; static _Atomic int g_upnp_done;
 static int g_reach;                     /* host: 1 direct, 2 a code (the relay), 3 the home network only */
-static int g_desync, g_local;
+static _Atomic int g_desync; static int g_local;
 static Peer g_peer[SESSION_MAX];    /* host: guests 1..3 (by slot); guest: [0] = the host */
 static sock_t g_listen = BADSOCK;
 static int64_t g_rtc;
@@ -136,8 +142,8 @@ static int g_npending;
 static uint64_t g_pending_dropped;   /* fingerprints dropped because the pending buffer (64) was full */
 
 int session_hidden(void) { return g_hidden; }
-int session_running(void) { return g_running; }
-int session_console(void) { return g_me; }
+int session_running(void) { return aload(g_running); }
+int session_console(void) { return aload(g_me); }
 int session_players(void) { return g_n; }
 int session_requested(void) { return g_requested || g_hidden; }
 
@@ -236,14 +242,30 @@ void session_unpack(uint32_t v, uint16_t* keys, int* touch, int* x, int* y) {
 
 /* ---------------------------------------------------------------- messages */
 static void put_bytes(Peer* p, const void* d, size_t n) {
-    if (p->s == BADSOCK) return;
-    if (p->out_len + n > p->out_cap) { p->out_cap = (p->out_len + n) * 2 + 4096; p->out = realloc(p->out, p->out_cap); }
+    if (p->s == BADSOCK || p->out_bad) return;
+    if (n > (size_t)-1 - p->out_len) { p->out_bad = 1; return; }
+    if (p->out_len + n > p->out_cap) {
+        size_t cap = (p->out_len + n) * 2 + 4096;
+        if (cap < p->out_len + n) { p->out_bad = 1; return; }
+        uint8_t* grown = realloc(p->out, cap);
+        if (!grown) { p->out_bad = 1; return; }
+        p->out = grown; p->out_cap = cap;
+    }
     memcpy(p->out + p->out_len, d, n); p->out_len += n;
 }
-typedef struct { uint8_t* d; size_t n, cap; } Buf;
+typedef struct { uint8_t* d; size_t n, cap; int oom; } Buf;
 static void b_put(Buf* b, const void* d, size_t n) {
-    if (b->n + n > b->cap) { b->cap = (b->n + n) * 2 + 256; b->d = realloc(b->d, b->cap); }
-    memcpy(b->d + b->n, d, n); b->n += n;
+    if (b->oom) return;
+    if (n > (size_t)-1 - b->n) { b->oom = 1; return; }
+    if (b->n + n > b->cap) {
+        size_t cap = (b->n + n) * 2 + 256;
+        if (cap < b->n + n) { b->oom = 1; return; }
+        uint8_t* grown = realloc(b->d, cap);
+        if (!grown) { b->oom = 1; return; }
+        b->d = grown; b->cap = cap;
+    }
+    if (n) memcpy(b->d + b->n, d, n);
+    b->n += n;
 }
 static void b_u8(Buf* b, uint8_t v) { b_put(b, &v, 1); }
 static void b_u32(Buf* b, uint32_t v) { uint8_t t[4] = { (uint8_t)v, (uint8_t)(v >> 8), (uint8_t)(v >> 16), (uint8_t)(v >> 24) }; b_put(b, t, 4); }
@@ -251,6 +273,7 @@ static void b_u64(Buf* b, uint64_t v) { b_u32(b, (uint32_t)v); b_u32(b, (uint32_
 static void b_str(Buf* b, const char* s, size_t n) { char t[128] = { 0 }; snprintf(t, sizeof t, "%s", s); b_put(b, t, n); }
 static double g_netdelay = -1;
 static void send_msg(Peer* p, int type, const Buf* b) {
+    if ((b && b->oom) || p->out_bad) return;
     uint8_t h[5] = { 0 };
     uint32_t n = b ? (uint32_t)b->n : 0;
     h[0] = (uint8_t)n; h[1] = (uint8_t)(n >> 8); h[2] = (uint8_t)(n >> 16); h[3] = (uint8_t)(n >> 24); h[4] = (uint8_t)type;
@@ -268,22 +291,33 @@ typedef struct { const uint8_t* d; size_t n, pos; int bad; } Rd;
 static int64_t g_utc_off;               /* the host's time zone (rtc_utc_offset) */
 static Rd g_wfc_rd;                     /* the start message's Wi-Fi files, for do_start */
 static uint8_t* g_wfc_buf;              /* host: its own start message (freed after) */
-static const uint8_t* r_get(Rd* r, size_t n) { if (r->pos + n > r->n) { r->bad = 1; return NULL; } const uint8_t* p = r->d + r->pos; r->pos += n; return p; }
+static const uint8_t* r_get(Rd* r, size_t n) {
+    if (r->pos > r->n || n > r->n - r->pos) { r->bad = 1; return NULL; }
+    const uint8_t* p = r->d + r->pos; r->pos += n; return p;
+}
 static uint8_t r_u8(Rd* r) { const uint8_t* p = r_get(r, 1); return p ? p[0] : 0; }
 static uint32_t r_u32(Rd* r) { const uint8_t* p = r_get(r, 4); return p ? (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24 : 0; }
 static uint64_t r_u64(Rd* r) { uint64_t lo = r_u32(r); return lo | (uint64_t)r_u32(r) << 32; }
 static void r_str(Rd* r, char* out, size_t n) { const uint8_t* p = r_get(r, n); if (p) { memcpy(out, p, n); out[n - 1] = 0; } else out[0] = 0; }
 static uint8_t* r_blob(Rd* r, uint32_t* len) {
+    *len = 0;
     uint32_t n = r_u32(r);
     const uint8_t* p = r_get(r, n);
     if (!p) return NULL;
-    uint8_t* m = malloc(n ? n : 1); memcpy(m, p, n); *len = n; return m;
+    uint8_t* m = malloc(n ? n : 1);
+    if (!m) { r->bad = 1; return NULL; }
+    memcpy(m, p, n); *len = n; return m;
 }
 
 static void peer_close(Peer* p) {
     if (p->s != BADSOCK) closesock(p->s);
     p->s = BADSOCK;
     p->in_len = p->out_len = 0;
+    free(p->in); p->in = NULL; p->in_cap = 0;
+    free(p->out); p->out = NULL; p->out_cap = 0;
+    p->out_bad = 0;
+    p->hello = 0; p->index = -1; p->queued = p->sent = p->held_upto = 0;
+    p->mhead = p->mtail = 0; p->ping_sent = p->heard = 0;
 }
 
 /* ---------------------------------------------------------------- sockets */
@@ -307,9 +341,16 @@ static int net_up(void) {
     return 1;
 }
 
+/* the length of the message at the head of the input, if its 5-byte header is there */
+static size_t peer_need(const Peer* p) {
+    uint32_t n = (uint32_t)p->in[0] | (uint32_t)p->in[1] << 8 | (uint32_t)p->in[2] << 16 | (uint32_t)p->in[3] << 24;
+    uint64_t need = 5ull + n;
+    return need > SESSION_MSG_MAX ? SESSION_MSG_MAX + 1 : (size_t)need;
+}
+
 /* flush what's queued; read what's there. -1 = the connection is gone */
 static int peer_io(Peer* p) {
-    if (p->s == BADSOCK) return -1;
+    if (p->s == BADSOCK || p->out_bad) return -1;
     size_t may = p->out_len;
     if (g_netdelay > 0) {                                         /* tests: only what has waited long enough */
         double t = now_ms(); uint64_t upto = p->sent;
@@ -325,22 +366,34 @@ static int peer_io(Peer* p) {
         may -= (size_t)n; p->sent += (uint64_t)n;
     }
     for (;;) {
-        if (p->in_len + 65536 > p->in_cap) { p->in_cap = p->in_len + 65536 * 2; p->in = realloc(p->in, p->in_cap); }
-        int n = (int)recv(p->s, (char*)p->in + p->in_len, 65536, 0);
+        if (p->in_len >= 5 && peer_need(p) > SESSION_MSG_MAX) return -1;
+        if (p->in_len >= SESSION_MSG_MAX) break;
+        size_t room = SESSION_MSG_MAX - p->in_len;
+        size_t chunk = room < 65536 ? room : 65536;
+        if (p->in_len + chunk > p->in_cap) {
+            size_t cap = (p->in_len + chunk) * 2;
+            if (cap < p->in_len + chunk) return -1;
+            uint8_t* grown = realloc(p->in, cap);
+            if (!grown) return -1;
+            p->in = grown; p->in_cap = cap;
+        }
+        int n = (int)recv(p->s, (char*)p->in + p->in_len, (int)chunk, 0);
         if (n == 0) return -1;
         if (n < 0) { if (sock_err_again()) break; return -1; }
         p->in_len += (size_t)n;
+        if (p->in_len >= 5 && peer_need(p) > SESSION_MSG_MAX) return -1;
         p->heard = now_ms();
     }
     return 0;
 }
-/* the next whole message, or 0 */
+/* the next whole message: 1 read, 0 not complete, -1 malformed/too large */
 static int peer_msg(Peer* p, int* type, Rd* r) {
     if (p->in_len < 5) return 0;
-    uint32_t n = (uint32_t)p->in[0] | (uint32_t)p->in[1] << 8 | (uint32_t)p->in[2] << 16 | (uint32_t)p->in[3] << 24;
-    if (p->in_len < 5 + (size_t)n) return 0;
+    size_t need = peer_need(p);
+    if (need > SESSION_MSG_MAX) return -1;
+    if (p->in_len < need) return 0;
     *type = p->in[4];
-    r->d = p->in + 5; r->n = n; r->pos = 0; r->bad = 0;
+    r->d = p->in + 5; r->n = need - 5; r->pos = 0; r->bad = 0;
     return 1;
 }
 static void peer_consume(Peer* p, const Rd* r) {
@@ -351,11 +404,21 @@ static void peer_consume(Peer* p, const Rd* r) {
 /* ---------------------------------------------------------------- the console data */
 static void my_console(Console* c) {
     snprintf(c->name, sizeof c->name, "%s", g_name);
-    uint32_t n;
+    uint32_t n = 0;
     const uint8_t* s = backup_image(&n);
-    c->save = malloc(n); memcpy(c->save, s, n); c->save_len = n;
-    const uint8_t* f = firmware_image(&n);
-    c->fw = malloc(n); memcpy(c->fw, f, n); c->fw_len = n;
+    free(c->save); c->save = NULL; c->save_len = 0;
+    if (s && n) {
+        c->save = malloc(n);
+        if (c->save) { memcpy(c->save, s, n); c->save_len = n; }
+        else LOG_WARN("session: out of memory keeping the save\n");
+    }
+    n = 0; const uint8_t* f = firmware_image(&n);
+    free(c->fw); c->fw = NULL; c->fw_len = 0;
+    if (f && n) {
+        c->fw = malloc(n);
+        if (c->fw) { memcpy(c->fw, f, n); c->fw_len = n; }
+        else LOG_WARN("session: out of memory keeping the firmware\n");
+    }
 }
 static void put_console(Buf* b, const Console* c) {
     b_str(b, c->name, 32);
@@ -364,6 +427,8 @@ static void put_console(Buf* b, const Console* c) {
 }
 static void get_console(Rd* r, Console* c) {
     r_str(r, c->name, 32);
+    free(c->save); free(c->fw); c->save = c->fw = NULL;
+    c->save_len = c->fw_len = 0;
     c->save = r_blob(r, &c->save_len);
     c->fw = r_blob(r, &c->fw_len);
 }
@@ -406,15 +471,26 @@ static void host_hello(Peer* p, Rd* r) {
     flog("they say hello: %s, version %s, build %016llx%s", r->bad ? "(unreadable)" : c.name, ver, (unsigned long long)theirs,
          strcmp(magic, MAGIC) ? " (not a DQIX session program)" : "");
     Buf b = { 0 };
-    if (r->bad || strcmp(magic, MAGIC)) { b_str(&b, "That isn't a Dragon Quest IX PC session.", 96); send_msg(p, M_REFUSE, &b); free(b.d); peer_io(p); peer_close(p); return; }
+    if (r->bad || strcmp(magic, MAGIC)) {
+        free(c.save); free(c.fw);
+        b_str(&b, "That isn't a Dragon Quest IX PC session.", 96); send_msg(p, M_REFUSE, &b); free(b.d); peer_io(p); peer_close(p); return;
+    }
     if (strcmp(ver, DQIX_VERSION)) {
         char t[96]; snprintf(t, sizeof t, "Different versions: the host has %s, you have %s. Both need the same.", DQIX_VERSION, ver);
         b_str(&b, t, 96); send_msg(p, M_REFUSE, &b); free(b.d); peer_io(p); peer_close(p);
         news("%s tried to join with a different version (%s)", c.name, ver);
+        free(c.save); free(c.fw);
         return;
     }
     lock();
-    int k = g_n++;
+    int k = g_n;
+    if (k >= SESSION_MAX) {
+        unlock();
+        free(c.save); free(c.fw);
+        b_str(&b, "The session is full.", 96); send_msg(p, M_REFUSE, &b); free(b.d); peer_io(p); peer_close(p);
+        return;
+    }
+    g_n = k + 1;
     g_con[k] = c; p->index = k; p->hello = 1; g_ping[k] = 0;
     unlock();
     b_u8(&b, (uint8_t)k); b_u64(&b, build_id());
@@ -435,9 +511,13 @@ static int compute_delay(void) {
     return d < 3 ? 3 : d > 20 ? 20 : d;
 }
 
-static void write_file(const char* path, const uint8_t* d, uint32_t n) {
+static int write_file(const char* path, const uint8_t* d, uint32_t n) {
     FILE* f = fopen(path, "wb");
-    if (f) { fwrite(d, 1, n, f); fclose(f); }
+    if (!f) { LOG_WARN("session: cannot write %s\n", path); return 0; }
+    int ok = n == 0 || (d && fwrite(d, 1, n, f) == n);
+    if (fclose(f) != 0) ok = 0;
+    if (!ok) LOG_WARN("session: cannot write %s\n", path);
+    return ok;
 }
 
 /* the hidden consoles, to notice one that stops by itself (a crash) */
@@ -670,8 +750,8 @@ static int host_console(int k) {
     char save[300], fw[300];
     snprintf(save, sizeof save, "session/console%d.sav", k + 1);
     snprintf(fw, sizeof fw, "session/console%d.fw", k + 1);
-    write_file(save, g_con[k].save, g_con[k].save_len);
-    write_file(fw, g_con[k].fw, g_con[k].fw_len);
+    if (!write_file(save, g_con[k].save, g_con[k].save_len) ||
+        !write_file(fw, g_con[k].fw, g_con[k].fw_len)) return 0;
     int e = 0;
     snprintf(h->envbuf[e++], 300, "DQIX_HIDDEN=1");
     snprintf(h->envbuf[e++], 300, "DQIX_SESSION_SHM=%s", g_shm);
@@ -788,7 +868,7 @@ static void do_start(void) {
     if (!g_host) { /* the host chose the name */ }
     rtc_set_base(g_rtc);
     rtc_set_utc_offset(g_utc_off);
-    if (!air_init(g_shm, g_me, g_n)) { news("could not set up the shared memory"); g_state = 5; return; }
+    if (!air_init(g_shm, g_me, g_n)) { news("could not set up the shared memory"); astore(g_state, 5); return; }
     for (int k = 0; k < g_n; k++) air_set_name(k, g_con[k].name);
     get_wfc(&g_wfc_rd);
     free(g_wfc_buf); g_wfc_buf = NULL; memset(&g_wfc_rd, 0, sizeof g_wfc_rd);
@@ -817,6 +897,7 @@ static void host_start(void) {
     for (int k = 0; k < g_n; k++) put_console(&b, &g_con[k]);
     size_t wfc_at = b.n;
     put_wfc(&b);
+    if (b.oom || !b.d) { free(b.d); news("out of memory building the start message"); astore(g_state, 5); return; }
     for (int i = 1; i < SESSION_MAX; i++) if (g_peer[i].s != BADSOCK && g_peer[i].hello) send_msg(&g_peer[i], M_START, &b);
     { Rd own = { b.d + wfc_at, b.n - wfc_at, 0, 0 }; g_wfc_rd = own; g_wfc_buf = b.d; }   /* the same files here (after the log opens) */
     /* push it out before the game starts */
@@ -832,8 +913,8 @@ static void host_start(void) {
 
 /* ---------------------------------------------------------------- running */
 static void console_left(int k, uint64_t last) {
-    if (k < 0 || k >= g_n || g_gone[k]) return;
-    g_gone[k] = 1;
+    if (k < 0 || k >= aload(g_n) || aload(g_gone[k])) return;
+    astore(g_gone[k], 1);
     air_input_put(k, last, AIR_INPUT_END);
     news("%s left (their DS is switched off)", g_con[k].name);
 }
@@ -854,7 +935,7 @@ static void check_children(void) {
         if (!dead) continue;
         g_child_dead[k] = 1;
         air_set_gone(k);                                           /* nobody waits for it any more */
-        if (!g_gone[k]) news("%s's DS stopped by itself (exit code %d, see session\\console%d.log)", g_con[k].name, (int)code, k + 1);
+        if (!aload(g_gone[k])) news("%s's DS stopped by itself (exit code %d, see session\\console%d.log)", g_con[k].name, (int)code, k + 1);
     }
 }
 
@@ -865,8 +946,8 @@ static void check_hashes(void) {
             static int matched; if (mine == g_pending[i].hash && ++matched % 10 == 1) LOG_INFO("session: in sync with %s at frame %llu (%d checks)\n", g_con[g_pending[i].k].name, (unsigned long long)g_pending[i].frame, matched);
             flog("sync with %s at frame %llu: %s", g_con[g_pending[i].k].name, (unsigned long long)g_pending[i].frame, mine == g_pending[i].hash ? "same" : "DIFFERENT");
             if (getenv("DQIX_SYNCLOG")) fprintf(stderr, "sync %d %llu %s\n", g_pending[i].k, (unsigned long long)g_pending[i].frame, mine == g_pending[i].hash ? "ok" : "MISMATCH");
-            if (mine != g_pending[i].hash && !g_desync) {
-                g_desync = 1;
+            if (mine != g_pending[i].hash && !aload(g_desync)) {
+                astore(g_desync, 1);
                 news("OUT OF SYNC with %s at frame %llu: the PCs no longer agree. Leave and start a new session.",
                      g_con[g_pending[i].k].name, (unsigned long long)g_pending[i].frame);
             }
@@ -954,8 +1035,8 @@ static void watch(void) {
  * own messages (M_CHAT: [player][length][UTF-8 text]) to the host, which
  * passes them on to everyone else; the consoles never see them, so they
  * can't change the game. Kept in memory only (never in files or reports). */
-static ChatLine g_chat[SESSION_CHAT_KEEP]; static int g_chat_n; static unsigned g_chat_seq;
-static char g_chat_out[8][SESSION_CHAT_LEN]; static int g_chat_out_n;   /* typed here: the network thread sends them */
+static ChatLine g_chat[SESSION_CHAT_KEEP]; static int g_chat_n; static _Atomic unsigned g_chat_seq;
+static char g_chat_out[8][SESSION_CHAT_LEN]; static _Atomic int g_chat_out_n;   /* typed here: the network thread sends them */
 static double g_chat_last[SESSION_MAX];                                  /* host: each player's last message (the rate) */
 static double g_chat_mine;
 static void chat_clean(char* out, const char* in) {               /* no control characters, at most SESSION_CHAT_LEN - 1 bytes of whole letters */
@@ -977,15 +1058,16 @@ static void chat_add(int from, const char* text) {
     c->from = from;
     snprintf(c->name, sizeof c->name, "%s", from >= 0 && from < SESSION_MAX && g_con[from].name[0] ? g_con[from].name : "?");
     chat_clean(c->text, text);
-    g_chat_seq++;
+    astore(g_chat_seq, aload(g_chat_seq) + 1);
     unlock();
 }
 /* the host removes a player (a guest; in the lobby or the game): they're told, and their DS switched off */
-static int g_kick_req = -1;
+static _Atomic int g_kick_req = -1;
 static void peer_lost(int i);
-void session_kick(int k) { if (g_host && k > 0 && k < SESSION_MAX) g_kick_req = k; }
+void session_kick(int k) { if (g_host && k > 0 && k < SESSION_MAX) astore(g_kick_req, k); }
 static void kick_now(void) {
-    int k = g_kick_req; g_kick_req = -1;
+    int k = __atomic_exchange_n(&g_kick_req, -1, __ATOMIC_ACQ_REL);
+    if (k < 0) return;
     for (int i = 1; i < SESSION_MAX; i++) {
         if (g_peer[i].s == BADSOCK || g_peer[i].index != k) continue;
         Buf b = { 0 }; b_str(&b, "The host removed you from the session.", 96); send_msg(&g_peer[i], M_REFUSE, &b); free(b.d);
@@ -1003,12 +1085,13 @@ int session_chat_send(const char* text) {
     if (now - g_chat_mine < 700) return -1;                          /* (one message at a time) */
     g_chat_mine = now;
     lock();
-    if (g_chat_out_n < 8) snprintf(g_chat_out[g_chat_out_n++], SESSION_CHAT_LEN, "%s", t);
+    int on = aload(g_chat_out_n);
+    if (on < 8) { snprintf(g_chat_out[on], SESSION_CHAT_LEN, "%s", t); astore(g_chat_out_n, on + 1); }
     unlock();
     chat_add(g_me, t);
     return 1;
 }
-unsigned session_chat_seq(void) { return g_chat_seq; }
+unsigned session_chat_seq(void) { return aload(g_chat_seq); }
 int session_public(void) { return getenv("DQIX_ROOM_OPEN") || getenv("DQIX_ROOM_PUBLIC"); }
 int session_chat_lines(ChatLine* out, int max) {
     lock();
@@ -1026,7 +1109,7 @@ static void chat_send_to(int except, int from, const char* text) {
 }
 static void chat_flush(void) {                                     /* (network thread) */
     char out[8][SESSION_CHAT_LEN]; int n;
-    lock(); n = g_chat_out_n; memcpy(out, g_chat_out, sizeof out); g_chat_out_n = 0; unlock();
+    lock(); n = aload(g_chat_out_n); memcpy(out, g_chat_out, sizeof out); astore(g_chat_out_n, 0); unlock();
     for (int i = 0; i < n; i++) chat_send_to(-1, g_me, out[i]);
 }
 static void got_chat(int from_peer, Rd* r) {
@@ -1055,7 +1138,7 @@ static void handle(int i, int type, Rd* r) {
     switch (type) {
     case M_HELLO: if (g_host && !p->hello) host_hello(p, r); break;
     case M_WELCOME: {
-        g_me = r_u8(r);
+        astore(g_me, r_u8(r));
         uint64_t theirs = r->pos + 8 <= r->n ? r_u64(r) : 0;
         lock(); g_state = 2; unlock();
         g_build[0] = theirs;
@@ -1076,7 +1159,7 @@ static void handle(int i, int type, Rd* r) {
         g_n = n; g_delay = d; g_rtc = rtc;
         for (int k = 0; k < n; k++) get_console(r, &g_con[k]);
         unlock();
-        if (r->bad) { news("the start message was damaged"); g_state = 5; break; }
+        if (r->bad) { news("the start message was damaged"); astore(g_state, 5); break; }
         g_wfc_rd = *r;
         do_start();
         break;
@@ -1085,7 +1168,7 @@ static void handle(int i, int type, Rd* r) {
     case M_HASH: if (g_running) got_hash(i, r); break;
     case M_LEAVE: { int k = r_u8(r); uint64_t last = r_u64(r); if (g_running) console_left(k, last); break; }
     case M_PING: { Buf b = { 0 }; b_put(&b, r->d, r->n); send_msg(p, M_PONG, &b); free(b.d); break; }
-    case M_PONG: { double t = now_ms(); if (p->index > 0 && p->index < SESSION_MAX) { lock(); g_ping[p->index] = (int)(t - p->ping_sent); unlock(); } break; }
+    case M_PONG: { double t = now_ms(); if (p->index >= 0 && p->index < SESSION_MAX) { lock(); g_ping[p->index] = (int)(t - p->ping_sent); unlock(); } break; }
     case M_CHAT: if (g_state == 2 || g_state == 3) got_chat(i, r); break;
     case M_REFUSE: {
         char why[96]; r_str(r, why, 96); news("%s", why);
@@ -1176,19 +1259,29 @@ static void* net_thread(void* u)
             for (int i = 1; i < SESSION_MAX; i++) if (g_peer[i].s != BADSOCK && g_peer[i].hello) { g_peer[i].ping_sent = last_ping; Buf b = { 0 }; b_u64(&b, 0); send_msg(&g_peer[i], M_PING, &b); free(b.d); }
             host_send_lobby();
         }
-        if (g_host && g_state == 2 && (g_start_req || (g_auto_players && g_n >= g_auto_players))) { g_start_req = 0; host_start(); }
-        if (g_running) { send_mine(); check_hashes(); check_children(); watch(); keep_alive(); }
-        if (g_chat_out_n) chat_flush();
-        if (g_kick_req >= 0) kick_now();
+        if (g_host && aload(g_state) == 2) {
+            int req = __atomic_exchange_n(&g_start_req, 0, __ATOMIC_ACQ_REL);
+            if (req || (g_auto_players && aload(g_n) >= g_auto_players)) host_start();
+        }
+        if (aload(g_running)) { send_mine(); check_hashes(); check_children(); watch(); keep_alive(); }
+        if (aload(g_chat_out_n)) chat_flush();
+        if (aload(g_kick_req) >= 0) kick_now();
         for (int i = 0; i < SESSION_MAX; i++) {
             Peer* p = &g_peer[i];
             if (p->s == BADSOCK) continue;
             if (peer_io(p) < 0) { peer_lost(i); continue; }
             int type; Rd r;
-            while (p->s != BADSOCK && peer_msg(p, &type, &r)) { handle(i, type, &r); if (p->s != BADSOCK) peer_consume(p, &r); }
+            for (;;) {
+                int pr = peer_msg(p, &type, &r);
+                if (pr < 0) { peer_lost(i); break; }
+                if (pr == 0) break;
+                handle(i, type, &r);
+                if (p->s == BADSOCK) break;
+                peer_consume(p, &r);
+            }
             if (p->s != BADSOCK && peer_io(p) < 0) peer_lost(i);
         }
-        if (g_cancel_req) break;
+        if (aload(g_cancel_req)) break;
         sleep_ms(1);
     }
 #ifdef _WIN32
@@ -1479,9 +1572,11 @@ static void session_wireless(void) {
  * session/wfc. */
 #define WFC_SEND_MAX (8 << 20)
 static void put_wfc(Buf* b) {
+    if (b->oom) return;
     char games[8][64], files[256][64];
     int ng = list_dir("wfc", 1, games, 8);
     size_t count_at = b->n; b_u32(b, 0);
+    if (b->oom || !b->d || count_at + 4 > b->n) return;
     uint32_t count = 0; size_t total = 0;
     for (int g = 0; g < ng; g++) {
         char dir[200]; snprintf(dir, sizeof dir, "wfc/%s", games[g]);
@@ -1490,9 +1585,10 @@ static void put_wfc(Buf* b) {
             char path[300]; snprintf(path, sizeof path, "%s/%s", dir, files[i]);
             FILE* f = fopen(path, "rb"); if (!f) continue;
             fseek(f, 0, SEEK_END); long len = ftell(f); fseek(f, 0, SEEK_SET);
-            if (len < 0 || total + (size_t)len > WFC_SEND_MAX) { fclose(f); continue; }
+            if (len < 0 || (size_t)len > WFC_SEND_MAX - total) { fclose(f); continue; }
             uint8_t* d = malloc((size_t)len + 1);
-            if (d && fread(d, 1, (size_t)len, f) == (size_t)len) {
+            if (!d) { fclose(f); continue; }
+            if (fread(d, 1, (size_t)len, f) == (size_t)len) {
                 char name[128]; snprintf(name, sizeof name, "%s/%s", games[g], files[i]);
                 b_str(b, name, 128); b_u32(b, (uint32_t)len); b_put(b, d, (size_t)len);
                 count++; total += (size_t)len;
@@ -1500,6 +1596,7 @@ static void put_wfc(Buf* b) {
             free(d); fclose(f);
         }
     }
+    if (b->oom || !b->d || count_at + 4 > b->n) return;
     b->d[count_at] = (uint8_t)count; b->d[count_at + 1] = (uint8_t)(count >> 8);
     b->d[count_at + 2] = (uint8_t)(count >> 16); b->d[count_at + 3] = (uint8_t)(count >> 24);
 }
@@ -1526,7 +1623,7 @@ static void get_wfc(Rd* r) {
         make_dir(dir);
         char path[300]; snprintf(path, sizeof path, "session/wfc/%s", name);
         FILE* f = fopen(path, "wb");
-        if (f) { fwrite(d, 1, len, f); fclose(f); written++; }
+        if (f) { if (len == 0 || fwrite(d, 1, len, f) == len) written++; fclose(f); }
         free(d);
     }
     flog("built-in Wi-Fi: %u files from the host", (unsigned)written);
@@ -1655,15 +1752,16 @@ void session_info(SessionInfo* o) {
     memset(o, 0, sizeof *o);
     if (!g_requested) return;
     lock();
-    o->state = g_state; o->host = g_host; o->me = g_me; o->n = g_n; o->delay = g_delay; o->desync = g_desync;
-    for (int k = 0; k < g_n && k < SESSION_MAX; k++) { snprintf(o->names[k], 32, "%s", g_con[k].name); o->ping_ms[k] = g_ping[k]; o->gone[k] = g_gone[k]; }
+    int n = aload(g_n);
+    o->state = aload(g_state); o->host = g_host; o->me = aload(g_me); o->n = n; o->delay = aload(g_delay); o->desync = aload(g_desync);
+    for (int k = 0; k < n && k < SESSION_MAX; k++) { snprintf(o->names[k], 32, "%s", g_con[k].name); o->ping_ms[k] = g_ping[k]; o->gone[k] = aload(g_gone[k]); }
     snprintf(o->address, sizeof o->address, "%s", g_addr);
     snprintf(o->message, sizeof o->message, "%s", g_msg);
     snprintf(o->hint, sizeof o->hint, "%s", g_hint);
-    o->ready = !g_host || g_upnp_done;
+    o->ready = !g_host || aload(g_upnp_done);
     o->reach = g_reach;
     unlock();
 }
-void session_start_now(void) { if (g_host) g_start_req = 1; }
-void session_cancel(void) { g_cancel_req = 1; }
+void session_start_now(void) { if (g_host) astore(g_start_req, 1); }
+void session_cancel(void) { astore(g_cancel_req, 1); }
 void session_set_name(const char* name) { if (name && *name) snprintf(g_name, sizeof g_name, "%s", name); }

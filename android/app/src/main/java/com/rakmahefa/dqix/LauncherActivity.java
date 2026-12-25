@@ -358,9 +358,7 @@ public class LauncherActivity extends Activity {
                     log("the ROM copied: " + humanBytes(target.length()) + " into " + target.getParentFile());
                     Toast.makeText(this, "The ROM is in the workspace.", Toast.LENGTH_SHORT).show();
                 } else {
-                    //noinspection ResultOfMethodCallIgnored
-                    target.delete();
-                    log("the ROM copy failed: " + error);
+                    log("the ROM copy failed: " + error + " (the previous ROM, if any, is kept)");
                     Toast.makeText(this, error, Toast.LENGTH_LONG).show();
                 }
                 refresh();
@@ -370,13 +368,16 @@ public class LauncherActivity extends Activity {
 
     /** Copy the picked document into the workspace as data/dqix.nds.
      *  A zip is opened and its .nds entry taken out (the same rule the
-     *  desktop's BUILD scripts hold); anything else is copied raw. */
+     *  desktop's BUILD scripts hold); anything else is copied raw.
+     *  The copy lands in a temporary next to it and is renamed over the
+     *  target when whole, so a failed copy leaves the old ROM in place. */
     private String copyRom(Uri uri, File target) {
+        //noinspection ResultOfMethodCallIgnored
+        target.getParentFile().mkdirs();
+        File tmp = new File(target.getParentFile(), target.getName() + ".tmp");
         try (InputStream in = new java.io.BufferedInputStream(
                 getContentResolver().openInputStream(uri), 8)) {
             if (in == null) return "The chosen file could not be read.";
-            //noinspection ResultOfMethodCallIgnored
-            target.getParentFile().mkdirs();
             in.mark(4);
             int b0 = in.read(), b1 = in.read();
             in.reset();                              // replayed from the buffer
@@ -388,22 +389,35 @@ public class LauncherActivity extends Activity {
                         if (entry.isDirectory()) continue;
                         String name = entry.getName();
                         if (name.toLowerCase(java.util.Locale.US).endsWith(".nds")) {
-                            try (OutputStream out = new FileOutputStream(target)) {
+                            try (OutputStream out = new FileOutputStream(tmp)) {
                                 pump(zip, out);
                             }
-                            return null;
+                            return commitTmp(tmp, target, "The ROM");
                         }
                     }
                     return "No Dragon Quest IX ROM (.nds) was found in that zip.";
                 }
             }
-            try (OutputStream out = new FileOutputStream(target)) {
+            try (OutputStream out = new FileOutputStream(tmp)) {
                 pump(in, out);
             }
-            return null;
+            return commitTmp(tmp, target, "The ROM");
         } catch (IOException | SecurityException e) {
             return "The ROM could not be copied: " + e.getMessage();
+        } finally {
+            if (tmp.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                tmp.delete();
+            }
         }
+    }
+
+    /** Rename a finished temporary file over the target; the old file stays
+     *  untouched until the new one is whole. */
+    private static String commitTmp(File tmp, File target, String what) {
+        //noinspection ResultOfMethodCallIgnored
+        if (!tmp.renameTo(target)) return what + " could not be moved into place.";
+        return null;
     }
 
     private static void pump(InputStream in, OutputStream out) throws IOException {
@@ -425,7 +439,11 @@ public class LauncherActivity extends Activity {
     }
 
     private boolean prepared() {
-        return romPresent() && new File(codeDir(), "arm9_overlays/overlays.yaml").isFile();
+        File code = codeDir();
+        return romPresent()
+                && new File(code, "arm9/arm9.bin").isFile()
+                && new File(code, "arm7/arm7.bin").isFile()
+                && new File(code, "arm9_overlays/overlays.yaml").isFile();
     }
 
     // ---------------------------------------------------------- prepare
@@ -440,9 +458,9 @@ public class LauncherActivity extends Activity {
             String note;
             try {
                 note = prepareWorkspace(rom, out);
-            } catch (IllegalArgumentException e) {
+            } catch (RuntimeException e) {
                 note = null;
-                final String message = e.getMessage();
+                final String message = e.getMessage() != null ? e.getMessage() : e.toString();
                 runOnUiThread(() -> {
                     stopWorking();
                     log("Prepare failed: " + message);
@@ -556,17 +574,31 @@ public class LauncherActivity extends Activity {
         try (ZipInputStream zip = new ZipInputStream(getAssets().open(asset))) {
             //noinspection ResultOfMethodCallIgnored
             outDir.mkdirs();
+            String root = outDir.getCanonicalPath();
             ZipEntry entry;
             byte[] buffer = new byte[1 << 16];
             while ((entry = zip.getNextEntry()) != null) {
                 if (entry.isDirectory()) continue;
                 File target = new File(outDir, entry.getName());
+                String path = target.getCanonicalPath();        /* refuses ../ entries (zip slip) */
+                if (!path.startsWith(root + File.separator))
+                    return "The source archive holds an unsafe path: " + entry.getName();
                 File parent = target.getParentFile();
-                if (parent != null) //noinspection ResultOfMethodCallIgnored
-                    parent.mkdirs();
-                try (OutputStream out = new FileOutputStream(target)) {
-                    int n;
-                    while ((n = zip.read(buffer)) > 0) out.write(buffer, 0, n);
+                if (parent == null) parent = outDir;
+                //noinspection ResultOfMethodCallIgnored
+                parent.mkdirs();
+                File tmp = new File(parent, target.getName() + ".tmp");
+                try {
+                    try (OutputStream out = new FileOutputStream(tmp)) {
+                        int n;
+                        while ((n = zip.read(buffer)) > 0) out.write(buffer, 0, n);
+                    }
+                    if (!tmp.renameTo(target)) return "The source file could not be moved into place: " + entry.getName();
+                } finally {
+                    if (tmp.exists()) {
+                        //noinspection ResultOfMethodCallIgnored
+                        tmp.delete();
+                    }
                 }
             }
             return null;

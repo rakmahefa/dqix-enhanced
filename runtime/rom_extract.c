@@ -20,6 +20,13 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 
+#ifdef _WIN32
+#include <io.h>
+__declspec(dllimport) int __stdcall MoveFileExA(const char *from, const char *to, unsigned long flags);
+#else
+#include <unistd.h>
+#endif
+
 #include "rom_extract.h"
 
 /* ---------------------------------------------------------------- helpers */
@@ -52,11 +59,11 @@ static uint8_t* blz_decompress(const uint8_t* data, size_t len, size_t* out_len)
     }
     uint32_t comp_len = top_hdr & 0xFFFFFFu, hdr_len = top_hdr >> 24;
     if (comp_len > len || hdr_len > len) return NULL;
+    if ((size_t)extra > SIZE_MAX - len) return NULL;
     size_t total = len + extra;
-    if (total < len) return NULL;
-    uint8_t* out = malloc(total);
+    uint8_t* out = calloc(total, 1);         /* (the tail is zero unless the walk writes it) */
     if (!out) return NULL;
-    memcpy(out, data, len);                  /* out[:len] == data, the tail zero */
+    memcpy(out, data, len);                  /* out[:len] == data */
     int64_t src = (int64_t)len - (int64_t)hdr_len;
     int64_t dst = (int64_t)total;
     int64_t stop = (int64_t)len - (int64_t)comp_len;
@@ -110,15 +117,31 @@ static int mkdir_concat(const char* dir, const char* sub) {
     return mkdir_one(path);
 }
 
-/* write(dir/name, n bytes) — name may carry one subfolder (arm9/...) */
+/* write(dir/name, n bytes) — name may carry one subfolder (arm9/...).
+ * Written to a temporary next to the target, flushed to the disk, then
+ * renamed over it: an interrupted write leaves the old file or none, never
+ * half a game file. */
 static int write_file2(const char* dir, const char* name, const void* data, size_t n) {
-    char path[1024];
+    char path[1024], tmp[1100];
     if (snprintf(path, sizeof path, "%s/%s", dir, name) >= (int)sizeof path) return -1;
-    FILE* f = fopen(path, "wb");
+    if (snprintf(tmp, sizeof tmp, "%s.tmp", path) >= (int)sizeof tmp) return -1;
+    FILE* f = fopen(tmp, "wb");
     if (!f) return -1;
-    int ok = fwrite(data, 1, n, f) == n;
-    fclose(f);
-    return ok ? 0 : -1;
+    int ok = n == 0 || fwrite(data, 1, n, f) == n;
+    if (ok && fflush(f) != 0) ok = 0;
+#ifdef _WIN32
+    if (ok && _commit(_fileno(f)) != 0) ok = 0;
+#else
+    if (ok && fsync(fileno(f)) != 0) ok = 0;
+#endif
+    if (fclose(f) != 0) ok = 0;
+    if (!ok) { remove(tmp); return -1; }
+#ifdef _WIN32
+    if (!MoveFileExA(tmp, path, 1 | 8)) { remove(tmp); return -1; }
+#else
+    if (rename(tmp, path) != 0) { remove(tmp); return -1; }
+#endif
+    return 0;
 }
 
 /* A growing string, for the overlays table */
@@ -425,7 +448,12 @@ int rom_extract(const char* rom_path, const char* out_dir,
             }
             if (comp) {
                 size_t out_len = 0;
-                dec = blz_decompress(rom + fstart, flags & 0xFFFFFF, &out_len);
+                uint32_t flen = flags & 0xFFFFFF;
+                if (flen > fend - fstart) {
+                    free(yaml.buf); free(note.buf); free(blocks); free(arm9); free(rom);
+                    return fail(status, status_size, "overlay %u's compressed part runs past its file", oid);
+                }
+                dec = blz_decompress(rom + fstart, flen, &out_len);
                 if (!dec) {
                     free(yaml.buf); free(note.buf); free(blocks); free(arm9); free(rom);
                     return fail(status, status_size, "overlay %u did not decompress", oid);

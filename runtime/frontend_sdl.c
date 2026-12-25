@@ -1698,6 +1698,7 @@ static void gl_dump_hook(void) {
     if (!f) return;
     if (getenv("DQIX_GL_DUMP_FULL")) {                       /* at the rendering resolution */
         int w, h; uint8_t* rgb = gl_read_full(&w, &h);
+        if (!rgb) { fclose(f); remove(path); return; }
         fprintf(f, "P6\n%d %d\n255\n", w, h);
         fwrite(rgb, 1, (size_t)w * h * 3, f);
         free(rgb);
@@ -1752,6 +1753,7 @@ static char g_report_shot_file[64] = "window.png";              /* (tests: DQIX_
 static void report_window_shot(int w, int h) {
     if (!g_report_shot_dir[0] || w <= 0 || h <= 0) return;
     uint8_t* rgb = gl_read_window(w, h);
+    if (!rgb) return;
     int k = (w + 1919) / 1920; if (k < 1) k = 1;
     int ow = w / k, oh = h / k;
     uint8_t* out = malloc((size_t)ow * oh * 3);
@@ -1810,6 +1812,7 @@ static void window_shot_hook(int w, int h, int second) {
     char key[32]; snprintf(key, sizeof key, ",%llu,", (unsigned long long)g_frame);
     if (!strstr(list, key)) return;
     uint8_t* rgb = gl_read_window(w, h);
+    if (!rgb) return;
     char path[64]; snprintf(path, sizeof path, second ? "win%06llu_2.ppm" : "win%06llu.ppm", (unsigned long long)g_frame);
     FILE* f = fopen(path, "wb");
     if (f) { fprintf(f, "P6\n%d %d\n255\n", w, h); fwrite(rgb, 1, (size_t)w * h * 3, f); fclose(f); }
@@ -2842,7 +2845,7 @@ static int ingame_dialog_run(const char* title, const char* text, const char* co
         static int k; int w, h; SDL_GL_GetDrawableSize(g_win, &w, &h);
         present();
         uint8_t* rgb = gl_read_window(w, h); char path[32]; snprintf(path, sizeof path, "dialog%02d.ppm", k++);
-        FILE* f = fopen(path, "wb"); if (f) { fprintf(f, "P6\n%d %d\n255\n", w, h); fwrite(rgb, 1, (size_t)w * h * 3, f); fclose(f); } free(rgb);
+        if (rgb) { FILE* f = fopen(path, "wb"); if (f) { fprintf(f, "P6\n%d %d\n255\n", w, h); fwrite(rgb, 1, (size_t)w * h * 3, f); fclose(f); } free(rgb); }
         int key = SDL_SCANCODE_RETURN, a = 0; ingame_menu_key((SDL_Scancode)key, &a);
     }
     while ((r = ingame_dialog_result(checked)) < 0) {
@@ -2878,7 +2881,7 @@ static void shot_for_tests(const char* stem) {
     static int k; int w, h; SDL_GL_GetDrawableSize(g_win, &w, &h);
     present();
     uint8_t* rgb = gl_read_window(w, h); char path[40]; snprintf(path, sizeof path, "%s%02d.ppm", stem, k++);
-    FILE* f = fopen(path, "wb"); if (f) { fprintf(f, "P6\n%d %d\n255\n", w, h); fwrite(rgb, 1, (size_t)w * h * 3, f); fclose(f); } free(rgb);
+    if (rgb) { FILE* f = fopen(path, "wb"); if (f) { fprintf(f, "P6\n%d %d\n255\n", w, h); fwrite(rgb, 1, (size_t)w * h * 3, f); fclose(f); } free(rgb); }
 }
 static const uint32_t* (*g_list_picture)(int row, int* w, int* h);   /* set by the caller: a picture beside the list */
 static int list_run(const char* title, const char* const* items, const char* const* rights, int n, int sel, const char* foot) {
@@ -5689,7 +5692,7 @@ void frontend_frame(void) {
                 for (int i = 0; ; i++) {
                     present();
                     { uint8_t* rgb = gl_read_window(w, h); char path[32]; snprintf(path, sizeof path, "menu%02d.ppm", i);
-                      FILE* f = fopen(path, "wb"); if (f) { fprintf(f, "P6\n%d %d\n255\n", w, h); fwrite(rgb, 1, (size_t)w * h * 3, f); fclose(f); } free(rgb); }
+                      if (rgb) { FILE* f = fopen(path, "wb"); if (f) { fprintf(f, "P6\n%d %d\n255\n", w, h); fwrite(rgb, 1, (size_t)w * h * 3, f); fclose(f); } free(rgb); } }
                     if (!keys[i] || !ingame_menu_is_open()) break;
                     char k = keys[i]; int act = 0;
                     SDL_Scancode sc = k == 'U' ? SDL_SCANCODE_UP : k == 'D' ? SDL_SCANCODE_DOWN : k == 'E' ? SDL_SCANCODE_RETURN :

@@ -193,12 +193,13 @@ void backup_init(const char* path) {
         if (n) { g_backup_size = (uint32_t)n; g_backup_existed = 1; }
         LOG_INFO("save: loaded %zu bytes from %s\n", n, path);
     }
-    g_backup_at_boot = malloc(g_backup_size);
-    memcpy(g_backup_at_boot, g_backup, g_backup_size);
+    g_backup_at_boot = malloc(g_backup_size ? g_backup_size : 1);
+    if (g_backup_at_boot) memcpy(g_backup_at_boot, g_backup, g_backup_size);
+    else LOG_WARN("save: out of memory keeping the save as it was at launch\n");
 }
 
 /* For reports: the save at launch (if there was one) and as it is now. */
-int backup_write_boot(FILE* f) { if (!g_backup_existed) return 0; fwrite(g_backup_at_boot, 1, g_backup_size, f); return 1; }
+int backup_write_boot(FILE* f) { if (!g_backup_existed || !g_backup_at_boot) return 0; return fwrite(g_backup_at_boot, 1, g_backup_size, f) == g_backup_size; }
 void backup_write_now(FILE* f) { fwrite(g_backup, 1, g_backup_size, f); }
 
 const uint8_t* backup_image(uint32_t* size) { *size = g_backup_size; return g_backup; }
@@ -212,9 +213,10 @@ void backup_flush(void) {
     }
     FILE* f = fopen(g_backup_path, "wb");
     if (!f) { LOG_WARN("save: cannot write %s\n", g_backup_path); return; }
-    fwrite(g_backup, 1, g_backup_size, f);
-    fclose(f);
-    g_backup_dirty = 0;
+    int ok = fwrite(g_backup, 1, g_backup_size, f) == g_backup_size && fflush(f) == 0;
+    if (fclose(f) != 0) ok = 0;
+    if (ok) g_backup_dirty = 0;
+    else LOG_WARN("save: cannot write %s\n", g_backup_path);
 }
 
 /* ---------------------------------------------------------------- downloadable content
@@ -350,7 +352,10 @@ static uint8_t backup_xfer(uint8_t in, int hold) {
         if (g_bk_cmd == 0xDB || g_bk_cmd == 0xD8) {               /* page / sector erase */
             uint32_t sz = g_bk_cmd == 0xDB ? 0x100 : 0x10000;
             uint32_t a = (g_bk_addr % g_backup_size) & ~(sz - 1);
-            memset(&g_backup[a], 0xFF, sz);
+            if (a < g_backup_size) {
+                if (a + sz > g_backup_size) sz = g_backup_size - a;
+                memset(&g_backup[a], 0xFF, sz);
+            }
             g_backup_dirty = 1;
         }
         if (g_bk_cmd == 0x02 || g_bk_cmd == 0x0A || g_bk_cmd == 0xDB || g_bk_cmd == 0xD8) g_bk_status &= ~2;

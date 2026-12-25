@@ -2292,7 +2292,11 @@ void gl_set_skin(const uint8_t* rgba, int w, int h) {
 
 /* The window as shown (for tests): top-down RGB, caller frees. */
 uint8_t* gl_read_window(int w, int h) {
-    uint8_t* buf = malloc((size_t)w * h * 4), *rgb = malloc((size_t)w * h * 3);
+    if (w <= 0 || h <= 0) return NULL;
+    size_t n = (size_t)w * (size_t)h;
+    if (n > (size_t)-1 / 4) return NULL;
+    uint8_t* buf = malloc(n * 4), *rgb = malloc(n * 3);
+    if (!buf || !rgb) { free(buf); free(rgb); return NULL; }
     p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
     p_glReadBuffer(GL_BACK);
     p_glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, buf);
@@ -2308,8 +2312,14 @@ uint8_t* gl_read_window(int w, int h) {
 /* Both screens at the rendering resolution, top-down RGB (caller frees). */
 uint8_t* gl_read_full(int* out_w, int* out_h) {
     int w = g_fb3_w, h = g_fb_h * 2;
-    uint8_t* buf = malloc((size_t)w * h * 4);
-    uint8_t* rgb = malloc((size_t)w * h * 3);
+    if (out_w) *out_w = 0;
+    if (out_h) *out_h = 0;
+    if (w <= 0 || h <= 0) return NULL;
+    size_t n = (size_t)w * (size_t)h;
+    if (n > (size_t)-1 / 4) return NULL;
+    uint8_t* buf = malloc(n * 4);
+    uint8_t* rgb = malloc(n * 3);
+    if (!buf || !rgb) { free(buf); free(rgb); return NULL; }
     p_glBindFramebuffer(GL_FRAMEBUFFER, final_fbo);
     p_glReadBuffer(GL_COLOR_ATTACHMENT0);
     p_glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, buf);
@@ -2321,13 +2331,16 @@ uint8_t* gl_read_full(int* out_w, int* out_h) {
             q[0] = p[0]; q[1] = p[1]; q[2] = p[2];
         }
     free(buf);
-    *out_w = w; *out_h = h;
+    if (out_w) *out_w = w;
+    if (out_h) *out_h = h;
     return rgb;
 }
 
 void gl_read_screens(uint32_t out[2][256 * 192]) {
     int w = g_fb3_w, h = g_fb_h * 2;
-    uint8_t* buf = malloc((size_t)w * h * 4);
+    if (w <= 0 || h <= 0 || (size_t)w * (size_t)h > (size_t)-1 / 4) { memset(out, 0, 2 * 256 * 192 * sizeof(uint32_t)); return; }
+    uint8_t* buf = malloc((size_t)w * (size_t)h * 4);
+    if (!buf) { memset(out, 0, 2 * 256 * 192 * sizeof(uint32_t)); return; }
     p_glBindFramebuffer(GL_FRAMEBUFFER, final_fbo);
     p_glReadBuffer(GL_COLOR_ATTACHMENT0);
     p_glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, buf);
