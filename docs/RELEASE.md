@@ -94,8 +94,8 @@ list on 2026-12-08) show the growth the split removes.
    current time. Fixed: entries are sorted, `uid`/`gid`/`mtime` are fixed, the
    gzip header has no name and `mtime = 0`. A test builds the same archive twice
    and compares the SHA256.
-4. **The full matrix ran on every push, and nothing else did.** A push to
-   `upstream-dev` started the two-architecture build (and, on `feat/**`, another
+4. **The full matrix ran on every push, and nothing else did.** The former
+   sync branch started the two-architecture build (and, on `feat/**`, another
    one) while the fast checks lived only inside it. The fork now has one
    workflow, `ci.yml`: `checks` runs on every push and pull request, both
    matrices (`matrix-linux`, `matrix-android`) run on every push, pull request
@@ -127,8 +127,8 @@ list on 2026-12-08) show the growth the split removes.
 
 ## The relay, telemetry and research decisions (cycle 2 M2, the v36.5 merge)
 
-The upstream v36.5 merge forces two decisions before any release
-(`MILESTONES.md`, cycle 2 M2). Decided and applied to the build at the merge:
+The upstream v36.5 merge forces three decisions before any release
+(cycle 2 M2). Decided and applied to the build at the merge:
 
 1. **This fork ships its own relay, not upstream's.** Upstream's worker
    version-gates sessions against *upstream's own* `runtime/version.h`
@@ -192,10 +192,10 @@ head `3b7ae44` + the split):**
 | launcher preview screenshots (headless) + PNG conversion | 1.8 s |
 
 The budgets (10 / 15 / 45 / 15 min) stay: the re-measured local numbers are
-well inside them, and the hosted numbers recorded in `MILESTONES.md`'s
-evidence log (Checks run #21 40 s, Matrix run #17 2 min 22 s on the M4 head;
-this milestone's runs land in the same log) confirm the merge did not move
-anything near a budget. The one structural change: the full matrix build
+well inside them, and the hosted numbers recorded in the milestone evidence
+log (in git history; Checks run #21 40 s, Matrix run #17 2 min 22 s on the M4
+head; this milestone's runs land in the same log) confirm the merge did not
+move anything near a budget. The one structural change: the full matrix build
 also produces the source archive now, and its x86_64 leg uploads it —
 measured overhead on the build job is the 1.7 s packaging step, not a
 workflow change.
@@ -216,7 +216,7 @@ hosted macOS job in the unified pipeline.
 
 Flakiness policy: a check that fails without a code change is quarantined with
 an issue and removed from the required set; it is not silently retried. No
-retry loops are configured in either workflow.
+retry loops are configured.
 
 ## Channels and rollback (the launcher artifact)
 
@@ -236,7 +236,7 @@ retry loops are configured in either workflow.
 
 ## What M5 did (cycle 2) and what remains gated
 
-Done, with the evidence in `MILESTONES.md`'s cycle-2 log:
+Done, with the evidence in the cycle-2 log (in git history):
 
 - The release split in two archives (the contract above), the reason
   measured and recorded; the artifact-contract, payload and separation tests
@@ -252,9 +252,9 @@ Done, with the evidence in `MILESTONES.md`'s cycle-2 log:
   verified structurally through the hosted matrix build (aarch64 ELF,
   payload rpath, archive contract); no arm64 machine exists here to run it.
 - Channels and rollback stated (above).
-- The sync drill recorded (`docs/UPSTREAM-SYNC.md`, cycle-2 row).
-- Budgets re-measured after the merge (above); macOS CI extended to
-  `upstream-dev`/`dev`.
+- Budgets re-measured after the merge (above).
+- The former upstream-sync procedure and macOS CI were retired; development
+  continues from `main` or a feature branch cut from it.
 
 Remaining, gated and owned:
 

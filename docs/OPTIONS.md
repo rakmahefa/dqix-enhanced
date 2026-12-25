@@ -1,4 +1,4 @@
-# Enhancement options — `upstream-dev`
+# Enhancement options — `main`
 
 Single source of truth for every enhancement the game ships: `docs/options.json`.
 Each entry declares the id, settings key, default, maturity, what it interacts
@@ -135,8 +135,7 @@ a replay of the inputs replays the cheats, so a report needs nothing kept).
 Each level has written entry and exit criteria in `docs/options.json`
 (`maturity_levels`). Promotion is a one-line edit of `default` + `maturity`
 there, with the README list and `docs/OPTIONS.md` regenerated in the same PR.
-A regression demotes the option in the same PR that records it in
-`MILESTONES.md`.
+A regression demotes the option in the same PR that records it.
 
 | level | entry (summary) | exit (summary) |
 |---|---|---|

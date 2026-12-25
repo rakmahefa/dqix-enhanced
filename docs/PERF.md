@@ -5,7 +5,7 @@ plan that follows from it. A number that is not here was not measured; the
 blocked ones say so and say how to measure them.
 
 Method: this container (Ubuntu 24.04, x86_64, gcc 13.3, clang 18.1.3, Python
-3.12) with the repository checked out at `upstream-dev`. Wall-clock numbers are
+3.12) with the repository checked out at `main`. Wall-clock numbers are
 `SECONDS` around the command, single run, warm page cache. The two
 micro-benchmarks are compiled copies of the real loops, run twice to show the
 spread; they measure the loop, not the game around it.

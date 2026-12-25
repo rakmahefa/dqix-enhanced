@@ -1,4 +1,4 @@
-"""Guard the upstream branch cleanup and the M5 ownership map."""
+"""Guard the removed paths and the M5 ownership map."""
 
 from __future__ import annotations
 
@@ -54,7 +54,23 @@ class UpstreamPolicyTests(unittest.TestCase):
         self.assertIn("build.mk", self.paths)
         self.assertNotIn("tools/build-game.sh", self.paths)
         self.assertIn("tools/where.sh", self.paths)
-        self.assertIn("docs/TECHNICAL.md", self.paths)
+
+    def test_removed_docs_stay_removed(self) -> None:
+        forbidden = {
+            "MILESTONES.md",
+            "session_handoff.md",
+            "docs/UPSTREAM-SYNC.md",
+            "docs/STATE.md",
+            "docs/TECHNICAL.md",
+            "docs/CHEATS.md",
+            "docs/MODS.md",
+            "docs/HD-TEXT.md",
+            "docs/RESEARCH.md",
+        }
+        found = sorted(forbidden & self.paths)
+        self.assertEqual(found, [], f"removed docs were reintroduced: {found}")
+        notes = sorted(path for path in self.paths if path.startswith("release-notes/"))
+        self.assertEqual(notes, [], f"removed upstream release notes returned: {notes}")
 
     def test_every_tracked_path_has_one_ownership_category(self) -> None:
         ownership = load_ownership()

@@ -27,7 +27,7 @@
    "exit": [
     "A golden-corpus case exercises it (directly or through a matrix cell).",
     "No known conflict in the interaction matrix.",
-    "Its measured cost (frame time, memory) is recorded in docs/PERF.md or MILESTONES.md."
+    "Its measured cost (frame time, memory) is recorded in docs/PERF.md."
    ],
    "known_gaps": "Beta options whose effect is post-composition are golden-checked only for identity (crc_equal_postprocess)."
   },
@@ -38,7 +38,7 @@
     "Covered by at least one golden case or matrix cell.",
     "Rollback documented here and reversible from settings.ini alone."
    ],
-   "exit": "A regression demotes it to beta in the same PR that records the regression in MILESTONES.md.",
+   "exit": "A regression demotes it to beta in the same PR.",
    "known_gaps": "None recorded."
   }
  },
@@ -941,10 +941,9 @@
    "affects_picture": true,
    "menu_absent_reason": "build-time: the hack is the player's own ROM, not an option in the game",
    "code_files": [
-    "tools/region.py",
-    "docs/MODS.md"
+    "tools/region.py"
    ],
-   "note": "The recompiler translates the hack's own code; every call that differs is listed in build/region/mismatches.txt (tools/region.py). What changes the picture is whatever the hack changes - it is the player's own ROM, so no report can keep it. Known gap: no hack ROM can be shipped or tested here; Enhanced's hooks (widescreen, HD text, transmog) may not match a hack that changes a hooked function (docs/MODS.md)."
+   "note": "The recompiler translates the hack's own code; every call that differs is listed in build/region/mismatches.txt (tools/region.py). What changes the picture is whatever the hack changes - it is the player's own ROM, so no report can keep it. Known gap: no hack ROM can be shipped or tested here; Enhanced's hooks (widescreen, HD text, transmog) may not match a hack that changes a hooked function."
   },
   {
    "id": "battle_multipliers",

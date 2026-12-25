@@ -31,7 +31,7 @@ labels, to be mirrored into issues as they are worked:
 | Paler backup sky visible at the far sides in battles | `ROADMAP.md` v35 | P2 | M2 |
 | Upover inn window light flickers (not on a DS) | `ROADMAP.md` v35 | P2 | M2 |
 | Lag with four players | `ROADMAP.md` polish | P1 | M2 (measured first) |
-| Relay hit Cloudflare's 100,000-request daily cap (2026-10-30) | `ROADMAP.md` polish, `docs/STATE.md` | P1 | M2 |
+| Relay hit Cloudflare's 100,000-request daily cap (2026-10-30) | `ROADMAP.md` polish | P1 | M2 |
 | A coup de grâce goes wrong in some battles (no report yet) | `ROADMAP.md` | P1 | open — needs an F10 report |
 | One test save never canvasses another in tag mode | `ROADMAP.md` loose ends | P2 | open |
 | 528 small jump stubs on the slower dispatch path | `ROADMAP.md` loose ends | P2 (speed) | M2 |
@@ -188,20 +188,20 @@ and only in main RAM.
 The read M1 asks for before merging upstream v36.5: what the 97 commits actually
 bring, where the merge will conflict, and what must be decided or done in the
 merge commit itself. Method: the surface measured (`git diff --shortstat
-21dd0a1 2a0adfd`, the numbers in MILESTONES.md verified exact), a dry-run merge
+21dd0a1 2a0adfd`, the numbers verified exact), a dry-run merge
 (`git merge-tree --write-tree dev 2a0adfd`), and a targeted read of the files
 the conflict surface and the feature table point at.
 
 ### Surface verified (base 21dd0a1 "Stable v34" -> upstream 2a0adfd v36.5)
 
-97 commits, 168 files, +15,843/-313 — the MILESTONES.md figures are exact.
+97 commits, 168 files, +15,843/-313 — the figures are exact.
 
 | Area | Files | What comes |
 |---|---|---|
 | `runtime/` | 50 (25 new, 25 modified) | cheats engine (`mod_cheats.c`, `mod_cheatmenu.c`, `mod_cheatcore.h`, `livepatch.c`, one file per cheat: `firststrike.c`, `forcebtl.c`, `lowexp.c`, `noflee.c`, `vanish.c`, `challenges.c`), chat (`chat.c/h`), save slots (`saveslots.c/h`), research mode (`research.c/h`), shadow runs (`shadow.c/h`), open-rooms client + `net_leave.c` (clean guest leave), macOS shared-memory fix (`air.c`), quiet-connection give-up (`session.c`, #74), relay protocol 2 (`relay.c/h`), `relay_url.h` (the relay address in its own file), preset-defaults and menu changes (`frontend_sdl.c`, `menu_*`), 3D/2D renderer changes (`gpu3d.c`, `gpu2d.c`, `gl_render.c/h`) |
 | `cheats/` | 59 new | `about.tsv`, `verified.txt`, 57 `codes/*.txt` — the code data, applied by the runtime engine, never patched into a shipped file |
 | `tools/` | 17 (10 new, 7 modified) | `tools/cheats/` (catalog, apply_code_mods, livepatch, rom_text — the ROM-hack build tools), `tools/research/` (fetch-research.bat/.ps1, schedule-fetch-research.bat, replay.sh, tracediff.py), `rpath_origin.py`; worker.js +456 (see relay findings) |
-| `docs/` | 8 | `CHEATS.md` and `RESEARCH.md` new; `MODS.md`, `TECHNICAL.md` updated; 4 new screenshots |
+| `docs/` | 8 | cheats and research docs new; mods and technical docs updated (since removed); 4 new screenshots |
 | `backdrops/` | 5 new | menu/chargen/equip backdrop art — the corpus needs widescreen-layout cases for them (merge duty) |
 | `.github/` | 1 | `linux-ci-appimage.yml` modified upstream — stays deleted here (declared `deleted-upstream`) |
 | `recomp/` | 1 | minor |
@@ -219,7 +219,7 @@ the conflict surface and the feature table point at.
 
 `runtime/frontend_sdl.c` and `runtime/menu_items.c` (both `shared`, both
 fork-edited) **auto-merge cleanly** — the additive KEEP-list approach held
-across 97 commits. `build.mk`, `runtime/session.c`, `docs/TECHNICAL.md` also
+across 97 commits. `build.mk`, `runtime/session.c` and the technical doc also
 auto-merge.
 
 **The `runtime/relay.c` conflict is small and both-sided:** upstream adds
@@ -253,7 +253,7 @@ the merge commit just applies it.
   day the build sends version, system, game region, and the relay-assigned
   day/id pair. Fork decision, same record: default on with our own relay, or
   off by default and opt-in.
-- **Research mode** (`runtime/research.c`, `docs/RESEARCH.md`): opt-in
+- **Research mode** (`runtime/research.c`): opt-in
   recordings (inputs, scrubbed saves, filtered settings, coverage) sent to the
   project's relay at close; refuses to record when cheats were used, in
   multiplayer, or in short sessions; nothing about the PC, no screenshots, no
@@ -282,14 +282,13 @@ the merge commit just applies it.
   `gpu3d.c`, `gl_render.c/h` all change (visual code), so the M3 re-run is not
   optional; `backdrops/` adds cases for the widescreen layouts.
 - **New upstream paths with no ownership rule today** (a tracked path with no
-  match fails `make test`): `cheats/**`, `backdrops/**`, `docs/CHEATS.md`,
-  `docs/RESEARCH.md` — the merge commit adds them (`upstream`), and
-  `docs/OWNERSHIP.md` is regenerated. Everything else is already covered
+  match fails `make test`): `cheats/**`, `backdrops/**` and the cheats/research
+  docs — the merge commit adds them (`upstream`), and `docs/OWNERSHIP.md` is
+  regenerated. Everything else is already covered
   (`runtime/**` takes research/chat/saveslots/relay_url; `tools/**` takes
   tools/cheats and tools/research; `docs/images/**` the new screenshots).
-- **`docs/STATE.md`** (upstream, modified) will tell the fork's version story;
-  the merge keeps upstream's log intact and this fork's release notes continue
-  separately.
+- **Upstream version history**: the merge keeps upstream's log intact and this
+  fork's release notes continue separately.
 
 ### What the merge commit must do (verified checklist)
 
@@ -297,9 +296,9 @@ the merge commit just applies it.
    lines; resolve the three modify/delete conflicts to **deletion**.
 2. Resolve `runtime/relay.c` (both sides, mechanical) and apply the
    `shared`-category decision recorded above.
-3. Add ownership rules: `cheats/**`, `backdrops/**`, `docs/CHEATS.md`,
-   `docs/RESEARCH.md` as `upstream`; move `runtime/relay.c` to `shared`;
-   regenerate `docs/OWNERSHIP.md`.
+3. Add ownership rules: `cheats/**`, `backdrops/**` and the cheats/research
+   docs as `upstream`; move `runtime/relay.c` to `shared`; regenerate
+   `docs/OWNERSHIP.md`.
 4. Record the relay-address, player-count and research-mode decisions in
    `docs/RELEASE.md` (the two first can land as "decided: own relay, on
    by default" only with an owner-confirmed stance).

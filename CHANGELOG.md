@@ -1,0 +1,33 @@
+# Changelog
+
+Notable changes in this fork. The full history is in git.
+
+## 2026-12-25
+
+### Changed
+
+- **One CI pipeline**: the six workflows (`checks`, `rakmahefa_matrix`,
+  `android-ci`, `linux-release`, `macos-ci`, `recomplauncher-zips`) were
+  consolidated into `.github/workflows/ci.yml`: `checks` on every push and
+  pull request, the Linux x86_64/arm64 and Android arm64 matrices, and the
+  `release` job on every `v*` tag. macOS is no longer tested in CI.
+- **Upstream sync retired**: development starts from `main` or a feature
+  branch cut from it. The ownership map remains as the provenance record and
+  guards against reintroducing removed paths.
+
+### Removed
+
+- Upstream documentation that no longer matched the fork:
+  `docs/STATE.md`, `docs/TECHNICAL.md`, `docs/CHEATS.md`, `docs/MODS.md`,
+  `docs/HD-TEXT.md`, `docs/RESEARCH.md`, `docs/UPSTREAM-SYNC.md` and
+  `release-notes/**`.
+- Obsolete fork working documents: `MILESTONES.md` and `session_handoff.md`.
+- References to the removed documents were cleaned up in `README.md`,
+  `docs/OPTIONS.md`, `docs/options.json`, `docs/PORTS.md`, `docs/REVIEW.md`,
+  `docs/RELEASE.md`, `docs/PERF.md`, `runtime/version.h` and
+  `android/app/build.gradle.kts`; `docs/OWNERSHIP.md` was regenerated.
+
+### Updated
+
+- `README.md` describes the single release channel and includes the Android
+  download in the "Which download?" table.

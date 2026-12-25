@@ -9,7 +9,7 @@ plugins {
  * drive CMake or the recompiler: the payload (libdqix.so, holding
  * SDL_main) is built separately — the template by CI, a player's own
  * full-speed one from their own ROM on their PC (this fork distributes
- * no game code ever, MILESTONES.md's first non-negotiable):
+ * no game code ever):
  *
  *     make android-sdl2          # SDL2 for arm64, the NDK (once)
  *     make android ROM=...       # the payload, staged into jniLibs

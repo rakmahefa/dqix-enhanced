@@ -17,8 +17,8 @@ help, news, and friends to play with.
 This repository is a fork of
 [sackchief's dqix-enhanced](https://github.com/sackchief/dqix-enhanced) with
 its own release channel: the Linux launcher and its payload are the product
-this fork ships, and development runs in measured milestones
-([MILESTONES.md](MILESTONES.md)) instead of a roadmap.
+this fork ships, and development runs from `main` or a feature branch cut
+from it.
 
 ## Why DQIX Enhanced
 
@@ -36,11 +36,10 @@ this fork ships, and development runs in measured milestones
 - **Always improving.** Contributors add new features and fixes frequently:
   Linux, macOS, HD text and more.
 - **Built from your own cartridge.** Nothing from the game is included, and
-  it runs natively on Windows, Linux (beta) and macOS (experimental), with
-  the Steam Deck on the way — and on Android now too: the APK template
-  installs on an arm64 phone, the game's own payload builds from your
-  ROM on the PC (`make android`, android/README.md), and the saves are
-  the same files either way around.
+  it runs natively on Windows, Linux (beta), macOS (experimental) and
+  Android (arm64): the APK template installs on an arm64 phone, the game's
+  own payload builds from your ROM on the PC (`make android`,
+  android/README.md), and the saves are the same files either way around.
 
 ## Screenshots
 
@@ -139,8 +138,7 @@ afterwards, and the move never runs a second time; the details are in
 - **Transmog** (Mods menu): a character looks as if they wore other
   equipment, while what they really wear and every number stay the same:
   up to 10 outfits, each a text file in `mods/transmog` to import and
-  export, put on any party member (see [docs/MODS.md](docs/MODS.md), or
-  Mods > How transmog works in the game).
+  export, put on any party member (Mods > How transmog works in the game).
 - **Cheats** (Cheats menu): *All cheats and codes* has hundreds of cheats
   and Action Replay codes, each checked against your own ROM when the game
   is built: party, battle, items, alchemy, speed and the camera, battling any
@@ -153,8 +151,8 @@ afterwards, and the move never runs a second time; the details are in
   a click (by mogelpeter). Below them, quick cheats for the
   USA version: infinite HP and MP, every stat at 999, first strikes,
   critical hits, tension, metal battles, max gold, 99 of every item (by
-  Duwang2). How the cheats work, and how to add your own:
-  [docs/CHEATS.md](docs/CHEATS.md).
+  Duwang2). How the cheats work, and how to add your own: see the Cheats
+  menu in the game.
 - **Save slots** (Game > Save file): up to ten adventures side by side, each
   its own save file. Pick one and the game starts again with it; start a new
   adventure in an empty slot, copy one, or import a save from an emulator
@@ -272,8 +270,8 @@ the newest work)
 
 **Easy to keep up to date**
 - The game tells you when a new version is out and updates itself
-  (Help > Check for updates). Choose *stable* (tested) or *nightly* (the
-  newest work).
+  (Help > Check for updates): every published release is a tagged `v*`
+  version.
 - F10 saves a bug report with a screenshot and everything needed to
   replay what happened.
 
@@ -282,15 +280,18 @@ the newest work)
 | Your computer | Take this | What it is |
 |---|---|---|
 | Linux (x86_64 or ARM64) | two files from the [releases page](https://github.com/rakmahefa/dqix-enhanced/releases): `DQIX-Enhanced-<version>-Linux-<arch>.tar.gz` **and** `DQIX-Enhanced-<version>-source.tar.gz` — the same version, with their `SHA256SUMS` files beside them | the launcher with its SDL2 payload (the product), plus the source snapshot that builds the game — both extract into one `DQIX-Enhanced` folder |
+| Android (arm64 phone) | `DQIX-Enhanced-<version>-Android-arm64.zip` from the [releases page](https://github.com/rakmahefa/dqix-enhanced/releases) | the launcher APK with its payload and source inside — one download, the whole product |
 | Windows 10 or 11 (64-bit) | `DQIX-Enhanced-<version>-Windows-x64.zip` from the [releases page](https://github.com/rakmahefa/dqix-enhanced/releases) | the project source, built on your PC by `Install Dragon Quest IX.bat` — not the Linux launcher |
 | macOS | the repository's source snapshot | build from source; experimental |
 
-Only the two Linux downloads together are the launcher artifact: the product
-archive carries the program and SDL2, the source archive (identical on every
-architecture, downloaded once) carries the build materials. The launcher
-refuses to build without it and says so. The other downloads are source
-snapshots that build the game on your machine, because there is no packaged
-launcher for those systems yet. None of them contain the game or a ROM.
+Only the two Linux downloads together are the Linux launcher artifact, and
+the Android zip is the whole product in one file: the product archive carries
+the program and SDL2, the source archive (identical on every architecture,
+downloaded once) carries the build materials, and the Android APK carries the
+launcher, payload and source together. The launcher refuses to build without
+the source archive and says so. The Windows and macOS downloads are source
+snapshots that build the game on your machine. None of them contain the game
+or a ROM.
 
 ## Getting started
 
@@ -309,7 +310,7 @@ first time.
 
 1. Download `DQIX-Enhanced-<version>-Windows-x64.zip` from the
    **[releases page](https://github.com/rakmahefa/dqix-enhanced/releases)** and
-   unzip it. The **Nightly** release there is the newest work, less tested.
+   unzip it.
 2. Double-click **`Install Dragon Quest IX.bat`**. A setup window walks you
    through it: choose your ROM (the `.nds`, or a `.zip` with it inside; it
    says which version it is), where to put
@@ -443,30 +444,27 @@ folder, and are sent the next time the game starts.
 
 ## Updating
 
-The game checks for a new stable version when it starts and asks before
-changing anything. *Help > Check for updates* shows both the stable and the
-nightly version, so you can choose either. An update downloads the new
-version of this project, builds the game again from your ROM, and restarts.
-Your saves and settings are kept, and the previous version is kept
-in the `update` folder (`update\rollback.bat` goes back to it).
+The game checks for a new release when it starts and asks before changing
+anything. *Help > Check for updates* downloads the new version of this
+project, builds the game again from your ROM, and restarts. Your saves and
+settings are kept, and the previous version is kept in the `update` folder
+(`update\rollback.bat` goes back to it).
 
 ## How this project is run
 
-This fork works in **measured milestones**, not against a roadmap: a
-linear eight-milestone plan — six waves porting the hook system and the
-features of [DQ9Recompiled](https://github.com/birabittoh/DQ9Recompiled)
-into this fork, an Android build with the Enhanced mode, then CI and
-distribution — each closed on measured evidence. The current milestone,
-what it will integrate from the upstream project and from the wider
-ecosystem, and the evidence so far are all in
-[MILESTONES.md](MILESTONES.md).
+This fork develops directly on `main` (or on a feature branch cut from it);
+there is no upstream-sync branch. The features ported from
+[DQ9Recompiled](https://github.com/birabittoh/DQ9Recompiled) and the wider
+ecosystem are mapped in [docs/PORTS.md](docs/PORTS.md), the options model in
+[docs/OPTIONS.md](docs/OPTIONS.md), and recent changes in
+[CHANGELOG.md](CHANGELOG.md).
 
 Quality is enforced by the tree itself: `make test` runs the recompiler
 semantics, the packaging and policy tests, the options model and the
 ownership map; `make golden` / `make golden-check` keep Classic mode
 pixel-identical; `make release` builds the deterministic launcher + payload
 archive. Every tracked path is classified in
-[docs/OWNERSHIP.md](docs/OWNERSHIP.md) so upstream merges stay routine.
+[docs/OWNERSHIP.md](docs/OWNERSHIP.md).
 
 ## If something goes wrong
 
@@ -531,13 +529,13 @@ welcomes contributors.
 The function names and boundaries come from the public-domain [Dragon Quest
 IX decompilation project](https://github.com/DQIX/dqix-decomp) (see above).
 The wireless chip, the 3D renderer and the sound follow the melonDS
-emulator's research. How everything fits together, and
-the tools for testing, are in [docs/TECHNICAL.md](docs/TECHNICAL.md).
+emulator's research. The map of the recompiled game is in
+[docs/MAP.md](docs/MAP.md), and the feature map is in
+[docs/PORTS.md](docs/PORTS.md).
 
 This fork builds on
 [sackchief's dqix-enhanced](https://github.com/sackchief/dqix-enhanced),
-the original DQIX recompilation project; upstream merges stay part of how
-this repository is maintained.
+the original DQIX recompilation project.
 
 Dragon Quest IX is © Square Enix / Level-5 / Armor Project / Bird Studio /
 Koichi Sugiyama. This project isn't affiliated with or endorsed by Square

@@ -2,8 +2,8 @@
 
 What this fork ports from `birabittoh/DQ9Recompiled` (MIT) into its own
 mechanisms (`wrap.txt` / `hle.txt` / `patches.txt` and the C runtime), in
-what order, and what is deliberately not ported. The plan lives in
-[MILESTONES.md](MILESTONES.md) (M1–M6 the waves, M7 Android, M8 CI); this
+what order, and what is deliberately not ported. The wave labels (M1–M6 the
+port waves, M7 Android, M8 CI) are kept from the former milestone plan; this
 file is the map every wave works from: each feature classified once, with
 its sites and cost, so a wave never re-researches what M1 settled.
 
@@ -653,5 +653,5 @@ choice wrap 7.7 / 112.3 ns; the language swap wrap 2.1 off / 2.2 ns on
 with nothing pending (a switch reloads once, at a pass boundary). CI
 seconds: the plan-open Checks run was
 #27; the M1 and M2 close runs are
-recorded in MILESTONES.md's evidence log — the harness adds under one
+recorded in the evidence log in git history — the harness adds under one
 second to the suite.
