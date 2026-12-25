@@ -27,7 +27,12 @@ Notable changes in this fork. The full history is in git.
   `docs/RELEASE.md`, `docs/PERF.md`, `runtime/version.h` and
   `android/app/build.gradle.kts`; `docs/OWNERSHIP.md` was regenerated.
 
-### Updated
+### Documentation
 
-- `README.md` describes the single release channel and includes the Android
-  download in the "Which download?" table.
+- `README.md` was reorganized into a shorter, player-first guide covering
+  downloads, features, controls, online play, privacy, troubleshooting, and
+  development, with the single release channel and Android download.
+- Detailed decompilation credits and third-party notices moved to
+  `docs/CREDITS.md`.
+- `docs/images/` was reduced to a single screenshot:
+  `docs/images/enhanced-6.jpg`.

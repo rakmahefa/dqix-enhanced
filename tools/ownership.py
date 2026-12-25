@@ -57,6 +57,7 @@ RULES: list[tuple[str, str, str]] = [
 
     # this fork's own files
     ("CHANGELOG.md", "fork", "changelog of the fork's own changes"),
+    ("docs/CREDITS.md", "fork", "credits, decompilation relationship and third-party notices"),
     ("docs/PORTS.md", "fork", "the DQ9Recompiled feature map: what gets ported, in which wave, what is struck with a dated reason (the port plan's M1)"),
     ("runtime/skip_intros.c", "fork", "skip intros (the port plan's M1): the wrap around the game's own boot sequence, steering it onto the soft-reset path past the logos and the opening movie"),
     ("runtime/skip_intros.h", "fork", "skip intros' API (the port plan's M1)"),
@@ -158,7 +159,7 @@ RULES: list[tuple[str, str, str]] = [
     ("skins/**", "upstream", "DS Lite console artwork"),
     ("wfc/**", "upstream", "downloaded-quest notes"),
     ("extras/**", "upstream", "optional extras notes"),
-    ("docs/images/**", "upstream", "README screenshots"),
+    ("docs/images/**", "upstream", "README screenshot"),
     ("tests/semantics/run.py", "shared", "the semantic suite's harnesses; M8 adds the interp shim's g_cyc7 (the ARM7's counter, which interpreted instructions feed) and the head's budget stub resetting g_cyc (what arm9_sync itself does) - additive, marked"),
     ("tests/semantics/**", "upstream", "ARM/Thumb semantic tests"),
     ("tests/gpu3d/**", "upstream", "3D pipeline test"),

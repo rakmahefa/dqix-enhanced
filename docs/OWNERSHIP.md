@@ -7,11 +7,11 @@ exactly one category, declared in `tools/ownership.py` and checked by
 
 | Category | Meaning | Paths |
 |---|---|---|
-| `upstream` | consumed from the base project; edits must be additive, marked and listed here | 399 |
+| `upstream` | consumed from the base project; edits must be additive, marked and listed here | 388 |
 | `shared` | base-project file this fork edits on purpose — the former upstream sync's conflict set | 14 |
-| `fork` | this fork's own file; upstream has no equivalent | 132 |
+| `fork` | this fork's own file; upstream has no equivalent | 133 |
 | `deleted-upstream` | deliberately removed and must stay removed | 0 tracked (none, by design; see below) |
-| **total** | | **545** |
+| **total** | | **535** |
 
 ## Rules
 
@@ -44,6 +44,7 @@ the `deleted-upstream` rules keep removed paths out of the tree.
 | `docs/HD-TEXT.md` | `deleted-upstream` | upstream HD text design removed with the upstream-sync retirement |
 | `docs/MODS.md` | `deleted-upstream` | upstream mods documentation removed with the upstream-sync retirement |
 | `CHANGELOG.md` | `fork` | changelog of the fork's own changes |
+| `docs/CREDITS.md` | `fork` | credits, decompilation relationship and third-party notices |
 | `docs/PORTS.md` | `fork` | the DQ9Recompiled feature map: what gets ported, in which wave, what is struck with a dated reason (the port plan's M1) |
 | `runtime/skip_intros.c` | `fork` | skip intros (the port plan's M1): the wrap around the game's own boot sequence, steering it onto the soft-reset path past the logos and the opening movie |
 | `runtime/skip_intros.h` | `fork` | skip intros' API (the port plan's M1) |
@@ -140,7 +141,7 @@ the `deleted-upstream` rules keep removed paths out of the tree.
 | `skins/**` | `upstream` | DS Lite console artwork |
 | `wfc/**` | `upstream` | downloaded-quest notes |
 | `extras/**` | `upstream` | optional extras notes |
-| `docs/images/**` | `upstream` | README screenshots |
+| `docs/images/**` | `upstream` | README screenshot |
 | `tests/semantics/run.py` | `shared` | the semantic suite's harnesses; M8 adds the interp shim's g_cyc7 (the ARM7's counter, which interpreted instructions feed) and the head's budget stub resetting g_cyc (what arm9_sync itself does) - additive, marked |
 | `tests/semantics/**` | `upstream` | ARM/Thumb semantic tests |
 | `tests/gpu3d/**` | `upstream` | 3D pipeline test |
