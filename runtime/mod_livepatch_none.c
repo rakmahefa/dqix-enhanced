@@ -1,6 +1,6 @@
 /* No live code mods (runtime/livepatch.c): the tables when the build didn't make them. The game's build makes them
  * (tools/cheats/livepatch.py writes mod_livepatch_tab.c with the generated code), and those replace these; a build
- * without that step (build-windows.sh, recomp.bat) links with these, and the Cheats menu just has no code mods. */
+ * without that step links with these, and the Cheats menu just has no code mods. */
 #include <stdint.h>
 
 __attribute__((weak)) const unsigned g_lp_nfn = 0, g_lp_nsite = 0;

@@ -53,7 +53,8 @@ class UpstreamPolicyTests(unittest.TestCase):
         self.assertIn("Makefile", self.paths)
         self.assertIn("build.mk", self.paths)
         self.assertNotIn("tools/build-game.sh", self.paths)
-        self.assertIn("tools/where.sh", self.paths)
+        for removed in ("build-pc.bat", "build-windows.sh", "recomp.bat", "tools/where.sh"):
+            self.assertNotIn(removed, self.paths, f"obsolete build helper returned: {removed}")
 
     def test_removed_docs_stay_removed(self) -> None:
         forbidden = {
@@ -106,13 +107,17 @@ class UpstreamPolicyTests(unittest.TestCase):
                 "runtime/menu_items.c",
                 "runtime/mod_cheatmenu.c",
                 "runtime/mod_cheats.c",
+                "runtime/mod_livepatch_none.c",
                 "runtime/relay.c",
                 "runtime/relay_url.h",
                 "tests/semantics/run.py",
+                "tools/cheats/livepatch.py",
                 "tools/launcher/package.py",
                 "tools/make-release.py",
                 "tools/relay/worker.js",
+                "tools/rpath_origin.py",
                 "tools/setup-wizard.ps1",
+                "wfc/README.txt",
                 "wrap.txt",
             ],
             "the set of files this fork edits upstream-side changed; update docs/OWNERSHIP.md and the policy",

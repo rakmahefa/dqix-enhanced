@@ -19,7 +19,7 @@ One job: hold the scripts the build, launcher, release and maintenance tasks cal
    - Release zips → `tools/make-release.py` with `tools/launcher/package.py` (`docs/RELEASE.md`).
    - Cheats / live codes → `tools/cheats/` (`catalog.py`, `usrcheat.py`, `livepatch.py`, `rom_text.py`, `apply_code_mods.py`).
    - Relay / research → `tools/relay/`, `tools/research/`.
-   - Player run scripts → `tools/play.sh`, `tools/play.bat`, `tools/where.sh`.
+   - Player run scripts → `tools/play.sh`, `tools/play.bat`.
 2. Run scripts from the repository root with `python3 tools/<script>.py ...` as documented in their header or the `Makefile` target.
 3. Generated outputs belong in `build/` (never committed).
 

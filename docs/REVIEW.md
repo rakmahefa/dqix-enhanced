@@ -19,24 +19,25 @@ Severity: **P0** data loss / crash / broken session · **P1** wrong behaviour ·
 ## Triage of what is known
 
 The tracker has no open issues (0 open on `rakmahefa/dqix-enhanced` as of
-2026-11-27), so the defect list is the one the roadmap carries. Proposed
-labels, to be mirrored into issues as they are worked:
+2026-11-27), so the defect list is one the upstream roadmap carried (that
+document was removed with the upstream-sync retirement). Proposed labels, to
+be mirrored into issues as they are worked:
 
 | Report | Where | Severity | Cycle |
 |---|---|---|---|
-| Turnstile in Gortress's prison drawn away from its shadow, one arm stretched across the floor (also Classic) | `ROADMAP.md` v35 | P1 | M2 |
-| Letters cut short in battle panels ("Lv '1") | `ROADMAP.md` v35 | P1 | M2 |
-| Zoom menu smears (Dynamic Widescreen) | `ROADMAP.md` v35 | P2 | M2 |
-| Flicker after leaving the attribute-points menu | `ROADMAP.md` v35 | P2 | M2 |
-| Paler backup sky visible at the far sides in battles | `ROADMAP.md` v35 | P2 | M2 |
-| Upover inn window light flickers (not on a DS) | `ROADMAP.md` v35 | P2 | M2 |
-| Lag with four players | `ROADMAP.md` polish | P1 | M2 (measured first) |
-| Relay hit Cloudflare's 100,000-request daily cap (2026-10-30) | `ROADMAP.md` polish | P1 | M2 |
-| A coup de grâce goes wrong in some battles (no report yet) | `ROADMAP.md` | P1 | open — needs an F10 report |
-| One test save never canvasses another in tag mode | `ROADMAP.md` loose ends | P2 | open |
-| 528 small jump stubs on the slower dispatch path | `ROADMAP.md` loose ends | P2 (speed) | M2 |
+| Turnstile in Gortress's prison drawn away from its shadow, one arm stretched across the floor (also Classic) | upstream roadmap, v35 | P1 | M2 |
+| Letters cut short in battle panels ("Lv '1") | upstream roadmap, v35 | P1 | M2 |
+| Zoom menu smears (Dynamic Widescreen) | upstream roadmap, v35 | P2 | M2 |
+| Flicker after leaving the attribute-points menu | upstream roadmap, v35 | P2 | M2 |
+| Paler backup sky visible at the far sides in battles | upstream roadmap, v35 | P2 | M2 |
+| Upover inn window light flickers (not on a DS) | upstream roadmap, v35 | P2 | M2 |
+| Lag with four players | upstream roadmap, polish | P1 | M2 (measured first) |
+| Relay hit Cloudflare's 100,000-request daily cap (2026-10-30) | upstream roadmap, polish | P1 | M2 |
+| A coup de grâce goes wrong in some battles (no report yet) | upstream roadmap | P1 | open — needs an F10 report |
+| One test save never canvasses another in tag mode | upstream roadmap, loose ends | P2 | open |
+| 528 small jump stubs on the slower dispatch path | upstream roadmap, loose ends | P2 (speed) | M2 |
 | macOS claimed experimental, never run on a real Mac | `README.md` | P2 (claim) | M5 |
-| Steam Deck claimed "on the way" / experimental, untested | `README.md`, `ROADMAP.md` | P2 (claim) | M4/M5 |
+| Steam Deck claimed "on the way" / experimental, untested | `README.md`, upstream roadmap | P2 (claim) | M4/M5 |
 
 No P0 is known. The two P1 code defects (turnstile, cut letters) are both in
 the recompiled core and both need a reference emulator frame to close, which is
@@ -152,8 +153,9 @@ and only in main RAM.
   down.
 - **P2 — no per-address session cap and no lifetime limit.** The only limit is
   Cloudflare's daily request allowance; a code that leaks lets anyone holding
-  it join, and a session can stay up indefinitely. The roadmap already asks for
-  both (`the relay caps sessions per address and how long one can last`).
+  it join, and a session can stay up indefinitely. The upstream roadmap
+  (removed) already asked for both (`the relay caps sessions per address and
+  how long one can last`).
   Decision: M2, with the relay message-count work.
 
 ## `runtime/gpu3d.c` and `runtime/gl_render.c`
@@ -203,7 +205,7 @@ the conflict surface and the feature table point at.
 | `tools/` | 17 (10 new, 7 modified) | `tools/cheats/` (catalog, apply_code_mods, livepatch, rom_text — the ROM-hack build tools), `tools/research/` (fetch-research.bat/.ps1, schedule-fetch-research.bat, replay.sh, tracediff.py), `rpath_origin.py`; worker.js +456 (see relay findings) |
 | `docs/` | 8 | cheats and research docs new; mods and technical docs updated (since removed); 4 new screenshots |
 | `backdrops/` | 5 new | menu/chargen/equip backdrop art — the corpus needs widescreen-layout cases for them (merge duty) |
-| `.github/` | 1 | `linux-ci-appimage.yml` modified upstream — stays deleted here (declared `deleted-upstream`) |
+| `.github/` | 1 | the upstream AppImage workflow — stays deleted here (declared `deleted-upstream`) |
 | `recomp/` | 1 | minor |
 
 ### The conflict surface (dry-run merge, exact)
@@ -213,9 +215,9 @@ the conflict surface and the feature table point at.
 | `.gitignore` | content | `shared` — within the conflict set |
 | `README.md` | content | `shared` — within the conflict set |
 | `runtime/relay.c` | content | **upstream path — violates the conflict-set rule; decision below** |
-| `.github/workflows/linux-ci-appimage.yml` | modify/delete | expected: ours stays deleted (`deleted-upstream` guard) |
-| `ROADMAP.md` | modify/delete | expected: ours stays deleted (`deleted-upstream` guard) |
-| `tools/build-game.sh` | modify/delete | expected: ours stays deleted (`deleted-upstream` guard) |
+| former AppImage workflow | modify/delete | expected: stays deleted (`deleted-upstream` guard) |
+| former upstream roadmap | modify/delete | expected: stays deleted (`deleted-upstream` guard) |
+| former shell build script | modify/delete | expected: stays deleted (`deleted-upstream` guard) |
 
 `runtime/frontend_sdl.c` and `runtime/menu_items.c` (both `shared`, both
 fork-edited) **auto-merge cleanly** — the additive KEEP-list approach held

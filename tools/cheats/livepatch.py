@@ -4,8 +4,8 @@
   livepatch.py <project folder> <generated C folder>
   livepatch.py --empty <generated C folder>     no code mods (the cheat list couldn't be made)
 
-From DQIX-Enhanced-AR by mogelpeter (GPL-3.0; its apply_runtime_mod.py), as a step of
-the game's build here (tools/build-game.sh), after the code was recompiled once:
+From DQIX-Enhanced-AR by mogelpeter (GPL-3.0; its apply_runtime_mod.py), as a build-time
+tool here, after the code was recompiled once:
 
   game/cheats/livepatch.txt        the instruction sites, numbered (catalog.py reads it)
   <generated C>/mod_livepatch_tab.c  the table livepatch.c uses, and wrap_lp<n> for each function

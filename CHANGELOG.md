@@ -41,6 +41,15 @@ Notable changes in this fork. The full history is in git.
   toolchains were removed: it checks the system toolchain and calls
   `make -f Makefile build` directly instead of the deleted
   `tools/build-game.sh` and `packaging/linux/environment*.yml`.
+- **Obsolete build helpers and dead CI cache removed**: `build-pc.bat`,
+  `build-windows.sh`, `recomp.bat` and `tools/where.sh` (hard-coded upstream
+  paths) are gone; the root `Makefile`, `BUILD.bat` and `tools/play.sh` are
+  the supported entry points. `.github/workflows/ci.yml` no longer restores
+  the never-written `build/payload-cache`.
+- **Stale references cleaned**: comments and docs in `tools/cheats/livepatch.py`,
+  `tools/rpath_origin.py`, `runtime/mod_livepatch_none.c`, `wfc/README.txt`,
+  `tools/CONTEXT.md` and `docs/REVIEW.md` no longer point at removed build
+  scripts or the removed upstream roadmap.
 
 ### Removed
 

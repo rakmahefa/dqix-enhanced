@@ -109,12 +109,6 @@ jobs:
           python3 -m compileall -q recomp tools tests
           sh -n tools/play.sh
 
-      - name: Restore payload download cache
-        uses: actions/cache@v4
-        with:
-          path: build/payload-cache
-          key: dqix-linux-payload-${{ matrix.arch }}-python-3.12.15-pyyaml-6.0.2
-
       - name: Build portable source and runtime payload
         shell: bash
         run: |

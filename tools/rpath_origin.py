@@ -3,23 +3,23 @@
 
     python3 tools/rpath_origin.py game/dqix game/dqixcore.so
 
-BUILD.sh's own build tools (conda-forge gcc, see packaging/linux/environment.yml)
-add "-rpath <build-tools>/env/lib" to everything they link, whatever the build
-asks for (their gcc's specs file ends with %{!static:-rpath $PREFIX/lib}). The
-game then asks for "$ORIGIN:<build-tools>/env/lib" as an old-style DT_RPATH,
-which comes before LD_LIBRARY_PATH and the system's libraries. That folder has
-the build tools' own libGL, libEGL, libdrm, libX11, libvulkan..., so SDL loaded
-those instead of the system's graphics drivers: software rendering (llvmpipe), a
-black screen in Steam's Game Mode (sackchief/dqix-enhanced issue #72).
+A build toolchain (for example a conda-forge gcc) can add "-rpath
+<toolchain>/lib" to everything it links (its gcc's specs file ends with
+%{!static:-rpath $PREFIX/lib}). The game then asks for
+"$ORIGIN:<toolchain>/lib" as an old-style DT_RPATH, which comes before
+LD_LIBRARY_PATH and the system's libraries. That folder has the toolchain's
+own libGL, libEGL, libdrm, libX11, libvulkan..., so SDL loaded those instead
+of the system's graphics drivers: software rendering (llvmpipe), a black
+screen in Steam's Game Mode (sackchief/dqix-enhanced issue #72).
 
 This rewrites the path in place to its $ORIGIN parts only (next to the game,
-where tools/build-game.sh puts SDL2), or to $ORIGIN if it has none (the game's
-code library, dqixcore.so, got only the build tools' path). The new text is
-never longer than the old, so it fits where the old one was; nothing else in
-the file moves. A path that is only $ORIGIN parts already is left as it is. Refuses anything
-that isn't a 64-bit little-endian ELF file (x86_64, aarch64) or whose path text
-is shared with another entry. Changes the files in place (they are this
-build's own output, not inputs).
+where the build stages SDL2), or to $ORIGIN if it has none (the game's code
+library, dqixcore.so, got only the toolchain's path). The new text is never
+longer than the old, so it fits where the old one was; nothing else in the
+file moves. A path that is only $ORIGIN parts already is left as it is.
+Refuses anything that isn't a 64-bit little-endian ELF file (x86_64, aarch64)
+or whose path text is shared with another entry. Changes the files in place
+(they are this build's own output, not inputs).
 """
 import struct
 import sys

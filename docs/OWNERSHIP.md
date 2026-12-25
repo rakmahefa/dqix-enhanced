@@ -7,11 +7,11 @@ exactly one category, declared in `tools/ownership.py` and checked by
 
 | Category | Meaning | Paths |
 |---|---|---|
-| `upstream` | consumed from the base project; edits must be additive, marked and listed here | 379 |
-| `shared` | base-project file this fork edits on purpose — the former upstream sync's conflict set | 19 |
+| `upstream` | consumed from the base project; edits must be additive, marked and listed here | 371 |
+| `shared` | base-project file this fork edits on purpose — the former upstream sync's conflict set | 23 |
 | `fork` | this fork's own file; upstream has no equivalent | 143 |
 | `deleted-upstream` | deliberately removed and must stay removed | 0 tracked (none, by design; see below) |
-| **total** | | **541** |
+| **total** | | **537** |
 
 ## Rules
 
@@ -36,6 +36,10 @@ the `deleted-upstream` rules keep removed paths out of the tree.
 | `runtime/update.c` | `deleted-upstream` | inoperative in-game Windows updater removed: updates are a new release or rebuild |
 | `runtime/update.h` | `deleted-upstream` | inoperative in-game Windows updater removed: updates are a new release or rebuild |
 | `tools/update/**` | `deleted-upstream` | inoperative in-game Windows updater scripts removed |
+| `build-pc.bat` | `deleted-upstream` | obsolete Windows build launcher; BUILD.bat and the root Makefile replace it |
+| `build-windows.sh` | `deleted-upstream` | obsolete Windows build script; BUILD.bat and the root Makefile replace it |
+| `recomp.bat` | `deleted-upstream` | obsolete recompiler entry; the root Makefile's recompile targets replace it |
+| `tools/where.sh` | `deleted-upstream` | obsolete developer helper with hard-coded upstream paths; tools/play.sh and game/dqix replace it |
 | `MILESTONES.md` | `deleted-upstream` | former milestone plan removed with the upstream-sync retirement |
 | `session_handoff.md` | `deleted-upstream` | former launcher UI/UX session handoff; obsolete and removed |
 | `docs/UPSTREAM-SYNC.md` | `deleted-upstream` | former upstream sync procedure; upstream sync retired |
@@ -143,6 +147,10 @@ the `deleted-upstream` rules keep removed paths out of the tree.
 | `runtime/menu.h` | `shared` | menu-item ids; M4: the additive MI_JOURNAL, MI_SAVE_ROLLBACK, MI_SAVE_SAFE; M6: the additive MI_LANG_HOT, MI_BATTLE_HUD_EXACT, MI_UISIZE_SCALE |
 | `runtime/card.c` | `shared` | cartridge and save chip; M4: backup_flush's additive atomic branch when safer saves is on (the old write path is kept, option off = unchanged) |
 | `runtime/mod_cheats.c` | `shared` | the cheats mailbox: this fork ports its program-self check to macOS (dladdr + dyld image 0); upstream's own macOS CI is red on its main since the cheats landed (M5) |
+| `runtime/mod_livepatch_none.c` | `shared` | the weak no-live-codes tables; this fork's comment names no removed build scripts |
+| `tools/cheats/livepatch.py` | `shared` | the live code-mod table generator; this fork's header names no removed build script |
+| `tools/rpath_origin.py` | `shared` | the $ORIGIN rpath fixer; this fork's header describes the toolchain case without removed files |
+| `wfc/README.txt` | `shared` | built-in server notes; this fork's build note names the root Makefile instead of a removed script |
 | `runtime/relay.c` | `shared` | relay client; this fork's edits are small and measured: the tests/relay_bench COALESCE_MS sweep knob and the ws_recv 16 MiB cap with realloc checks (REVIEW.md cycle 1) — moved to shared at the v36.5 merge (REVIEW.md cycle 2) |
 | `runtime/relay_url.h` | `shared` | the relay address; upstream sets theirs, this fork sets its own stance here (docs/RELEASE.md, cycle 2 M2): empty until this fork's own relay is deployed |
 | `wrap.txt` | `shared` | the wrap list; the port plan's hooks land in a delimited fork block at its top (docs/PORTS.md, M1) - upstream's own entries stay untouched, and the conflict surface is the block's markers only |
@@ -171,10 +179,7 @@ the `deleted-upstream` rules keep removed paths out of the tree.
 | `START HERE.txt` | `upstream` | player entry point |
 | `Install Dragon Quest IX.bat` | `upstream` | Windows setup wizard |
 | `BUILD.bat` | `upstream` | Windows one-click build |
-| `build-pc.bat` | `upstream` | Windows runtime build |
-| `build-windows.sh` | `upstream` | Windows cross-build |
 | `build.mk` | `upstream` | object rules for the runtime and generated code; M7 adds the ANDROID=1 guards (bionic: -llog, TLS off - no host pkg-config against the NDK) - additive, marked |
-| `recomp.bat` | `upstream` | Windows recompiler entry |
 | `LICENSE` | `upstream` | GPL-3.0-or-later |
 | `.gitmodules` | `upstream` | pinned ImGui submodule |
 | `.gitattributes` | `upstream` | line-ending policy |
@@ -198,6 +203,10 @@ These paths are recorded so the policy check can fail if they return:
 - `runtime/update.c` — inoperative in-game Windows updater removed: updates are a new release or rebuild
 - `runtime/update.h` — inoperative in-game Windows updater removed: updates are a new release or rebuild
 - `tools/update/**` — inoperative in-game Windows updater scripts removed
+- `build-pc.bat` — obsolete Windows build launcher; BUILD.bat and the root Makefile replace it
+- `build-windows.sh` — obsolete Windows build script; BUILD.bat and the root Makefile replace it
+- `recomp.bat` — obsolete recompiler entry; the root Makefile's recompile targets replace it
+- `tools/where.sh` — obsolete developer helper with hard-coded upstream paths; tools/play.sh and game/dqix replace it
 - `MILESTONES.md` — former milestone plan removed with the upstream-sync retirement
 - `session_handoff.md` — former launcher UI/UX session handoff; obsolete and removed
 - `docs/UPSTREAM-SYNC.md` — former upstream sync procedure; upstream sync retired
