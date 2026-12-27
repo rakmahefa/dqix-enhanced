@@ -118,7 +118,7 @@ recompile-arm9: region
 		rm -rf "$(RECOMP_DIR)"
 		"$(PYTHON)" "$(ROOT)/recomp/build.py" --extract "$(EXTRACT_DIR)" --config "$$config" \
 			--out "$(RECOMP_DIR)" --hle "$$cfg/hle.txt" --interpret "$$cfg/interpret.txt" \
-			--patch "$$cfg/patches.txt" --tags "$$cfg/tags.txt" --wrap "$$cfg/wrap.txt"
+			--patch "$$cfg/patches.txt" --tags "$$cfg/tags.txt" --wrap "$$cfg/wrap.txt" $(if $(filter 1,$(CUSTOM_ROM)),--interpret-hooks)
 		touch "$(ARM9_STAMP)"
 	else
 		echo "== ARM9 generated code is up to date"

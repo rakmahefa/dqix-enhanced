@@ -9,9 +9,9 @@ exactly one category, declared in `tools/ownership.py` and checked by
 |---|---|---|
 | `upstream` | consumed from the base project; edits must be additive, marked and listed here | 369 |
 | `shared` | base-project file this fork edits on purpose — the former upstream sync's conflict set | 23 |
-| `fork` | this fork's own file; upstream has no equivalent | 144 |
+| `fork` | this fork's own file; upstream has no equivalent | 145 |
 | `deleted-upstream` | deliberately removed and must stay removed | 0 tracked (none, by design; see below) |
-| **total** | | **536** |
+| **total** | | **537** |
 
 ## Rules
 

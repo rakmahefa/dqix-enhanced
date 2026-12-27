@@ -475,6 +475,19 @@ class Recompiler:
             scale, signed = 1, True
         return n, esize, scale, signed
 
+    def hooked(self, func):
+        """Where a plain branch of this function leaves every module for main RAM:
+        a ROM hack's hook into its own resident code, or None. Such code branches
+        back into the middle of the function, which only the interpreter can
+        follow (it must see the function from its entry to know where it ends)."""
+        insns, _ = self.discover(func, Decoder(func.module.base, func.module.data))
+        for a in sorted(insns):
+            i = insns[a]
+            if (i.flow == BRANCH and 0x02000000 <= i.target < 0x03000000
+                    and not any(m.contains(i.target) for m in self.mods)):
+                return i.target
+        return None
+
     def emit_func(self, func):
         mod = func.module
         dec = Decoder(mod.base, mod.data)
@@ -625,6 +638,8 @@ def main():
     ap.add_argument("--per-file", type=int, default=400)
     ap.add_argument("--hle", help="file listing '<module> <addr> [name]' functions the runtime provides instead (as hle_<name>, or under the generated name)")
     ap.add_argument("--interpret", help="file listing '<module> <addr>' functions to run in the interpreter (code that changes at run time)")
+    ap.add_argument("--interpret-hooks", action="store_true",
+                    help="custom ROMs: interpret every function that branches into the mod's resident code")
     ap.add_argument("--patch", help="file listing '<module> <addr> <new 32-bit ARM word>' instruction overrides (e.g. removing anti-piracy traps)")
     ap.add_argument("--wrap", help="file listing '<module> <addr> [name]' functions recompiled as <cname>_orig: the runtime provides <cname> (or, named, wrap_<name>, which calls wrap_<name>_orig), around the game's own code")
     ap.add_argument("--tags", help="file listing '<module> <call addr> <tag>': the 3D drawn during these calls carries the tag (e.g. the stylus arrow, hidden while walking with a stick); the game's code is unchanged")
@@ -687,6 +702,17 @@ def main():
                     code[(fn.module.name, fn.addr)] = f"/* {fn.cname}: provided by the runtime (HLE) */"
                 rc.stats["hle_functions"] += 1
                 continue
+            if args.interpret_hooks and (fn.module.name, fn.addr) not in wrap:
+                target = rc.hooked(fn)
+                if target is not None:
+                    interp.add((fn.module.name, fn.addr))
+                    print(f"custom ROM: {fn.module.name} {fn.addr:08x} hooks into {target:08x}: interpreted")
+                    code[(fn.module.name, fn.addr)] = (f"/* {fn.name}: hooked by the ROM's own code: interpreted */\n"
+                                                       f"void interp_stub(Cpu* c, uint32_t addr);\n"
+                                                       f"void {fn.cname}(Cpu* c) {{ interp_stub(c, {h(fn.addr | fn.thumb)}); }}")
+                    rc.stats["hooked_functions"] += 1
+                    fn.interpreted = True
+                    continue
             body = rc.emit_func(fn)
             if (fn.module.name, fn.addr) in wrap:     # the runtime's fn calls this one (hooks around it)
                 sig = f"void {fn.cname}(Cpu* c)"
