@@ -1,3 +1,4 @@
+#include <optional>
 #include <SDL.h>
 #include <backends/imgui_impl_sdl2.h>
 #include <backends/imgui_impl_sdlrenderer2.h>
@@ -60,6 +61,16 @@ constexpr ImU32 kGoldU32 = IM_COL32(240, 199, 92, 255);
 enum class Page : int { Rom = 0, Tools, Options, Build, Play };
 
 constexpr int kPageCount = 5;
+
+// A known modified ROM (config/profiles/*.ini), recognised by its SHA-256.
+struct RomProfile {
+    std::string name, sha256, region, workspace, status, credit;
+    int ramMb = 4;
+    int partyMax = 4;
+};
+
+// The untouched European cartridge; any other YDQP hash is a modified ROM.
+constexpr const char *kCleanEuropeSha256 = "f305494b1059b2bea0b253777f660018b4cc5e74c43ac422732de6bbe7a63b1f";
 
 struct Tool {
     std::string name;
@@ -232,6 +243,7 @@ public:
         m_buildCancelled = true;
         if (m_childPid > 0) kill(-m_childPid, SIGTERM);
         if (m_worker.joinable()) m_worker.join();
+        if (m_hashWorker.joinable()) m_hashWorker.join();
         if (m_installPid > 0) kill(m_installPid, SIGTERM);
         if (m_installWorker.joinable()) m_installWorker.join();
     }
@@ -379,7 +391,8 @@ public:
         }
 
         struct Snapshot { Page page; const char *name; bool failed; bool romReady; bool gameReady; };
-        const std::array<Snapshot, 7> pages = {{
+        const std::array<Snapshot, 8> pages = {{
+            {Page::Rom, "launcher-custom-rom.bmp", false, true, false},
             {Page::Rom, "launcher-disc-empty.bmp", false, false, false},
             {Page::Tools, "launcher-tools-missing.bmp", false, false, false},
             {Page::Tools, "launcher-tools-ready.bmp", true, false, false},
@@ -396,6 +409,10 @@ public:
             m_previewRomReady = snapshot.romReady;
             m_previewGameReady = snapshot.gameReady;
             m_rom = snapshot.romReady ? standIn.string() : std::string();
+            m_profile.reset();
+            if (std::string(snapshot.name) == "launcher-custom-rom.bmp")
+                m_profile = RomProfile{"Water's Edition v0.11.17", "", "Europe rev 0", "waters-edition",
+                                       "Experimental", "Mod by Water, non-commercial", 8, 6};
             if (m_previewToolsReady) {
                 for (auto &tool : m_tools) {
                     tool.ready = true;
@@ -432,6 +449,7 @@ public:
             SDL_FreeSurface(surface);
         }
         fs::remove(standIn, ec);
+        m_profile.reset();
         {
             std::lock_guard<std::mutex> lock(m_logMutex);
             if (m_logFile.is_open()) { m_logFile.flush(); m_logFile.close(); }
@@ -500,6 +518,14 @@ private:
     std::ofstream m_logFile;
     std::string m_logFeedback;
     std::thread m_worker;
+    std::thread m_hashWorker;
+    std::atomic<bool> m_hashDone{false};
+    bool m_hashing = false;
+    std::string m_hashResult;
+    std::string m_hashedPath;
+    std::optional<RomProfile> m_profile;
+    bool m_unknownMod = false;
+    bool m_backupConfirmed = false;
     std::thread m_installWorker;
     std::atomic<pid_t> m_childPid{0};
     std::atomic<pid_t> m_installPid{0};
@@ -729,6 +755,11 @@ private:
             addLog("ERROR: no readable ROM file is selected.");
             return;
         }
+        if (!cartridgeBlocker().empty()) {
+            setError(cartridgeBlocker());
+            m_page = Page::Rom;
+            return;
+        }
         const std::string compiler = cCompiler();
         if (compiler.empty() || !toolsReady()) {
             setError("Required build tools are missing. Open Tools and check the requirements.");
@@ -746,7 +777,7 @@ private:
         m_logFeedback.clear();
         m_page = Page::Build;
         std::error_code ec;
-        fs::create_directories(m_workspace, ec);
+        fs::create_directories(activeWorkspace(), ec);
         if (ec) {
             m_buildRunning = false;
             m_buildFinished = true;
@@ -756,7 +787,9 @@ private:
         }
         const std::string source = m_source.string();
         const std::string rom = fs::absolute(m_rom).string();
-        const std::string workspace = fs::absolute(m_workspace).string();
+        const std::string workspace = fs::absolute(activeWorkspace()).string();
+        const int ramMb = m_profile ? m_profile->ramMb : 4;
+        const bool customRom = m_profile.has_value();
         if (!openLogFile(workspace, false)) {
             m_buildRunning = false;
             m_buildFinished = true;
@@ -770,7 +803,7 @@ private:
         const std::string python = "python3";
         const std::string payload = m_payloadAvailable ? m_payload.string() : "";
         const std::string jobs = std::to_string(m_jobs);
-        m_worker = std::thread([this, source, rom, workspace, python, payload, jobs, compiler]() {
+        m_worker = std::thread([this, source, rom, workspace, python, payload, jobs, compiler, ramMb, customRom]() {
             int pipefd[2];
             if (pipe(pipefd) != 0) {
                 const std::string message = std::string("Could not open the build log pipe: ") + std::strerror(errno);
@@ -786,6 +819,10 @@ private:
                 "JOBS=" + jobs, "CC=" + compiler
             };
             if (!payload.empty()) args.push_back("PAYLOAD=" + payload);
+            if (customRom) {
+                args.push_back("RAM_MB=" + std::to_string(ramMb));
+                args.push_back("CUSTOM_ROM=1");
+            }
             std::vector<char *> argv;
             for (auto &arg : args) argv.push_back(arg.data());
             argv.push_back(nullptr);
@@ -871,7 +908,7 @@ private:
     }
 
     void launchGame() {
-        const fs::path workspace = fs::absolute(fs::path(m_workspace)).lexically_normal();
+        const fs::path workspace = fs::absolute(activeWorkspace()).lexically_normal();
         if (!gameArtifactsReady(workspace)) {
             setError("The game is not fully built in this workspace. Complete the Build step first.");
             return;
@@ -897,7 +934,7 @@ private:
             setError("xdg-open is not available on this desktop. Open the game folder from your file manager.");
             return;
         }
-        const std::string directory = (fs::path(m_workspace) / "game").string();
+        const std::string directory = (activeWorkspace() / "game").string();
         char *args[] = {const_cast<char *>("xdg-open"), const_cast<char *>(directory.c_str()), nullptr};
         pid_t pid = 0;
         const int spawnError = posix_spawnp(&pid, "xdg-open", nullptr, nullptr, args, environ);
@@ -958,7 +995,7 @@ private:
 
     bool gameReady() const {
         if (m_preview && m_previewGameReady) return true;
-        return gameArtifactsReady(fs::path(m_workspace));
+        return gameArtifactsReady(activeWorkspace());
     }
 
     void installForMe() {
@@ -998,14 +1035,14 @@ private:
     std::string advanceBlocker() {
         switch (m_page) {
         case Page::Rom:
-            return romReady() ? std::string() : "Choose a readable .nds ROM to continue.";
+            return romReady() ? cartridgeBlocker() : "Choose a readable .nds ROM to continue.";
         case Page::Tools:
             return toolsReady() ? std::string() : "Install the missing build tools, then check again.";
         case Page::Options:
             if (!romReady()) return "Choose a readable .nds ROM first.";
             if (m_source.empty()) return "The game source is missing beside the launcher.";
             if (!toolsReady()) return "Install the missing build tools first.";
-            return {};
+            return cartridgeBlocker();
         case Page::Build:
             if (m_buildRunning) return "The build is running.";
             return gameReady() ? std::string() : "Finish the build to continue.";
@@ -1037,9 +1074,9 @@ private:
         case Page::Tools:
             return true;
         case Page::Options:
-            return romReady();
+            return romReady() && cartridgeBlocker().empty();
         case Page::Build:
-            return romReady() && !m_source.empty() && toolsReady();
+            return romReady() && cartridgeBlocker().empty() && !m_source.empty() && toolsReady();
         case Page::Play:
             return gameReady();
         }
@@ -1177,6 +1214,150 @@ private:
 
     // --------------------------------------------------------------- pages ---
 
+    // ------------------------------------------------------- custom ROMs ---
+
+    static std::vector<RomProfile> loadProfiles(const fs::path &source) {
+        std::vector<RomProfile> found;
+        std::error_code ec;
+        for (fs::directory_iterator it(source / "config" / "profiles", ec), end; !ec && it != end; it.increment(ec)) {
+            if (it->path().extension() != ".ini") continue;
+            std::ifstream file(it->path());
+            RomProfile profile;
+            std::string line;
+            while (std::getline(file, line)) {
+                const size_t equals = line.find('=');
+                if (line.empty() || line[0] == '#' || equals == std::string::npos) continue;
+                const std::string key = trim(line.substr(0, equals));
+                const std::string value = trim(line.substr(equals + 1));
+                if (key == "name") profile.name = value;
+                else if (key == "sha256") profile.sha256 = value;
+                else if (key == "region") profile.region = value;
+                else if (key == "workspace") profile.workspace = value;
+                else if (key == "status") profile.status = value;
+                else if (key == "credit") profile.credit = value;
+                else if (key == "ram_mb") profile.ramMb = value == "8" ? 8 : 4;
+                else if (key == "party_max") profile.partyMax = std::atoi(value.c_str());
+            }
+            // The workspace is a plain folder name, never a path.
+            const bool plain = !profile.workspace.empty() && profile.workspace.find('/') == std::string::npos &&
+                               profile.workspace.find("..") == std::string::npos;
+            if (!profile.name.empty() && profile.sha256.size() == 64 && plain) found.push_back(profile);
+        }
+        return found;
+    }
+
+    static std::string hashRom(const std::string &path) {
+        std::string quoted = "'";
+        for (const char c : path) {
+            if (c == '\'') quoted += "'\\''";
+            else quoted += c;
+        }
+        quoted += "'";
+        const std::string out = readPipe(("sha256sum < " + quoted + " 2>/dev/null").c_str());
+        return out.size() >= 64 ? out.substr(0, 64) : std::string();
+    }
+
+    // Called every frame: hashes a newly chosen ROM in the background.
+    void checkCartridge() {
+        if (m_preview) return;
+        if (m_hashDone) {
+            m_hashWorker.join();
+            m_hashDone = false;
+            m_hashing = false;
+            if (m_hashedPath == m_rom) applyHash(m_hashResult);
+            else m_hashedPath.clear();
+        }
+        if (m_hashing || m_hashedPath == m_rom) return;
+        m_profile.reset();
+        m_unknownMod = false;
+        m_backupConfirmed = false;
+        m_hashedPath = m_rom;
+        if (!romReady()) {
+            m_hashedPath.clear();
+            return;
+        }
+        m_hashing = true;
+        const std::string path = m_rom;
+        m_hashWorker = std::thread([this, path]() {
+            m_hashResult = hashRom(path);
+            m_hashDone = true;
+        });
+    }
+
+    void applyHash(const std::string &hash) {
+        for (const auto &profile : loadProfiles(m_source))
+            if (profile.sha256 == hash) m_profile = profile;
+        if (m_profile) return;
+        std::ifstream file(m_rom, std::ios::binary);
+        char code[4] = {};
+        file.seekg(12);
+        if (file.read(code, 4) && std::string(code, 4) == "YDQP" && hash != kCleanEuropeSha256)
+            m_unknownMod = true;
+    }
+
+    // Empty when the cartridge may be built: hashed, and a custom ROM's save backup confirmed.
+    std::string cartridgeBlocker() const {
+        if (m_preview) return {};
+        if (!m_rom.empty() && m_hashedPath != m_rom) return "Checking the cartridge...";
+        if (m_hashing) return "Checking the cartridge...";
+        if (m_profile && !m_backupConfirmed) return "Confirm your save backup on the Cartridge step.";
+        return {};
+    }
+
+    // A custom ROM gets its own folder, so its build and saves never mix with the standard game's.
+    fs::path activeWorkspace() const {
+        const fs::path base(m_workspace);
+        return m_profile ? base / "custom" / m_profile->workspace : base;
+    }
+
+    void contractRow(const char *setting, const char *standard, const std::string &custom, const ImVec4 &color) {
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::TextColored(kText, "%s", setting);
+        ImGui::TableNextColumn();
+        ImGui::TextColored(kMuted, "%s", standard);
+        ImGui::TableNextColumn();
+        ImGui::TextColored(color, "%s", custom.c_str());
+    }
+
+    void drawRomContract() {
+        if (m_hashing) {
+            ImGui::TextColored(kMuted, "Checking the cartridge...");
+            return;
+        }
+        if (m_unknownMod) {
+            ImGui::PushTextWrapPos(ImGui::GetContentRegionAvail().x);
+            ImGui::TextColored(kWarn, "No profile for this ROM. It differs from the original European cartridge; nothing is adjusted for it.");
+            ImGui::PopTextWrapPos();
+            return;
+        }
+        if (!m_profile) return;
+        const RomProfile &p = *m_profile;
+        ImGui::Dummy(ImVec2(0, 8));
+        ImGui::TextColored(kGold, "CUSTOM ROM: %s", p.name.c_str());
+        ImGui::SameLine();
+        ImGui::TextColored(kWarn, "  %s", p.status.c_str());
+        if (ImGui::BeginTable("rom-contract", 3, ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingStretchProp)) {
+            ImGui::TableSetupColumn("Setting", ImGuiTableColumnFlags_WidthStretch, 1.4f);
+            ImGui::TableSetupColumn("Standard", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+            ImGui::TableSetupColumn("This ROM", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+            ImGui::TableHeadersRow();
+            contractRow("Base game", "USA / Europe", p.region, kText);
+            contractRow("Memory", "4 MiB", std::to_string(p.ramMb) + " MiB", kGoldLight);
+            contractRow("Party size", "4", "Up to " + std::to_string(p.partyMax), kGoldLight);
+            contractRow("Workspace", "Default", "custom/" + p.workspace, kGoldLight);
+            contractRow("Cheats, journal, transmog", "Available", "Off", kWarn);
+            contractRow("Widescreen, battle HUD, online", "Available", "Off", kWarn);
+            ImGui::EndTable();
+        }
+        ImGui::BeginDisabled(m_buildRunning);
+        ImGui::Checkbox("I have a backup of my save", &m_backupConfirmed);
+        ImGui::EndDisabled();
+        pushSmall();
+        ImGui::TextColored(kMuted, "%s. Not yet tested on this engine.", p.credit.c_str());
+        ImGui::PopFont();
+    }
+
     void drawRomPage() {
         drawPageHeader("Choose your cartridge",
                        "Point the launcher at the .nds dump of your own Dragon Quest IX card. The file stays on this computer and is never uploaded or packed into a release.");
@@ -1184,13 +1365,16 @@ private:
         const float cardWidth = ImGui::GetContentRegionAvail().x;
         // Tight enough for the three lines it holds, so the zone reads as a
         // target and not as an empty panel.
-        beginCard("rom-drop-zone", 130.0f);
+        // With a custom ROM's contract below, only the file line stays.
+        beginCard("rom-drop-zone", m_profile ? 48.0f : 130.0f);
+        if (!m_profile) {
         ImGui::Dummy(ImVec2(0, 4));
         centredText("DROP YOUR .NDS FILE HERE", kGold, 22.0f, cardWidth - 36.0f);
         ImGui::Dummy(ImVec2(0, 3));
         centredText("Drag the cartridge dump onto this window, or browse for it.",
                     kMuted, 15.0f, cardWidth - 36.0f);
         ImGui::Dummy(ImVec2(0, 8));
+        }
         if (romReady()) {
             const std::string size = fileSizeLabel(m_rom);
             const std::string line = fileNameOf(m_rom) + (size.empty() ? "" : "  ·  " + size);
@@ -1199,6 +1383,7 @@ private:
             centredText("No cartridge selected yet", kMuted, 16.0f, cardWidth - 36.0f);
         }
         endCard();
+        drawRomContract();
 
         ImGui::Dummy(ImVec2(0, 12));
         ImGui::BeginDisabled(m_buildRunning);
@@ -1524,7 +1709,7 @@ private:
         ImGui::Dummy(ImVec2(0, 10));
         ImGui::PushTextWrapPos(cardWidth - 48.0f);
         pushSmall();
-        ImGui::TextColored(kMuted, "%s", (fs::path(m_workspace) / "game").string().c_str());
+        ImGui::TextColored(kMuted, "%s", (activeWorkspace() / "game").string().c_str());
         ImGui::PopFont();
         ImGui::PopTextWrapPos();
         ImGui::Dummy(ImVec2(0, 12));
@@ -1725,6 +1910,7 @@ private:
     }
 
     void drawContent() {
+        checkCartridge();
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(34.0f, 24.0f));
         ImGui::BeginChild("main", ImVec2(0, 0), ImGuiChildFlags_AlwaysUseWindowPadding, 0);
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(10.0f, 7.0f));

@@ -10,6 +10,10 @@ ROM ?=
 WORKSPACE ?= $(ROOT)
 WORKSPACE_ABS := $(shell realpath -m -- "$(WORKSPACE)")
 BUILD_DIR ?= $(WORKSPACE_ABS)/build
+# Custom ROM profiles (config/profiles): emulated main RAM, and the limits for a modified game
+RAM_MB ?= 4
+CUSTOM_ROM ?=
+GAME_DEFS = -DRECOMP_TRACE -DMAIN_RAM_MB=$(RAM_MB) $(if $(filter 1,$(CUSTOM_ROM)),-DDQIX_CUSTOM_ROM)
 GAME_DIR ?= $(WORKSPACE_ABS)/game
 ROM_ABS := $(if $(strip $(ROM)),$(shell realpath -m -- "$(ROM)"),)
 PYTHON ?= python3
@@ -141,7 +145,7 @@ compile: recompile-arm9 recompile-arm7
 	$(MAKE) -C "$(ROOT)" -f "$(ROOT)/build.mk" \
 		GEN="$(RECOMP_DIR)" GEN7="$(RECOMP7_DIR)" OBJ="$(OBJ_DIR)" \
 		FRONTEND=sdl OUT="$(GAME_EXE)" CORE="$(GAME_CORE)" \
-		CC="$(CC)" CFLAGS="-O1 -w" DEFS=-DRECOMP_TRACE PIC=-fPIC \
+		CC="$(CC)" CFLAGS="-O1 -w" DEFS="$(GAME_DEFS)" PIC=-fPIC \
 		SDL_CFLAGS="$(SDL_CFLAGS)" SDL_LIBS="$(SDL_LIBS)" \
 		$(BUILD_OS_ARGS) LDFLAGS="$(GAME_LDFLAGS)" \
 		-j$(JOBS) "$(GAME_EXE)" core

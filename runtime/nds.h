@@ -39,7 +39,10 @@ static inline int rom_is_eur(void) {
 }
 
 /* ---- memory ---- */
-#define MAIN_RAM_SIZE (4u << 20)
+#ifndef MAIN_RAM_MB
+#define MAIN_RAM_MB 4          /* a custom ROM's profile may ask for 8 (make RAM_MB=8) */
+#endif
+#define MAIN_RAM_SIZE ((uint32_t)(MAIN_RAM_MB) << 20)
 #define ITCM_SIZE     0x8000u
 #define DTCM_SIZE     0x4000u
 #define SWRAM_SIZE    0x8000u

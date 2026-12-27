@@ -178,6 +178,9 @@ __attribute__((constructor)) static void mc_start(void) {
 /* The in-emulator Cheats window (mod_cheatwin.c, its own thread) puts messages into the same ring the external cheat
  * window used. One producer at a time (mod_cheatwin.c holds a lock); returns 0 when there is no room or no mailbox. */
 int mod_cheats_post(const uint16_t* w, int n) {
+#ifdef DQIX_CUSTOM_ROM
+    (void)w; (void)n; return 0;
+#endif
     if (!g_box || n <= 0) return 0;
     uint32_t wr = g_box->wr;
     if (wr - g_box->rd + (uint32_t)n > MC_RING - 8) return 0;
