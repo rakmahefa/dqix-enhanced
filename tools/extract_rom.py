@@ -97,7 +97,12 @@ def main():
     # autoload leaves it: the earlier block's bss, then untouched memory).
     tcm = {}
     for (dest, data, bss) in blocks:
-        tcm.setdefault('itcm' if dest < 0x02000000 else 'dtcm', []).append((dest, data, bss))
+        if dest < 0x02000000: name = 'itcm'
+        elif dest >= 0x027E0000: name = 'dtcm'
+        else:   # main RAM (a ROM hack's resident code): the game's crt0 copies it, the interpreter runs it
+            print(f'autoload block at {dest:08x} ({len(data)} bytes) is in main RAM: not recompiled')
+            continue
+        tcm.setdefault(name, []).append((dest, data, bss))
     for name, parts in tcm.items():
         parts.sort()
         base = parts[0][0]
@@ -134,4 +139,5 @@ def main():
     open(os.path.join(out, 'arm9_overlays/overlays.yaml'), 'w', newline='\n').write('\n'.join(lines) + '\n')
     print(f'extracted ARM9 ({len(static)} bytes, {len(blocks)} autoload blocks), ARM7 ({a7_size} bytes), {ovt_size // 32} overlays')
 
-main()
+if __name__ == "__main__":
+    main()

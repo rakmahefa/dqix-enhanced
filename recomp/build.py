@@ -625,6 +625,8 @@ def main():
     ap.add_argument("--per-file", type=int, default=400)
     ap.add_argument("--hle", help="file listing '<module> <addr> [name]' functions the runtime provides instead (as hle_<name>, or under the generated name)")
     ap.add_argument("--interpret", help="file listing '<module> <addr>' functions to run in the interpreter (code that changes at run time)")
+    ap.add_argument("--clean-extract", help="custom ROMs: the untouched ROM's extract, to find what was changed")
+    ap.add_argument("--mod-rom", help="custom ROMs: the modified ROM (read with --clean-extract)")
     ap.add_argument("--patch", help="file listing '<module> <addr> <new 32-bit ARM word>' instruction overrides (e.g. removing anti-piracy traps)")
     ap.add_argument("--wrap", help="file listing '<module> <addr> [name]' functions recompiled as <cname>_orig: the runtime provides <cname> (or, named, wrap_<name>, which calls wrap_<name>_orig), around the game's own code")
     ap.add_argument("--tags", help="file listing '<module> <call addr> <tag>': the 3D drawn during these calls carries the tag (e.g. the stylus arrow, hidden while walking with a stick); the game's code is unchanged")
@@ -663,6 +665,12 @@ def main():
                 if name not in names:
                     names.append(name)
     os.makedirs(args.out, exist_ok=True)
+    diff = None
+    if args.clean_extract:
+        import mod_diff
+        with open(args.mod_rom, "rb") as f:
+            blocks = mod_diff.resident_blocks(f.read())
+        diff = mod_diff.ModDiff(mods, load_modules(args.clean_extract, args.config), blocks)
 
     # Translate everything in memory first: translating can discover secondary
     # entry points, which then need translating too.
@@ -686,6 +694,26 @@ def main():
                 else:
                     code[(fn.module.name, fn.addr)] = f"/* {fn.cname}: provided by the runtime (HLE) */"
                 rc.stats["hle_functions"] += 1
+                continue
+            key = (fn.module.name, fn.addr)
+            # a function the ROM hack touched: interpreted, its runtime hook or HLE left out
+            # (unless the runtime itself provides the symbol, which must then stay)
+            if diff and diff.touched(fn) and not (key in hle and not hle[key]):
+                stub = (f"/* {fn.name}: changed by the ROM hack: interpreted */\n"
+                        f"void interp_stub(Cpu* c, uint32_t addr);\n")
+                call = f"(Cpu* c) {{ interp_stub(c, {h(fn.addr | fn.thumb)}); }}"
+                if key not in wrap:
+                    stub += f"void {fn.cname}{call}"
+                elif None in wrap[key]:     # the runtime's own fn calls fn_orig: that one is interpreted
+                    stub += f"void {fn.cname}_orig{call}"
+                    rc.stats["mod_hooks_kept"] += 1
+                else:                       # named hooks: bypassed, their _orig still has to link
+                    stub += f"void {fn.cname}{call}"
+                    stub += "".join(f"\nvoid wrap_{n}_orig{call}" for n in wrap[key])
+                    rc.stats["mod_hooks_disabled"] += 1
+                code[key] = stub
+                rc.stats["mod_interpreted"] += 1
+                fn.interpreted = True
                 continue
             body = rc.emit_func(fn)
             if (fn.module.name, fn.addr) in wrap:     # the runtime's fn calls this one (hooks around it)

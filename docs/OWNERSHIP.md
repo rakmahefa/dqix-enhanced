@@ -7,11 +7,11 @@ exactly one category, declared in `tools/ownership.py` and checked by
 
 | Category | Meaning | Paths |
 |---|---|---|
-| `upstream` | consumed from the base project; edits must be additive, marked and listed here | 369 |
+| `upstream` | consumed from the base project; edits must be additive, marked and listed here | 370 |
 | `shared` | base-project file this fork edits on purpose — the former upstream sync's conflict set | 23 |
-| `fork` | this fork's own file; upstream has no equivalent | 143 |
+| `fork` | this fork's own file; upstream has no equivalent | 145 |
 | `deleted-upstream` | deliberately removed and must stay removed | 0 tracked (none, by design; see below) |
-| **total** | | **535** |
+| **total** | | **538** |
 
 ## Rules
 
@@ -87,6 +87,7 @@ the `deleted-upstream` rules keep removed paths out of the tree.
 | `runtime/language.c` | `fork` | the language hot-switch (M6): the firmware mirror's language bits, and the session text tables reloaded through the game's own loader, called by address from the G3_SwapBuffers wrap at a pass boundary |
 | `runtime/language.h` | `fork` | the language hot-switch's API (M6) |
 | `tests/displaywave/**` | `fork` | the M6 ports' proof harness: the panel records, the fixed-size windows and their GX writes, the hot-switch's reload dance, and the measured costs |
+| `config/profiles/**` | `fork` | custom ROM profiles read by the launcher: hash, memory and workspace, never ROM data |
 | `runtime/coro.h` | `upstream` | the coroutine primitive the game's threads ride on; M7 adds the aarch64 switch branch (bionic has no makecontext) - additive, marked, declarations only: the asm lives once in runtime/coro_aarch64.c, since asm at header scope was one definition per includer and the Android payload's link caught the duplicate |
 | `runtime/coro_aarch64.c` | `fork` | the aarch64 switch's one definition (M7): the naked switcher and the entry trampoline, emitted only on Android arm64 - the desktop paths take fiber or ucontext and this file compiles to nothing on them |
 | `runtime/session.c` | `upstream` | the session net; M7 adds aarch64 coroutine branches beside the fiber and ucontext ones - additive, marked, bionic has no makecontext |

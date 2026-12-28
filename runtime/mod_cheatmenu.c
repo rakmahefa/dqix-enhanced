@@ -643,6 +643,9 @@ static void* agent(void* unused) {
 }
 
 void mod_cheatwin_boot(void) {
+#ifdef DQIX_CUSTOM_ROM
+    return;                                                 /* cheat addresses are the original game's */
+#endif
     if (getenv("DQIX_CHEATWIN_OFF")) return;                 /* tests: nothing is sent or set by itself */
     ready();
     if (!g_loaded) return;

@@ -331,6 +331,12 @@ static const RecompFunc* hle_fallback(Core* k, uint32_t key) {
 const RecompFunc* dispatch_find(Core* k, uint32_t addr) {
     Table* t = k->id == 0 ? &g_t9 : &g_t7;
     uint32_t key = addr & ~1u;
+    /* DQIX_INTERPRET_ALL=1 (diagnosis): no recompiled ARM9 function runs, only the
+     * interpreter. A crash that stays is in the runtime; one that goes is in the
+     * recompiled code. */
+    static int all = -1;
+    if (all < 0) all = getenv("DQIX_INTERPRET_ALL") != NULL;
+    if (all && k->id == 0) return hle_fallback(k, key);
     for (int32_t i = t->head[hkey(key)]; i >= 0; i = t->next[i]) {
         const RecompFunc* f = &t->funcs[i];
         if ((f->addr & ~1u) != key) continue;

@@ -1405,6 +1405,11 @@ void frontend_init(int argc, char** argv) {
     if (!getenv("DQIX_NO_SETTINGS")) {
         if (!g_headless) { g_classic = 0; g_wide = 1; g_wide_dyn = 1; }   /* a new install: Dynamic Widescreen (Enhanced, 4x); settings.ini keeps each player's choice (v34.2) */
         settings_load();
+#ifdef DQIX_CUSTOM_ROM   /* a modified ROM: what assumes the original addresses or a party of four is off */
+        g_transmog = 0; g_journal = 0; g_hud = 0; g_wide = 0; g_wide_dyn = 0;
+        g_net_want = 0; g_research = 0; g_enemy_info = 0; g_battle_log = 0;
+        second_screen_exact_set(0);
+#endif
         if (!g_wireless.mac_set && !g_headless) { wireless_mac_new(); settings_save(); }
     }
     wireless_apply(1);                                          /* read by firmware_init */
@@ -1414,6 +1419,9 @@ void frontend_init(int argc, char** argv) {
     enemy_info_load(EI_DIR "/enemy_info.ini"); enemy_info_set(g_enemy_info);   /* Mods: enemy info in battles */
     battle_log_load(BL_DIR "/battle_log.ini"); battle_log_set(g_battle_log);   /* Mods: battle log */
     cheats_load("cheats.ini"); cheats_block(g_headless);        /* the Cheats menu (cheats.c; off in replays and sessions) */
+#ifdef DQIX_CUSTOM_ROM
+    cheats_block(1);
+#endif
     if (g_opt.dlc) backup_unlock_dlc();                        /* before the game reads the save */
     if (getenv("DQIX_MODE")) g_classic = strcmp(getenv("DQIX_MODE"), "enhanced") != 0;   /* tests */
     /* real pixels on high-DPI Windows setups (not stretched by the system), so
@@ -4860,6 +4868,15 @@ static void transmog_readme(void) {
 }
 
 static void do_action(int id) {
+#ifdef DQIX_CUSTOM_ROM
+    switch (id) {
+    case MI_SES_HOST: case MI_SES_JOIN: case MI_SES_BROWSE: case MI_NET:
+    case MI_TRANSMOG: case MI_JOURNAL: case MI_HUD:
+        notice("Not available with a custom ROM");
+        return;
+    default: break;
+    }
+#endif
     int relayout = 0;
     {   const char* cmsg;                                        /* the Cheats menu (cheats.c) */
         if (cheats_action(id, &cmsg)) {

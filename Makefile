@@ -10,6 +10,13 @@ ROM ?=
 WORKSPACE ?= $(ROOT)
 WORKSPACE_ABS := $(shell realpath -m -- "$(WORKSPACE)")
 BUILD_DIR ?= $(WORKSPACE_ABS)/build
+# Custom ROM profiles (config/profiles): emulated main RAM, and the limits for a modified game
+RAM_MB ?= 4
+CUSTOM_ROM ?=
+CLEAN_ROM ?=
+CLEAN_ABS = $(if $(strip $(CLEAN_ROM)),$(shell realpath -m -- "$(CLEAN_ROM)"))
+CLEAN_DIR = $(BUILD_DIR)/clean-extract
+GAME_DEFS = -DRECOMP_TRACE -DMAIN_RAM_MB=$(RAM_MB) $(if $(filter 1,$(CUSTOM_ROM)),-DDQIX_CUSTOM_ROM)
 GAME_DIR ?= $(WORKSPACE_ABS)/game
 ROM_ABS := $(if $(strip $(ROM)),$(shell realpath -m -- "$(ROM)"),)
 PYTHON ?= python3
@@ -101,6 +108,16 @@ region: extract
 
 recompile-arm9: region
 	needs=0
+	if [[ "$(CUSTOM_ROM)" == 1 ]]; then
+		[[ -f "$(CLEAN_ABS)" ]] || { echo "A custom ROM build needs CLEAN_ROM=<your untouched cartridge dump>"; exit 1; }
+		clean_hash="$$(sha256sum "$(CLEAN_ABS)" | cut -d' ' -f1)"
+		if [[ "$$clean_hash" != "$$(cat "$(CLEAN_DIR).sha256" 2>/dev/null || true)" ]]; then
+			rm -rf "$(CLEAN_DIR)"
+			"$(PYTHON)" "$(ROOT)/tools/extract_rom.py" "$(CLEAN_ABS)" "$(CLEAN_DIR)"
+			printf '%s\n' "$$clean_hash" > "$(CLEAN_DIR).sha256"
+			needs=1
+		fi
+	fi
 	if [[ ! -f "$(ARM9_STAMP)" || ! -d "$(RECOMP_DIR)" ]]; then needs=1; fi
 	if [[ $$needs -eq 0 ]] && find "$(ROOT)/recomp" "$(ROOT)/config" \
 		"$(ROOT)/tools/region.py" "$(ROOT)/hle.txt" "$(ROOT)/interpret.txt" \
@@ -114,7 +131,7 @@ recompile-arm9: region
 		rm -rf "$(RECOMP_DIR)"
 		"$(PYTHON)" "$(ROOT)/recomp/build.py" --extract "$(EXTRACT_DIR)" --config "$$config" \
 			--out "$(RECOMP_DIR)" --hle "$$cfg/hle.txt" --interpret "$$cfg/interpret.txt" \
-			--patch "$$cfg/patches.txt" --tags "$$cfg/tags.txt" --wrap "$$cfg/wrap.txt"
+			--patch "$$cfg/patches.txt" --tags "$$cfg/tags.txt" --wrap "$$cfg/wrap.txt" $(if $(filter 1,$(CUSTOM_ROM)),--clean-extract "$(CLEAN_DIR)" --mod-rom "$(ROM_ABS)")
 		touch "$(ARM9_STAMP)"
 	else
 		echo "== ARM9 generated code is up to date"
@@ -141,7 +158,7 @@ compile: recompile-arm9 recompile-arm7
 	$(MAKE) -C "$(ROOT)" -f "$(ROOT)/build.mk" \
 		GEN="$(RECOMP_DIR)" GEN7="$(RECOMP7_DIR)" OBJ="$(OBJ_DIR)" \
 		FRONTEND=sdl OUT="$(GAME_EXE)" CORE="$(GAME_CORE)" \
-		CC="$(CC)" CFLAGS="-O1 -w" DEFS=-DRECOMP_TRACE PIC=-fPIC \
+		CC="$(CC)" CFLAGS="-O1 -w" DEFS="$(GAME_DEFS)" PIC=-fPIC \
 		SDL_CFLAGS="$(SDL_CFLAGS)" SDL_LIBS="$(SDL_LIBS)" \
 		$(BUILD_OS_ARGS) LDFLAGS="$(GAME_LDFLAGS)" \
 		-j$(JOBS) "$(GAME_EXE)" core

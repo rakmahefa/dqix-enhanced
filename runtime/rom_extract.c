@@ -357,7 +357,8 @@ int rom_extract(const char* rom_path, const char* out_dir,
     if (!order) goto oom;
     for (int tcm_i = 0; tcm_i < 2; tcm_i++) {
         const char* name = tcm_i == 0 ? "itcm" : "dtcm";
-        uint32_t lo = tcm_i == 0 ? 0 : 0x02000000, hi = tcm_i == 0 ? 0x02000000 : 0xFFFFFFFFu;
+        /* blocks elsewhere in main RAM (a ROM hack's resident code) are not recompiled */
+        uint32_t lo = tcm_i == 0 ? 0 : 0x027E0000, hi = tcm_i == 0 ? 0x02000000 : 0xFFFFFFFFu;
         size_t order_n = 0;
         for (size_t i = 0; i < blocks_n; i++)
             if (blocks[i].dest >= lo && blocks[i].dest < hi) order[order_n++] = i;
