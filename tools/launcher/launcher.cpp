@@ -244,6 +244,7 @@ public:
         if (m_childPid > 0) kill(-m_childPid, SIGTERM);
         if (m_worker.joinable()) m_worker.join();
         if (m_hashWorker.joinable()) m_hashWorker.join();
+        if (m_cleanWorker.joinable()) m_cleanWorker.join();
         if (m_installPid > 0) kill(m_installPid, SIGTERM);
         if (m_installWorker.joinable()) m_installWorker.join();
     }
@@ -519,6 +520,12 @@ private:
     std::string m_logFeedback;
     std::thread m_worker;
     std::thread m_hashWorker;
+    std::thread m_cleanWorker;
+    std::atomic<bool> m_cleanDone{false};
+    bool m_cleanHashing = false;
+    bool m_cleanOk = false;
+    std::string m_cleanRom, m_cleanHashed, m_cleanResult;
+    std::array<char, 4096> m_cleanBuffer{};
     std::atomic<bool> m_hashDone{false};
     bool m_hashing = false;
     std::string m_hashResult;
@@ -790,6 +797,7 @@ private:
         const std::string workspace = fs::absolute(activeWorkspace()).string();
         const int ramMb = m_profile ? m_profile->ramMb : 4;
         const bool customRom = m_profile.has_value();
+        const std::string cleanRom = customRom ? fs::absolute(m_cleanRom).string() : std::string();
         if (!openLogFile(workspace, false)) {
             m_buildRunning = false;
             m_buildFinished = true;
@@ -803,7 +811,7 @@ private:
         const std::string python = "python3";
         const std::string payload = m_payloadAvailable ? m_payload.string() : "";
         const std::string jobs = std::to_string(m_jobs);
-        m_worker = std::thread([this, source, rom, workspace, python, payload, jobs, compiler, ramMb, customRom]() {
+        m_worker = std::thread([this, source, rom, workspace, python, payload, jobs, compiler, ramMb, customRom, cleanRom]() {
             int pipefd[2];
             if (pipe(pipefd) != 0) {
                 const std::string message = std::string("Could not open the build log pipe: ") + std::strerror(errno);
@@ -822,6 +830,7 @@ private:
             if (customRom) {
                 args.push_back("RAM_MB=" + std::to_string(ramMb));
                 args.push_back("CUSTOM_ROM=1");
+                args.push_back("CLEAN_ROM=" + cleanRom);
             }
             std::vector<char *> argv;
             for (auto &arg : args) argv.push_back(arg.data());
@@ -1257,9 +1266,31 @@ private:
         return out.size() >= 64 ? out.substr(0, 64) : std::string();
     }
 
+    // The original ROM a custom one is compared with: verified the same way.
+    void checkCleanRom() {
+        if (m_cleanDone) {
+            m_cleanWorker.join();
+            m_cleanDone = false;
+            m_cleanHashing = false;
+            m_cleanOk = m_cleanHashed == m_cleanRom && m_cleanResult == kCleanEuropeSha256;
+        }
+        if (m_cleanHashing || m_cleanHashed == m_cleanRom) return;
+        m_cleanOk = false;
+        m_cleanHashed = m_cleanRom;
+        std::error_code ec;
+        if (!fs::is_regular_file(m_cleanRom, ec)) return;
+        m_cleanHashing = true;
+        const std::string path = m_cleanRom;
+        m_cleanWorker = std::thread([this, path]() {
+            m_cleanResult = hashRom(path);
+            m_cleanDone = true;
+        });
+    }
+
     // Called every frame: hashes a newly chosen ROM in the background.
     void checkCartridge() {
         if (m_preview) return;
+        checkCleanRom();
         if (m_hashDone) {
             m_hashWorker.join();
             m_hashDone = false;
@@ -1300,6 +1331,7 @@ private:
         if (m_preview) return {};
         if (!m_rom.empty() && m_hashedPath != m_rom) return "Checking the cartridge...";
         if (m_hashing) return "Checking the cartridge...";
+        if (m_profile && !m_cleanOk) return "Choose your original European ROM on the Cartridge step.";
         if (m_profile && !m_backupConfirmed) return "Confirm your save backup on the Cartridge step.";
         return {};
     }
@@ -1350,6 +1382,23 @@ private:
             contractRow("Widescreen, battle HUD, online", "Available", "Off", kWarn);
             ImGui::EndTable();
         }
+        ImGui::Dummy(ImVec2(0, 4));
+        ImGui::TextColored(kGold, "Original European ROM (needed to see what the mod changed)");
+        ImGui::BeginDisabled(m_buildRunning);
+        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 110.0f);
+        if (ImGui::InputText("##clean-rom", m_cleanBuffer.data(), m_cleanBuffer.size()))
+            m_cleanRom = trim(m_cleanBuffer.data());
+        ImGui::SameLine();
+        if (ImGui::Button("Browse##clean", ImVec2(100, 0))) {
+            const std::string selected = trim(chooseFile());
+            if (!selected.empty()) {
+                m_cleanRom = selected;
+                std::snprintf(m_cleanBuffer.data(), m_cleanBuffer.size(), "%s", selected.c_str());
+            }
+        }
+        ImGui::EndDisabled();
+        if (m_cleanOk) ImGui::TextColored(kGold, "Original ROM verified.");
+        else if (!m_cleanRom.empty() && !m_cleanHashing) ImGui::TextColored(kWarn, "Not the untouched European ROM.");
         ImGui::BeginDisabled(m_buildRunning);
         ImGui::Checkbox("I have a backup of my save", &m_backupConfirmed);
         ImGui::EndDisabled();

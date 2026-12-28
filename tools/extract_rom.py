@@ -139,4 +139,5 @@ def main():
     open(os.path.join(out, 'arm9_overlays/overlays.yaml'), 'w', newline='\n').write('\n'.join(lines) + '\n')
     print(f'extracted ARM9 ({len(static)} bytes, {len(blocks)} autoload blocks), ARM7 ({a7_size} bytes), {ovt_size // 32} overlays')
 
-main()
+if __name__ == "__main__":
+    main()
