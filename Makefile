@@ -14,7 +14,7 @@ BUILD_DIR ?= $(WORKSPACE_ABS)/build
 RAM_MB ?= 4
 CUSTOM_ROM ?=
 CLEAN_ROM ?=
-CLEAN_ABS = $(abspath $(CLEAN_ROM))
+CLEAN_ABS = $(if $(strip $(CLEAN_ROM)),$(shell realpath -m -- "$(CLEAN_ROM)"))
 CLEAN_DIR = $(BUILD_DIR)/clean-extract
 GAME_DEFS = -DRECOMP_TRACE -DMAIN_RAM_MB=$(RAM_MB) $(if $(filter 1,$(CUSTOM_ROM)),-DDQIX_CUSTOM_ROM)
 GAME_DIR ?= $(WORKSPACE_ABS)/game
